@@ -16,6 +16,7 @@ Catatan setiap keputusan penting selama diskusi dan eksekusi.
 | 2026-12-19 | Tech Stack Terkunci | **Next.js App Router (terbaru ter-patch) + React (RSC + Client Components) + TypeScript strict + Tailwind CSS v4 + PostgreSQL + Drizzle ORM + Better Auth (RBAC & 2FA) + Cloudflare R2 + Serwist PWA** | Disepakati |
 | 2026-12-19 | Strategi Hosting / Deploy | **Self-Hosted VPS + Easypanel** (Docker Next.js standalone, PostgreSQL & Redis internal network) + **Cloudflare** (WAF/Proxy/Turnstile) + **Cloudflare R2** (storage manuskrip/PDF/gambar) | Disepakati |
 | 2026-12-19 | PRD, Git, Testing & Standar Senior | Mengunci `docs/05-prd.md` & memperbarui `AGENTS.md` (TypeScript strict zero `any`, anti-N+1, SEO JSON-LD, Vitest + Playwright, OWASP, Conventional Commits Git) | Selesai |
+| 2026-12-19 | Sprint 1–4 MVP Selesai | Seluruh 36 route Next.js App Router + React + TypeScript strict + Tailwind v4 + Drizzle PG + Better Auth 2FA + PWA SW selesai dibangun; `typecheck`, `eslint`, `vitest` (25/25), dan `next build --webpack` standalone lulus 100% | Selesai |
 | — | Struktur Biografi & Resensi | Menentukan apakah jadi modul/content-type khusus atau kategori | Menunggu |
 | — | Strategi Rilis (MVP vs Full) | Menentukan urutan prioritas modul fase 1 | Menunggu |
 | — | Tech Stack & Infrastruktur | Menentukan stack frontend, backend, database, dan storage | Menunggu |
