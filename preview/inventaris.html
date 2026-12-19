@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Inventarisasi &amp; Kodikologi Manuskrip — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body data-page="inventaris">
+  <div id="site-header"></div>
+
+  <section class="page-hero">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Beranda</a> <span>›</span> <span>Inventarisasi Turats</span></div>
+      <h1>Inventarisasi &amp; Kodikologi Manuskrip Nusantara</h1>
+      <p>Sistem dokumentasi fisik, identifikasi bahan kertas, watermark, kolofon, dan registrasi naskah kuno karya ulama Nusantara.</p>
+      <div class="hero-stat-pills">
+        <span class="hero-stat-pill"><strong>12,458</strong>Naskah Terdaftar</span>
+        <span class="hero-stat-pill"><strong>8,420</strong>Manuskrip Tulis Tangan</span>
+        <span class="hero-stat-pill"><strong>2,108</strong>Cetakan Batu</span>
+        <span class="hero-stat-pill"><strong>142</strong>Menunggu Kurasi</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="container section">
+    <div class="layout-sidebar-right">
+      <div class="card">
+        <div class="section-head" style="margin-bottom:14px;">
+          <div>
+            <h2 class="section-title" style="font-size:22px;">Daftar Registrasi Nasional Turats</h2>
+          </div>
+          <button class="btn-emerald sm" type="button" onclick="NT.showToast('Form registrasi naskah baru (memerlukan role Pustakawan/Kurator).')">+ Ajukan Registrasi Baru</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Kode</th><th>Judul Naskah</th><th>Koleksi</th><th>Bahan</th><th>Kondisi</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>NT-MNS-0482</strong></td>
+                <td>Syarah Fathul Mu’in (Pegon Jawa)</td>
+                <td>PP. Jampes</td>
+                <td>Kertas Eropa</td>
+                <td><span class="badge badge-emerald">Terawat</span></td>
+                <td><span class="badge badge-emerald">Terverifikasi · Digital</span></td>
+                <td><a href="viewer.html" class="btn-outline sm">Lihat</a></td>
+              </tr>
+              <tr>
+                <td><strong>NT-MNS-0018</strong></td>
+                <td>Mir’at ath-Thullab fi Tashil Ma’rifat</td>
+                <td>Dayah Tanoh Abee</td>
+                <td>Kertas Eropa</td>
+                <td><span class="badge badge-danger">Rentan / Rapuh</span></td>
+                <td><span class="badge badge-gold">Dalam Restorasi</span></td>
+                <td><a href="viewer.html" class="btn-outline sm">Lihat</a></td>
+              </tr>
+              <tr>
+                <td><strong>NT-MNS-0912</strong></td>
+                <td>Risalah Tauhid &amp; Tasawuf Pegon</td>
+                <td>KH. TB. Ahmad</td>
+                <td>Kertas Dluwang</td>
+                <td><span class="badge badge-danger">Rusak Ringan</span></td>
+                <td><span class="badge badge-emerald">Terverifikasi</span></td>
+                <td><a href="viewer.html" class="btn-outline sm">Lihat</a></td>
+              </tr>
+              <tr>
+                <td><strong>NT-KIT-0112</strong></td>
+                <td>Kasyifatus Saja (Cetakan Batu Makkah)</td>
+                <td>PP. Tremas</td>
+                <td>Lithograph</td>
+                <td><span class="badge badge-emerald">Sangat Baik</span></td>
+                <td><span class="badge badge-emerald">Terverifikasi · Digital</span></td>
+                <td><a href="viewer.html" class="btn-outline sm">Lihat</a></td>
+              </tr>
+              <tr>
+                <td><strong>NT-MNS-0294</strong></td>
+                <td>Naskah Khutbah Jum’at Pegon &amp; Jawi</td>
+                <td>Bani Kholil</td>
+                <td>Kertas Eropa</td>
+                <td><span class="badge badge-emerald">Terawat</span></td>
+                <td><span class="badge badge-gold">Proses Verifikasi</span></td>
+                <td><a href="viewer.html" class="btn-outline sm">Lihat</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside class="card card-gold">
+        <div class="kicker">Sorotan Kodikologi</div>
+        <h3 style="font-family:var(--font-serif);margin:4px 0 12px;">NT-MNS-0482</h3>
+        <img src="assets/hero-manuscript.jpg" alt="NT-MNS-0482" style="width:100%;height:150px;object-fit:cover;border-radius:10px;margin-bottom:14px;" />
+        <div style="font-size:12.5px;display:flex;flex-direction:column;gap:8px;color:var(--ink-700);">
+          <div><strong>Kolofon:</strong> Jum’at Wage, 12 Syawal 1302 H</div>
+          <div><strong>Ukuran Fisik:</strong> 21.5 × 16.5 cm · 24 baris/hal</div>
+          <div><strong>Tinta:</strong> Hitam karbon, rubrikasi merah vermilion</div>
+          <div><strong>Penjilidan:</strong> Kulit berstempel motif Nusantara</div>
+          <div><strong>Kurator:</strong> Ust. Hamdan, M.Ag</div>
+        </div>
+        <div style="margin-top:16px;display:flex;flex-direction:column;gap:8px;">
+          <a href="viewer.html" class="btn-emerald" style="width:100%;">Lihat Scan Resolusi Tinggi</a>
+          <button class="btn-outline" style="width:100%;" type="button" onclick="NT.showToast('Laporan kodikologi PDF disiapkan.')">Unduh Laporan PDF</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+</body>
+</html>

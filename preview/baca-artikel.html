@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Menelusuri Sanad Kasyifatus Saja — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .article-prose { font-size: 16px; line-height: 1.85; color: var(--ink-900); }
+    .article-prose h2 { font-family: var(--font-serif); font-size: 26px; color: var(--emerald-950); margin: 28px 0 10px; }
+    .article-prose p { margin: 0 0 16px; }
+    .arab-quote {
+      margin: 22px 0; padding: 20px 24px; border-radius: 14px;
+      background: var(--parchment-100); border-right: 4px solid var(--gold-500);
+      font-family: var(--font-arab); font-size: 25px; line-height: 2; direction: rtl; text-align: right; color: var(--emerald-950);
+    }
+    .arab-quote small { display: block; direction: ltr; text-align: left; font-family: var(--font-sans); font-size: 12.5px; color: var(--ink-500); margin-top: 8px; line-height: 1.5; }
+    .toc a { display: block; padding: 6px 0; font-size: 13px; color: var(--ink-700); border-bottom: 1px dashed var(--parchment-200); }
+    .toc a:hover { color: var(--emerald-900); font-weight: 600; }
+  </style>
+</head>
+<body data-page="artikel">
+  <div class="read-progress" id="readProgress"></div>
+  <div id="site-header"></div>
+
+  <section class="page-hero">
+    <div class="container" style="max-width:920px;">
+      <div class="breadcrumb"><a href="index.html">Beranda</a> <span>›</span> <a href="wacana.html">Wacana</a> <span>›</span> <span>Resensi Kitab</span></div>
+      <div style="margin-bottom:10px;"><span class="badge badge-gold" id="artBadge">Resensi Kitab · Rating Kurasi 5.0 / 5.0</span></div>
+      <h1 id="artTitle">Menelusuri Sanad Keilmuan Syaikh Nawawi al-Bantani dalam Naskah Kasyifatus Saja</h1>
+      <p id="artMeta">Oleh <strong>KH. Zulfa Mustofa</strong> · 19 Desember 2026 · 8 menit baca · 4.250 pembaca</p>
+    </div>
+  </section>
+
+  <main class="container section">
+    <div class="layout-sidebar-right">
+      <article class="card article-prose" style="padding:32px;">
+        <img id="artImg" src="assets/hero-manuscript.jpg" alt="Kasyifatus Saja" style="width:100%;height:300px;object-fit:cover;border-radius:12px;margin-bottom:24px;" />
+        <p id="s1">Kitab <strong>Kasyifatus Saja fi Syarhi Safinatin Naja</strong> merupakan salah satu karya fikih Syafi’iyah paling berpengaruh di dunia pesantren Nusantara. Ditulis di Makkah oleh Syaikh Muhammad Nawawi al-Bantani (1813–1897 M), syarah ini tidak sekadar menjelaskan matan Safinatun Naja karya Syaikh Salim bin Sumair al-Hadhrami, melainkan juga merangkum tradisi pengajaran Haramain yang ramah bagi penuntut ilmu pemula.</p>
+
+        <div class="arab-quote">
+          اَلْعِلْمُ نُوْرٌ يَقْذِفُهُ اللّٰهُ فِي قَلْبِ مَنْ يَشَاءُ مِنْ عِبَادِهِ الصَّالِحِيْنَ
+          <small>“Ilmu adalah cahaya yang Allah limpahkan ke dalam hati hamba-hamba-Nya yang saleh.” — Kutipan tradisi pengajaran Haramain &amp; Nusantara.</small>
+        </div>
+
+        <h2 id="s2">1. Struktur Syarah &amp; Keunggulan Pedagogis</h2>
+        <p>Syaikh Nawawi menggunakan bahasa Arab yang bening, runtut, dan membumi. Pada bagian thaharah dan shalat, beliau menyertakan tafri’at (cabang masalah) yang sering muncul di masyarakat Nusantara tanpa membebani pembaca dengan perdebatan panjang.</p>
+
+        <h2 id="s3">2. Varian Naskah &amp; Jaringan Salinan</h2>
+        <p>Dari inventarisasi Nahdlatut Turats, ditemukan sedikitnya 18 salinan cetakan batu (lithograph) dan manuskrip bercatatan tepi (hasyiyah) berbahasa Pegon Jawa dan Melayu Jawi yang tersebar dari Banten, Cirebon, Tremas, hingga Martapura.</p>
+
+        <div style="margin-top:24px;padding:18px;border-radius:12px;background:var(--parchment-100);border:1px solid var(--gold-400);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div style="font-size:12.5px;color:var(--ink-700);"><strong>Sitasi:</strong> Mustofa, Zulfa (2026). <em>Menelusuri Sanad Keilmuan dalam Kasyifatus Saja.</em> Nahdlatut Turats.</div>
+          <button class="btn-emerald sm" type="button" onclick="NT.showToast('Kutipan artikel disalin ke clipboard!')">Salin Sitasi</button>
+        </div>
+      </article>
+
+      <aside style="display:flex;flex-direction:column;gap:18px;">
+        <div class="card toc">
+          <h3 style="font-family:var(--font-serif);margin:0 0 10px;">Daftar Isi</h3>
+          <a href="#s1">Pengantar Naskah</a>
+          <a href="#s2">1. Struktur &amp; Pedagogi</a>
+          <a href="#s3">2. Varian Salinan Nusantara</a>
+        </div>
+        <div class="card">
+          <div style="display:flex;gap:12px;align-items:center;">
+            <img src="assets/portrait-ulama-1.jpg" alt="Penulis" style="width:56px;height:56px;border-radius:50%;object-fit:cover;object-position:top;border:1.5px solid var(--gold-400);" />
+            <div>
+              <strong style="font-size:14px;">KH. Zulfa Mustofa</strong>
+              <div style="font-size:11.5px;color:var(--ink-500);">Pakar Sanad &amp; Ketua Dewan Penasihat</div>
+            </div>
+          </div>
+        </div>
+        <div class="card card-emerald">
+          <h3 style="font-family:var(--font-serif);margin:0 0 8px;color:var(--gold-300);">Baca Naskah Asli</h3>
+          <p style="margin:0 0 12px;font-size:12.5px;opacity:.85;">Bandingkan teks ini langsung dengan scan manuskrip &amp; catatan tahqiq.</p>
+          <a href="viewer.html" class="btn-gold" style="width:100%;height:40px;">Buka Manuscript Viewer</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+  <script>
+    const articles = {
+      'kasyifatus-saja': {
+        badge: 'Resensi Kitab · Rating Kurasi 5.0 / 5.0',
+        title: 'Menelusuri Sanad Keilmuan Syaikh Nawawi al-Bantani dalam Naskah Kasyifatus Saja',
+        meta: 'Oleh KH. Zulfa Mustofa · 19 Desember 2026 · 8 menit baca · 4.250 pembaca',
+        img: 'assets/hero-manuscript.jpg',
+        p1: 'Kitab Kasyifatus Saja fi Syarhi Safinatin Naja merupakan salah satu karya fikih Syafi’iyah paling berpengaruh di dunia pesantren Nusantara. Ditulis di Makkah oleh Syaikh Muhammad Nawawi al-Bantani (1813–1897 M), syarah ini tidak sekadar menjelaskan matan Safinatun Naja, melainkan merangkum tradisi pengajaran Haramain yang ramah bagi penuntut ilmu.'
+      },
+      'sabilal-muhtadin': {
+        badge: 'Artikel · Kajian Filologi',
+        title: 'Filologi & Kritik Teks: Melacak Varian Salinan Kitab Sabilal Muhtadin',
+        meta: 'Oleh Dr. Zainul Milal · 14 Desember 2026 · 6 menit baca · 2.180 pembaca',
+        img: 'assets/card-kitab.jpg',
+        p1: 'Perbandingan filologis atas empat salinan manuskrip Sabilal Muhtadin karya Syekh Muhammad Arsyad al-Banjari menunjukkan kekayaan tradisi penyalinan Melayu Jawi dari Martapura hingga Sumatra dan Semenanjung Melayu.'
+      },
+      'festival-cirebon': {
+        badge: 'Berita Utama · Agenda',
+        title: 'Nahdlatut Turats Selenggarakan Festival Manuskrip Nusantara ke-4 di Cirebon',
+        meta: 'Oleh Redaksi · 18 Desember 2026 · 4 menit baca',
+        img: 'assets/hero-manuscript.jpg',
+        p1: 'Ratusan filolog, pengasuh pesantren, dan pegiat literasi klasik berkumpul dalam Festival Manuskrip Nusantara ke-4 di Cirebon yang menampilkan pameran naskah kuno, workshop konservasi, dan bazar kitab edisi kritis.'
+      },
+      'siraj-thalibin': {
+        badge: 'Resensi Kitab · 5.0 / 5.0',
+        title: 'Siraj ath-Thalibin Karya Syekh Ihsan Jampes: Mahakarya Tasawuf Kediri',
+        meta: 'Oleh Dr. Ahmad Fauzi · 14 Desember 2026 · 7 menit baca',
+        img: 'assets/card-kitab.jpg',
+        p1: 'Siraj ath-Thalibin merupakan syarah atas Minhaj al-‘Abidin karya Imam al-Ghazali yang menjadi bukti ketinggian tradisi intelektual pesantren Jawa awal abad ke-20.'
+      },
+      'jejak-mahfudz': {
+        badge: 'Kajian Sanad · Hadis Nusantara',
+        title: 'Jejak Syekh Mahfudz at-Tarmasi dalam Tradisi Hadis Nusantara',
+        meta: 'Oleh K.H. Abdul Aziz · 12 Desember 2026 · 9 menit baca',
+        img: 'assets/portrait-ulama-2.jpg',
+        p1: 'Sebagai Musnid al-Dunya dari Tremas, Pacitan, Syekh Mahfudz at-Tarmasi menjadi mata rantai emas transmisi sanad Shahih al-Bukhari ke hampir seluruh pesantren besar di Indonesia.'
+      }
+    };
+    const slug = new URLSearchParams(window.location.search).get('slug');
+    if (slug && articles[slug]) {
+      const a = articles[slug];
+      document.title = a.title + ' — Nahdlatut Turats';
+      document.getElementById('artBadge').textContent = a.badge;
+      document.getElementById('artTitle').textContent = a.title;
+      document.getElementById('artMeta').textContent = a.meta;
+      document.getElementById('artImg').src = a.img;
+      document.getElementById('s1').textContent = a.p1;
+    }
+    window.addEventListener('scroll', () => {
+      const h = document.documentElement;
+      const pct = (h.scrollTop / (h.scrollHeight - h.clientHeight || 1)) * 100;
+      document.getElementById('readProgress').style.width = pct + '%';
+    });
+  </script>
+</body>
+</html>

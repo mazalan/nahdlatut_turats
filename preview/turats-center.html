@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Turats Center — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .step-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+    .step-card { text-align: center; padding: 18px 12px; border-radius: 14px; background: var(--parchment-50); border: 1px solid var(--parchment-300); }
+    .step-num { width: 32px; height: 32px; border-radius: 50%; background: var(--emerald-900); color: var(--gold-300); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+    @media (max-width: 980px) { .step-grid { grid-template-columns: 1fr; text-align: left; } }
+  </style>
+</head>
+<body data-page="center">
+  <div id="site-header"></div>
+
+  <section class="page-hero">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Beranda</a> <span>›</span> <span>Turats Center</span></div>
+      <h1>Turats Center: Pusat Pelestarian, Kajian &amp; Konservasi Manuskrip</h1>
+      <p>Fasilitas riset, laboratorium restorasi fisik, pusat digitalisasi resolusi tinggi, dan pelatihan filologi bagi pesantren serta peneliti.</p>
+      <div style="margin-top:20px;display:flex;flex-wrap:wrap;gap:12px;">
+        <button class="btn-gold" type="button" onclick="NT.showToast('Formulir pengajuan layanan digitalisasi & restorasi siap dibuka.')">Ajukan Layanan Digitalisasi</button>
+        <a href="daftar-kontributor.html" class="btn-ghost-gold">Daftar Pelatihan Filologi</a>
+      </div>
+      <div class="hero-stat-pills">
+        <span class="hero-stat-pill"><strong>3,250+</strong>Manuskrip Direstorasi</span>
+        <span class="hero-stat-pill"><strong>18</strong>Mitra Pesantren &amp; Keraton</span>
+        <span class="hero-stat-pill"><strong>45</strong>Angkatan Pelatihan Filologi</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="container section">
+    <div class="section-head">
+      <div><div class="kicker">Program Unggulan</div><h2 class="section-title">Layanan &amp; Program Utama Turats Center</h2></div>
+    </div>
+    <div class="grid-4" style="margin-bottom:32px;">
+      <article class="card">
+        <span class="badge badge-gold">Konservasi</span>
+        <h3 style="font-family:var(--font-serif);margin:10px 0 6px;">Laboratorium Restorasi Fisik</h3>
+        <p style="margin:0;font-size:12.5px;color:var(--ink-500);">Penanganan kertas rapuh, deasidifikasi, penjilidan ulang, dan preservasi naskah pesantren.</p>
+      </article>
+      <article class="card">
+        <span class="badge badge-emerald">Digitalisasi</span>
+        <h3 style="font-family:var(--font-serif);margin:10px 0 6px;">Pencitraan Resolusi Tinggi</h3>
+        <p style="margin:0;font-size:12.5px;color:var(--ink-500);">Alih media standar arsip nasional, metadata kodikologi, dan penyimpanan terenkripsi.</p>
+      </article>
+      <article class="card">
+        <span class="badge badge-neutral">Edukasi</span>
+        <h3 style="font-family:var(--font-serif);margin:10px 0 6px;">Pelatihan &amp; Workshop Filologi</h3>
+        <p style="margin:0;font-size:12.5px;color:var(--ink-500);">Kursus membaca aksara Pegon/Jawi, kritik teks, dan restorasi mandiri untuk santri &amp; akademisi.</p>
+      </article>
+      <article class="card">
+        <span class="badge badge-gold">Riset</span>
+        <h3 style="font-family:var(--font-serif);margin:10px 0 6px;">Pusat Penelitian &amp; Hibah</h3>
+        <p style="margin:0;font-size:12.5px;color:var(--ink-500);">Pendanaan riset, penerbitan edisi kritis, beasiswa peneliti turats, dan jurnal ilmiah.</p>
+      </article>
+    </div>
+
+    <section style="margin-bottom:28px;">
+      <div class="kicker">Standar Operasional</div>
+      <h2 class="section-title" style="margin-bottom:16px;">Alur Khidmah Penyelamatan Naskah</h2>
+      <div class="step-grid">
+        <div class="step-card"><div class="step-num">1</div><strong style="font-size:13px;display:block;">Laporan &amp; Identifikasi</strong><small style="color:var(--ink-500);">Pesantren / pemilik naskah</small></div>
+        <div class="step-card"><div class="step-num">2</div><strong style="font-size:13px;display:block;">Kunjungan Kurator</strong><small style="color:var(--ink-500);">Asesmen kondisi fisik</small></div>
+        <div class="step-card"><div class="step-num">3</div><strong style="font-size:13px;display:block;">Restorasi Lab</strong><small style="color:var(--ink-500);">Konservasi kertas &amp; jilid</small></div>
+        <div class="step-card"><div class="step-num">4</div><strong style="font-size:13px;display:block;">Digitalisasi &amp; Metadata</strong><small style="color:var(--ink-500);">Katalogisasi kodikologi</small></div>
+        <div class="step-card"><div class="step-num">5</div><strong style="font-size:13px;display:block;">Publikasi &amp; Pengembalian</strong><small style="color:var(--ink-500);">Salinan digital gratis pemilik</small></div>
+      </div>
+    </section>
+
+    <section class="card card-emerald">
+      <div class="grid-2" style="align-items:center;">
+        <div>
+          <h3 style="font-family:var(--font-serif);font-size:24px;margin:0 0 8px;color:var(--gold-300);">Kunjungi Turats Center Kami</h3>
+          <p style="margin:0;font-size:13.5px;opacity:.86;">Kompleks Gedung Turats Nusantara, Jakarta &amp; Jombang · Senin–Sabtu, 08:30 – 16:30 WIB</p>
+        </div>
+        <div style="text-align:right;">
+          <button class="btn-gold" type="button" onclick="NT.showToast('Permintaan jadwal kunjungan riset tercatat.')">Atur Jadwal Kunjungan Riset</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+</body>
+</html>

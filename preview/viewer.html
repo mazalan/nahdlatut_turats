@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Manuscript Viewer (Scholar Edition) — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .viewer-toolbar {
+      background: var(--emerald-950); color: var(--parchment-50);
+      padding: 12px 0; border-bottom: 1px solid rgba(212,176,98,0.4);
+    }
+    .viewer-toolbar-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .split-viewer {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;
+    }
+    .scan-box {
+      position: relative; background: #1C2622; border-radius: 14px; overflow: hidden;
+      border: 1.5px solid var(--gold-400); padding: 14px;
+    }
+    .scan-box img { width: 100%; border-radius: 8px; transition: transform 0.25s ease; transform-origin: center; }
+    .scan-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .line-row { padding: 12px 0; border-bottom: 1px dashed var(--parchment-300); }
+    .line-row:last-child { border-bottom: none; }
+    .line-num { font-size: 11px; font-weight: 700; color: var(--gold-600); }
+    .line-arab { font-family: var(--font-arab); font-size: 24px; direction: rtl; text-align: right; color: var(--emerald-950); margin: 4px 0; }
+    .line-latin { font-size: 13px; color: var(--ink-700); font-style: italic; }
+    .line-id { font-size: 13px; color: var(--ink-500); margin-top: 3px; }
+    .viewer-mobile-tabs { display: none; margin-bottom: 14px; }
+    @media (max-width: 980px) {
+      .split-viewer { grid-template-columns: 1fr; }
+      .viewer-mobile-tabs { display: flex; gap: 8px; }
+      .viewer-pane.hidden-mobile { display: none; }
+    }
+  </style>
+</head>
+<body data-page="viewer">
+  <div id="site-header"></div>
+
+  <div class="viewer-toolbar">
+    <div class="container viewer-toolbar-inner">
+      <div>
+        <strong style="font-family:var(--font-serif);font-size:17px;">Siraj ath-Thalibin (Syarah Minhaj al-‘Abidin)</strong>
+        <div style="font-size:11.5px;opacity:.78;">Syekh Ihsan Jampes · Kode NT-MNS-0482 · Hal. <span id="pageNum">42</span> dari 384</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="btn-outline sm" type="button" onclick="chgPage(-1)">◀ Hal. Sebelumnya</button>
+        <button class="btn-gold" style="height:32px;padding:0 14px;font-size:11.5px;" type="button" onclick="chgPage(1)">Hal. Berikutnya ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="container section">
+    <div class="viewer-mobile-tabs">
+      <button class="pill-tab active" onclick="showPane('scan', this)">Scan Naskah</button>
+      <button class="pill-tab" onclick="showPane('trans', this)">Transkripsi</button>
+      <button class="pill-tab" onclick="showPane('tahqiq', this)">Catatan Tahqiq</button>
+    </div>
+
+    <div class="split-viewer">
+      <section class="card viewer-pane" id="pane-scan">
+        <div class="kicker">High-Resolution Digital Manuscript Viewer</div>
+        <div class="scan-box">
+          <img id="scanImg" src="assets/card-kitab.jpg" alt="Scan Halaman 42 Siraj ath-Thalibin" />
+        </div>
+        <div class="scan-controls">
+          <button class="btn-outline sm" type="button" onclick="zoom(0.15)">+ Perbesar</button>
+          <button class="btn-outline sm" type="button" onclick="zoom(-0.15)">− Perkecil</button>
+          <button class="btn-outline sm" type="button" onclick="resetZoom()">Reset</button>
+          <button class="btn-emerald sm" type="button" onclick="NT.showToast('Bookmark halaman 42 tersimpan (Offline PWA).')">Bookmark</button>
+        </div>
+      </section>
+
+      <section class="card viewer-pane" id="pane-trans">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <div class="kicker" style="margin:0;">Transkripsi Paralel &amp; Transliterasi</div>
+          <span class="badge badge-emerald">Edisi Kritis · Scholar Mode</span>
+        </div>
+        <div class="line-row">
+          <div class="line-num">BARIS 1</div>
+          <div class="line-arab">اَلْحَمْدُ لِلّٰهِ الَّذِيْ نَوَّرَ قُلُوْبَ الْعَارِفِيْنَ بِأَنْوَارِ الْهُدَى</div>
+          <div class="line-latin">Alhamdulillahi al-ladzi nawwara quluba al-‘arifina bi anwari al-huda</div>
+          <div class="line-id">Segala puji bagi Allah yang menerangi hati para arifin dengan cahaya petunjuk.</div>
+        </div>
+        <div class="line-row">
+          <div class="line-num">BARIS 2</div>
+          <div class="line-arab">وَعَرَّفَهُمْ طَرِيْقَ النَّجَاةِ فِي الدُّنْيَا وَالْآخِرَةِ</div>
+          <div class="line-latin">Wa ‘arrafahum thariqa an-najati fi ad-dunya wa al-akhirah</div>
+          <div class="line-id">Dan memperkenalkan kepada mereka jalan keselamatan di dunia dan akhirat.</div>
+        </div>
+        <div class="line-row">
+          <div class="line-num">BARIS 3</div>
+          <div class="line-arab">وَبَعْدُ فَهٰذَا شَرْحٌ لَطِيْفٌ عَلَى مِنْهَاجِ الْعَابِدِيْنَ</div>
+          <div class="line-latin">Wa ba’du fahadza syarhun lathifun ‘ala Minhaj al-‘Abidin</div>
+          <div class="line-id">Adapun setelah itu, maka ini adalah syarah ringkas atas kitab Minhaj al-‘Abidin.</div>
+        </div>
+        <div id="tahqiqBox" style="margin-top:16px;padding:14px;border-radius:10px;background:var(--gold-soft);border:1px solid var(--gold-400);font-size:12.5px;">
+          <strong style="color:#7A510E;">Catatan Tahqiq #42:</strong> Naskah banding PP. Jampes No. NT-0482 mencatat kata “نَوَّرَ” dengan syaddah, sedangkan naskah salinan Tremas mencatat “أَنَارَ”.
+        </div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:20px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--ink-700);">
+        <span><strong>Metadata Kodikologi:</strong> Kertas Eropa (Watermark Pro Patria) · Ukuran 21×16 cm · Penyalin: Syaikh Ihsan al-Jampesi</span>
+        <span><strong>Sanad:</strong> Syaikh Mahfudz at-Tarmasi → Syaikh Ahmad Khatib al-Minangkabawi</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+  <script>
+    let pg = 42, scale = 1;
+    function chgPage(d) { pg = Math.max(1, Math.min(384, pg + d)); document.getElementById('pageNum').textContent = pg; NT.showToast('Memuat halaman ' + pg + '...'); }
+    function zoom(d) { scale = Math.max(0.8, Math.min(2.2, scale + d)); document.getElementById('scanImg').style.transform = `scale(${scale})`; }
+    function resetZoom() { scale = 1; document.getElementById('scanImg').style.transform = 'scale(1)'; }
+    function showPane(name, btn) {
+      document.querySelectorAll('.viewer-mobile-tabs .pill-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const s = document.getElementById('pane-scan'), t = document.getElementById('pane-trans');
+      if (name === 'scan') { s.classList.remove('hidden-mobile'); t.classList.add('hidden-mobile'); }
+      else { t.classList.remove('hidden-mobile'); s.classList.add('hidden-mobile'); }
+    }
+  </script>
+</body>
+</html>

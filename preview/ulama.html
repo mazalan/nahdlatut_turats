@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Direktori Ulama Nusantara — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .filter-panel {
+      background: var(--parchment-50);
+      border: 1.5px solid var(--gold-400);
+      border-radius: 16px;
+      padding: 20px;
+      margin-top: -28px;
+      position: relative;
+      z-index: 10;
+      box-shadow: var(--shadow-md);
+    }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px;
+      align-items: end;
+    }
+    .ulama-card {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .ulama-card img {
+      width: 72px;
+      height: 82px;
+      border-radius: 12px;
+      object-fit: cover;
+      object-position: top;
+      border: 1.5px solid var(--gold-400);
+      flex-shrink: 0;
+    }
+    @media (max-width: 1180px) { .filter-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 760px) { .filter-grid { grid-template-columns: 1fr; } .filter-panel { margin-top: 16px; } }
+  </style>
+</head>
+<body data-page="ulama">
+  <div id="site-header"></div>
+
+  <section class="page-hero" style="padding-bottom:58px;">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Beranda</a> <span>›</span> <span>Direktori Ulama Nusantara</span></div>
+      <h1>Direktori &amp; Biografi Ulama Nusantara</h1>
+      <p>Menelusuri jejak perjuangan, sanad keilmuan, dan warisan karya para guru, kiai, syekh, dan mufti di seluruh penjuru Nusantara.</p>
+      <div class="hero-stat-pills">
+        <span class="hero-stat-pill"><strong>1,820+</strong>Ulama Terdata</span>
+        <span class="hero-stat-pill"><strong>34</strong>Provinsi</span>
+        <span class="hero-stat-pill"><strong>412</strong>Kabupaten/Kota</span>
+        <span class="hero-stat-pill"><strong>1,240+</strong>Pesantren Bersejarah</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="container section" style="padding-top:0;">
+    <section class="filter-panel">
+      <div class="kicker" style="margin-bottom:10px;">Filter Alamat Bertingkat (Cascade Tiered Address Selector)</div>
+      <div class="filter-grid">
+        <div class="field"><label>Provinsi</label><select class="select" id="fProv"><option value="all">Semua Provinsi</option><option value="Jawa Timur">Jawa Timur</option><option value="Banten">Banten</option><option value="Jawa Tengah">Jawa Tengah</option></select></div>
+        <div class="field"><label>Kabupaten / Kota</label><select class="select" id="fKab"><option value="all">Semua Kab/Kota</option><option>Jombang</option><option>Pacitan</option><option>Bangkalan</option><option>Serang</option><option>Semarang</option></select></div>
+        <div class="field"><label>Kecamatan</label><select class="select"><option>Semua Kecamatan</option><option>Diwek</option><option>Arjosari</option><option>Tanara</option></select></div>
+        <div class="field"><label>Desa / Pesantren</label><select class="select"><option>Semua Pesantren</option><option>Tebuireng</option><option>Tremas</option><option>Bangkalan</option></select></div>
+        <div class="field"><label>Bidang Keilmuan</label><select class="select" id="fField"><option value="all">Semua Bidang</option><option>Fikih</option><option>Hadis</option><option>Tasawuf</option><option>Nahwu</option></select></div>
+        <div><button class="btn-emerald" style="width:100%;height:40px;" type="button" onclick="applyUlamaFilter()">Terapkan Filter</button></div>
+      </div>
+    </section>
+
+    <div class="layout-sidebar-right" style="margin-top:26px;">
+      <div class="grid-2" id="ulamaList"></div>
+
+      <aside style="display:flex;flex-direction:column;gap:18px;">
+        <div class="card card-emerald">
+          <h3 style="font-family:var(--font-serif);margin:0 0 10px;color:var(--gold-300);">Sanad Terpopuler</h3>
+          <p style="margin:0 0 12px;font-size:12.5px;opacity:.85;">Jalur keilmuan utama yang menghubungkan pesantren Nusantara dengan Haramain &amp; Al-Azhar.</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(212,176,98,0.35);">
+            <span>Makkah</span><span style="color:var(--gold-300);">━━</span><span>Al-Azhar</span><span style="color:var(--gold-300);">━━</span><span>Nusantara</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="font-family:var(--font-serif);margin:0 0 10px;">Kategori Keilmuan</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <span class="badge badge-neutral">Fikih</span>
+            <span class="badge badge-neutral">Tasawuf</span>
+            <span class="badge badge-neutral">Hadis</span>
+            <span class="badge badge-neutral">Nahwu</span>
+            <span class="badge badge-neutral">Tafsir</span>
+            <span class="badge badge-neutral">Falak</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+  <script>
+    const ulama = [
+      { name: 'Hadratusy Syaikh KH. M. Hasyim Asy’ari', years: '1871 – 1947 M', prov: 'Jawa Timur', loc: 'Jombang, Jawa Timur · PP. Tebuireng', karya: 'Adabul ‘Alim wal Muta’allim, Risalah Ahlis Sunnah', field: 'Hadis', tag: 'Rais Akbar NU', img: 'assets/portrait-ulama-2.jpg' },
+      { name: 'Syaikh Nawawi al-Bantani', years: '1813 – 1897 M', prov: 'Banten', loc: 'Serang, Banten · Haramain', karya: 'Tafsir Marah Labid, Kasyifatus Saja', field: 'Fikih', tag: 'Sayyid ‘Ulama al-Hijaz', img: 'assets/portrait-ulama-1.jpg' },
+      { name: 'Syaikh Mahfudz at-Tarmasi', years: '1868 – 1920 M', prov: 'Jawa Timur', loc: 'Pacitan, Jawa Timur · Tremas', karya: 'Manhaj Dzawin Nadzar, Mauhibah Dzi al-Fadhl', field: 'Hadis', tag: 'Musnid al-Dunya', img: 'assets/portrait-ulama-2.jpg' },
+      { name: 'Syaikhona Kholil Bangkalan', years: '1820 – 1925 M', prov: 'Jawa Timur', loc: 'Bangkalan, Madura', karya: 'As-Silah fi Bayani al-Nikah', field: 'Nahwu', tag: 'Guru Para Ulama', img: 'assets/portrait-ulama-3.jpg' },
+      { name: 'KH. Sholeh Darat as-Samarani', years: '1820 – 1903 M', prov: 'Jawa Tengah', loc: 'Semarang, Jawa Tengah', karya: 'Faidhur Rahman, Majmu’at Syari’at', field: 'Tasawuf', tag: 'Mufassir Pegon', img: 'assets/portrait-ulama-3.jpg' },
+      { name: 'KH. Ahmad Dahlan', years: '1868 – 1923 M', prov: 'Jawa Tengah', loc: 'Yogyakarta', karya: 'Pembaruan Pendidikan & Dakwah Nusantara', field: 'Fikih', tag: 'Tokoh Pembaruan', img: 'assets/portrait-ulama-1.jpg' }
+    ];
+    function applyUlamaFilter() {
+      const p = document.getElementById('fProv').value;
+      const f = document.getElementById('fField').value;
+      const list = ulama.filter(u => (p === 'all' || u.prov === p) && (f === 'all' || u.field === f));
+      document.getElementById('ulamaList').innerHTML = list.map(u => `
+        <a href="biografi.html" class="card ulama-card">
+          <img src="${u.img}" alt="${u.name}" />
+          <div>
+            <h3 style="font-family:var(--font-serif);margin:0;font-size:19px;color:var(--emerald-950);">${u.name}</h3>
+            <div style="font-size:12px;color:var(--gold-600);font-weight:700;margin:3px 0;">${u.years}</div>
+            <div style="font-size:12px;color:var(--ink-500);margin-bottom:8px;">${u.loc}</div>
+            <div style="font-size:12px;color:var(--ink-700);margin-bottom:10px;"><strong>Karya:</strong> ${u.karya}</div>
+            <span class="badge badge-gold">${u.tag}</span>
+          </div>
+        </a>
+      `).join('') || '<div class="card">Tidak ada ulama yang cocok dengan filter ini.</div>';
+    }
+    applyUlamaFilter();
+  </script>
+</body>
+</html>

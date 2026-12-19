@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Agenda, Kajian &amp; Workshop — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body data-page="agenda">
+  <div id="site-header"></div>
+
+  <section class="page-hero">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Beranda</a> <span>›</span> <span>Agenda &amp; Kajian</span></div>
+      <h1>Kalender Agenda, Kajian &amp; Workshop Filologi</h1>
+      <p>Ikuti majelis kajian kitab turats, pelatihan konservasi manuskrip, seminar nasional, dan peluncuran buku edisi kritis.</p>
+    </div>
+  </section>
+
+  <main class="container section">
+    <div class="pill-tabs" style="margin-bottom:22px;">
+      <button class="pill-tab active" onclick="filterEv('all', this)">Semua Agenda</button>
+      <button class="pill-tab" onclick="filterEv('webinar', this)">Webinar Online</button>
+      <button class="pill-tab" onclick="filterEv('workshop', this)">Workshop Filologi</button>
+      <button class="pill-tab" onclick="filterEv('festival', this)">Festival &amp; Seminar</button>
+    </div>
+
+    <div class="grid-3" id="evGrid">
+      <article class="card" data-type="workshop">
+        <span class="badge badge-gold">24–26 Des 2026 · Offline</span>
+        <h3 style="font-family:var(--font-serif);font-size:20px;margin:10px 0 6px;">Workshop Pembacaan &amp; Transkripsi Aksara Pegon</h3>
+        <p style="font-size:12.5px;color:var(--ink-500);margin:0 0 14px;">Turats Center Jombang · Kuota tersisa 14 peserta · E-sertifikat.</p>
+        <button class="btn-emerald sm" type="button" onclick="NT.showToast('Pendaftaran Workshop Pegon berhasil dicatat!')">Daftar Sekarang</button>
+      </article>
+      <article class="card" data-type="webinar">
+        <span class="badge badge-emerald">29 Des 2026 · Zoom</span>
+        <h3 style="font-family:var(--font-serif);font-size:20px;margin:10px 0 6px;">Ngaji Manuskrip: Siraj ath-Thalibin &amp; Etika Sufi</h3>
+        <p style="font-size:12.5px;color:var(--ink-500);margin:0 0 14px;">Narasumber: Dr. KH. Abdul Ghofur Maimoen · 19:30 WIB · Gratis.</p>
+        <button class="btn-emerald sm" type="button" onclick="NT.showToast('Link pengingat webinar tersimpan!')">Ingatkan Saya</button>
+      </article>
+      <article class="card" data-type="festival">
+        <span class="badge badge-gold">15–18 Jan 2027 · Cirebon</span>
+        <h3 style="font-family:var(--font-serif);font-size:20px;margin:10px 0 6px;">Festival Manuskrip Nusantara ke-4</h3>
+        <p style="font-size:12.5px;color:var(--ink-500);margin:0 0 14px;">Pameran naskah kuno, bazar kitab turats, dan temu filolog se-Indonesia.</p>
+        <button class="btn-emerald sm" type="button" onclick="NT.showToast('Registrasi pengunjung Festival Cirebon dibuka!')">Ambil Tiket Gratis</button>
+      </article>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+  <script>
+    function filterEv(type, btn) {
+      document.querySelectorAll('.pill-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('#evGrid article').forEach(el => {
+        el.style.display = (type === 'all' || el.dataset.type === type) ? 'block' : 'none';
+      });
+    }
+  </script>
+</body>
+</html>

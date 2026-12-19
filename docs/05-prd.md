@@ -1,0 +1,70 @@
+# Product Requirements Document (PRD) — Nahdlatut Turats
+
+| Metadata | Detail |
+| --- | --- |
+| **Produk** | Platform Digital Nahdlatut Turats (Web + Mobile PWA) |
+| **Versi Dokumen** | 1.0 (Locked Baseline) |
+| **Tanggal** | 2026-12-19 |
+| **Stack** | Next.js App Router + React + TypeScript strict + Tailwind v4 + PostgreSQL + Drizzle + Better Auth + Redis + Cloudflare R2 + Serwist PWA |
+| **Infrastruktur** | VPS Self-Hosted (**Easypanel** Docker) + Cloudflare WAF/SSL + R2 |
+| **Acuan UI** | `preview/` (18 halaman terverifikasi Desktop `1440px`, Tablet `768px`, Mobile `390px`) |
+
+---
+
+## 1. Visi & Tujuan Produk
+Membangun ekosistem digital **tercepat, teraman, dan paling berwibawa** untuk pelestarian, dokumentasi kodikologi, riset sanad, publikasi editorial, dan niaga keilmuan turats Islam Nusantara yang siap diakses pengguna global melalui **Web Desktop maupun Mobile PWA**.
+
+## 2. Target Pengguna (Persona)
+1. **Pembaca Umum & Santri:** Membaca artikel/berita/resensi, menelusuri biografi ulama & sanad, membaca kitab digital nyaman di ponsel (PWA).
+2. **Peneliti & Filolog:** Menggunakan *Manuscript Viewer* (scan + transkripsi Pegon/Latin/Tahqiq), mencari metadata kodikologi, mengunduh sitasi.
+3. **Kontributor Terverifikasi:** Mendaftar, mengirim draf artikel/transkripsi, memantau status kurasi & catatan reviewer.
+4. **Tim Internal (Multi-Role RBAC):** Super Admin, Admin, Editor Redaksi, Pustakawan/Kurator, dan Admin Store.
+
+## 3. Functional Requirements (FR)
+
+### A. Publik & Editorial
+- **FR-01 Beranda:** Hero zamrud, statistik agregat (di-cache), sorotan manuskrip carousel, pratinjau filter wilayah ulama, inventaris, resensi, dan store.
+- **FR-02 Wacana (`artikel`, `berita`, `resensi`, `kajian_sanad`):** Daftar dengan filter kategori, pencarian, pagination, dan **halaman detail artikel** (`/wacana/[slug]`) lengkap dengan daftar isi, kutipan Arab RTL, progress bar baca, dan tombol salin sitasi.
+- **FR-03 Agenda & Turats Center:** Layanan konservasi/digitalisasi, alur khidmah, jadwal kajian/workshop, serta pendaftaran peserta dengan validasi & rate limit.
+- **FR-04 Profil Tim:** Susunan majelis penasihat, pengurus harian, divisi, dan 3 pilar khidmah.
+
+### B. Direktori Ulama & Jaringan Sanad
+- **FR-05 Direktori Ulama Bertingkat:** Filter relasional **Provinsi → Kabupaten/Kota → Kecamatan → Desa/Pesantren** + era/bidang keilmuan (query ber-index, anti N+1, pagination).
+- **FR-06 Biografi & Jaringan Sanad:** Halaman profil ulama terstruktur (biografi, garis waktu hayat, karya kitab, diagram relasi guru → ulama → murid).
+- **FR-07 Peta Simpul Sanad:** Eksplorasi simpul keilmuan Nusantara–Haramain secara interaktif.
+
+### C. Pustaka Digital & Inventarisasi
+- **FR-08 Pustaka Digital:** Katalog naskah/kitab dengan filter aksara (`pegon`, `arab`, `jawi`), jenis koleksi, dan level akses (`public`/`researcher`).
+- **FR-09 Manuscript Viewer (Scholar Edition):** Split-screen di Desktop (scan + transkripsi/transliterasi/terjemah/tahqiq) dan **tab mode** di Mobile PWA, dilengkapi zoom, navigasi halaman, & bookmark offline.
+- **FR-10 Inventarisasi & Kodikologi:** Katalog metadata fisik lengkap (kode unik `NT-xxx`, bahan, ukuran, tinta, kolofon, kondisi, lokasi simpan, status verifikasi).
+
+### D. Komunitas, Store & Auth
+- **FR-11 Pendaftaran & Portal Kontributor:** Wizard multi-step dengan upload sampel file aman (R2 presigned, cek MIME + magic bytes, rename UUID) dan dashboard progres kontribusi.
+- **FR-12 Turats Store:** Katalog buku/kitab, detail produk + varian harga, keranjang, checkout order, dan status pembayaran/pengiriman.
+- **FR-13 Autentikasi, Multi-Level RBAC & 2FA:** Login aman, **TOTP 2FA wajib untuk Admin/Editor**, 6 role berjenjang yang diverifikasi di **server-side DAL**.
+- **FR-14 Admin Dashboard (Toggle Sidebar):** Sidebar collapsible (Desktop slim / Mobile drawer, **tanpa** bottom-nav publik), heading halaman terpisah dari navbar, manajemen user/RBAC, konten, inventaris, order, dan **audit log**.
+
+## 4. Non-Functional Requirements (NFR)
+| Aspek | Target / Standar Wajib |
+| --- | --- |
+| **Performa Web** | LCP < 2.5s, CLS < 0.1, INP < 200ms; RSC default, `next/image`, `next/font`, Redis caching |
+| **Database** | Zero N+1 query, 100% parameterized (Drizzle), index pada FK/slug/wilayah/status, pagination wajib |
+| **SEO & Indeksasi** | `generateMetadata` dinamis, Open Graph, JSON-LD, `sitemap.ts`, `robots.ts`, canonical URL, semantic HTML |
+| **Aksesibilitas & Mobile** | Kontras WCAG AA, target sentuh ≥ 44×44px, `lang="ar" dir="rtl"` pada teks Arab, installable PWA (Serwist) |
+| **Keamanan** | OWASP Top 10, DAL `server-only`, anti-IDOR, Zod allow-list, sanitasi XSS + CSP, R2 upload hardening, Redis rate limit, MFA admin, audit log |
+| **Kualitas Kode** | TypeScript `strict` + `noUncheckedIndexedAccess`, zero `any`, clean modular architecture |
+| **Testing** | Unit test (**Vitest**) untuk logika/RBAC/Zod/sanitizer + E2E (**Playwright**) untuk alur kritis |
+| **Git & Rilis** | Conventional Commits atomik per fitur/perbaikan, zero secret di git, CI check `typecheck + lint + test + build` |
+
+## 5. Kriteria Selesai (Definition of Done)
+Setiap fitur dianggap **selesai** hanya jika:
+1. Kode bersih, bertipe strict tanpa `any`, dan tidak ada N+1 query.
+2. Otorisasi server-side & validasi Zod terpasang (bila menyentuh data/mutasi).
+3. Metadata SEO & responsivitas Desktop/Tablet/Mobile PWA terverifikasi.
+4. Unit test relevan ditulis & lulus (`vitest`).
+5. `typecheck`, `lint`, `build`, dan cek visual lulus.
+6. Di-commit ke Git dengan pesan Conventional Commit yang rapi.
+
+## 6. Batasan MVP vs Pasca-MVP
+- **MVP (Sprint 1–4):** Seluruh modul inti di atas dengan checkout manual/terverifikasi & PostgreSQL Full-Text Search.
+- **Pasca-MVP:** Payment gateway & ongkir otomatis penuh, Meilisearch untuk skala ratusan ribu halaman, fitur perbandingan multi-manuskrip (side-by-side 2 naskah), dan aplikasi notifikasi lanjutan.

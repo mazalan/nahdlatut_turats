@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D3B2E" />
+  <title>Pendaftaran Kontributor — Nahdlatut Turats</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 24px; }
+    .step-pill { padding: 10px; border-radius: 10px; background: var(--parchment-100); border: 1px solid var(--parchment-300); font-size: 11.5px; text-align: center; }
+    .step-pill.done { background: var(--emerald-soft); border-color: var(--emerald-700); color: var(--emerald-950); font-weight: 700; }
+    .step-pill.active { background: var(--gold-soft); border-color: var(--gold-500); color: #7A510E; font-weight: 700; }
+    @media (max-width: 760px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body data-page="kontributor">
+  <div id="site-header"></div>
+
+  <section class="page-hero">
+    <div class="container">
+      <div class="breadcrumb"><a href="index.html">Beranda</a> <span>›</span> <span>Pendaftaran Kontributor</span></div>
+      <h1>Bergabung Sebagai Kontributor Turats</h1>
+      <p>Mari bersama melestarikan sanad, mendokumentasikan manuskrip, dan menyebarkan khazanah keilmuan ulama Nusantara untuk generasi masa depan.</p>
+      <div class="hero-stat-pills">
+        <span class="hero-stat-pill"><strong>342</strong>Kontributor Aktif</span>
+        <span class="hero-stat-pill"><strong>156</strong>Pesantren &amp; Mitra</span>
+        <span class="hero-stat-pill"><strong>12,450+</strong>Naskah Terinventarisir</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="container section">
+    <div class="layout-sidebar-right">
+      <form class="card card-gold" onsubmit="event.preventDefault(); NT.showToast('Pendaftaran kontributor berhasil dikirim untuk kurasi!');">
+        <div class="stepper">
+          <div class="step-pill done">✓ 1. Profil &amp; Identitas</div>
+          <div class="step-pill active">2. Bidang Kepakaran</div>
+          <div class="step-pill">3. Portofolio</div>
+          <div class="step-pill">4. Pernyataan &amp; Kirim</div>
+        </div>
+        <h2 class="section-title" style="font-size:22px;margin-bottom:14px;">Step 2: Bidang Kepakaran &amp; Fokus Kontribusi</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px;font-size:13px;">
+          <label><input type="checkbox" checked /> Peneliti / Filolog</label>
+          <label><input type="checkbox" checked /> Transkriptor Pegon/Jawi</label>
+          <label><input type="checkbox" /> Kurator Manuskrip</label>
+          <label><input type="checkbox" /> Penulis Biografi</label>
+          <label><input type="checkbox" /> Kolektor / Pemilik Naskah</label>
+        </div>
+        <div class="grid-2" style="gap:14px;margin-bottom:14px;">
+          <div class="field"><label>Bidang Keahlian Utama</label><select class="select"><option>Fikih &amp; Ushul Fikih Nusantara</option><option>Tasawuf &amp; Akhlak</option><option>Hadis &amp; Sanad</option><option>Filologi &amp; Kodikologi</option></select></div>
+          <div class="field"><label>Kemampuan Membaca Aksara</label><select class="select"><option>Pegon Jawa, Arab Melayu (Jawi), Arab Gundul</option><option>Arab Gundul</option><option>Pegon Jawa</option></select></div>
+          <div class="field"><label>Afiliasi / Pesantren / Lembaga</label><input class="input" type="text" placeholder="Contoh: PP. Tebuireng / UIN..." /></div>
+          <div class="field"><label>Wilayah Fokus Inventarisasi</label><input class="input" type="text" placeholder="Contoh: Jawa Timur (Jombang, Kediri, Tuban)" /></div>
+        </div>
+        <div class="field" style="margin-bottom:14px;">
+          <label>Deskripsi Singkat Minat Kajian / Naskah</label>
+          <textarea class="textarea" placeholder="Ceritakan singkat pengalaman kajian atau koleksi naskah yang sedang diteliti..."></textarea>
+        </div>
+        <div style="padding:14px;border:1.5px dashed var(--gold-400);border-radius:10px;background:var(--parchment-100);font-size:12.5px;margin-bottom:18px;">
+          <strong>Unggah Sampel Transkripsi / Tulisan</strong> (.pdf, .jpg — maks 10MB, divalidasi MIME &amp; magic bytes di backend).
+        </div>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <a href="ruang-kontributor.html" class="btn-outline">Lihat Portal Kontributor</a>
+          <button class="btn-emerald lg" type="submit">Kirim Pendaftaran →</button>
+        </div>
+      </form>
+
+      <aside style="display:flex;flex-direction:column;gap:18px;">
+        <div class="card">
+          <h3 style="font-family:var(--font-serif);margin:0 0 12px;">Mengapa Menjadi Kontributor?</h3>
+          <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.8;color:var(--ink-700);">
+            <li>Akses penuh ke scan manuskrip resolusi tinggi &amp; transkripsi.</li>
+            <li>Sertifikasi &amp; kredensial resmi tim kurasi Nahdlatut Turats.</li>
+            <li>Terhubung dengan jaringan peneliti &amp; pesantren se-Nusantara.</li>
+          </ul>
+        </div>
+        <div class="card card-emerald">
+          <h3 style="font-family:var(--font-serif);margin:0 0 10px;color:var(--gold-300);">Alur Verifikasi</h3>
+          <ol style="margin:0;padding-left:18px;font-size:13px;line-height:1.85;">
+            <li>Daftar Online</li>
+            <li>Review Tim Ahli (3–5 hari)</li>
+            <li>Wawancara / Verifikasi Sanad</li>
+            <li>Akun Kontributor Aktif</li>
+          </ol>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script src="js/app.js"></script>
+</body>
+</html>
