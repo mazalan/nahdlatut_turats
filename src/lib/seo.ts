@@ -75,3 +75,44 @@ export function buildPersonJsonLd(input: PersonJsonLdInput): Record<string, unkn
     ...(input.deathYear ? { deathDate: String(input.deathYear) } : {}),
   };
 }
+
+export interface BookJsonLdInput {
+  slug: string;
+  title: string;
+  authorName: string;
+  description: string;
+  imagePath: string;
+  pages?: number;
+}
+
+export function buildBookJsonLd(input: BookJsonLdInput): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Book',
+    name: input.title,
+    author: { '@type': 'Person', name: input.authorName },
+    description: input.description,
+    image: buildCanonicalUrl(input.imagePath),
+    url: buildCanonicalUrl(`/pustaka/${input.slug}`),
+    ...(input.pages ? { numberOfPages: input.pages } : {}),
+  };
+}
+
+export interface EventJsonLdInput {
+  name: string;
+  startDate: string;
+  locationName: string;
+  description: string;
+}
+
+export function buildEventJsonLd(input: EventJsonLdInput): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: input.name,
+    startDate: input.startDate,
+    description: input.description,
+    location: { '@type': 'Place', name: input.locationName },
+    organizer: { '@type': 'Organization', name: 'Nahdlatut Turats' },
+  };
+}
