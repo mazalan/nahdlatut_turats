@@ -25,6 +25,10 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  if (pathname.startsWith('/admin') || pathname.startsWith('/login')) {
+    return null;
+  }
+
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-parchment-300 bg-parchment-50/95 backdrop-blur-md">

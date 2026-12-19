@@ -116,3 +116,29 @@ export function buildEventJsonLd(input: EventJsonLdInput): Record<string, unknow
     organizer: { '@type': 'Organization', name: 'Nahdlatut Turats' },
   };
 }
+
+export interface ProductJsonLdInput {
+  slug: string;
+  name: string;
+  description: string;
+  price: number;
+  inStock: boolean;
+}
+
+export function buildProductJsonLd(input: ProductJsonLdInput): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: input.name,
+    description: input.description,
+    url: buildCanonicalUrl(`/store/${input.slug}`),
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'IDR',
+      price: input.price,
+      availability: input.inStock
+        ? 'https://schema.org/InStock'
+        : 'https://schema.org/OutOfStock',
+    },
+  };
+}

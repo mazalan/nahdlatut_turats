@@ -1,6 +1,13 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 export function SiteFooter() {
+  const pathname = usePathname();
+  if (pathname.startsWith('/admin') || pathname.startsWith('/login')) {
+    return null;
+  }
   return (
     <footer className="mt-10 border-t-2 border-gold-500/40 bg-emerald-950 pb-24 text-parchment-50/80 md:pb-10">
       <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-6 px-5 py-10">
