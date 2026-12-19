@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-emerald-950: #07261d;
+  --color-emerald-900: #0c3b2e;
+  --color-emerald-800: #134e3d;
+  --color-emerald-700: #1d6450;
+  --color-emerald-soft: #dceee6;
+
+  --color-parchment-50: #fdfbf6;
+  --color-parchment-100: #f8f3e6;
+  --color-parchment-200: #efe6d2;
+  --color-parchment-300: #e2d5b8;
+
+  --color-gold-300: #e5c982;
+  --color-gold-400: #d4b062;
+  --color-gold-500: #c29642;
+  --color-gold-600: #9e7428;
+  --color-gold-soft: #f6e9c8;
+
+  --color-ink-900: #16211d;
+  --color-ink-700: #303e38;
+  --color-ink-500: #596760;
+
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-display: var(--font-cormorant), Georgia, serif;
+  --font-sans: var(--font-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-arab: var(--font-amiri), "Traditional Arabic", serif;
+}
+
+html,
+body {
+  overflow-x: hidden;
+  background-color: var(--color-parchment-100);
+  color: var(--color-ink-900);
+}
+
+.font-arab {
+  font-family: var(--font-arab);
+  line-height: 1.9;
+}
+
+.hero-pattern {
+  background-image:
+    radial-gradient(ellipse 60% 80% at 72% 48%, rgba(28, 102, 79, 0.55) 0%, transparent 70%),
+    linear-gradient(135deg, #07281f 0%, #0c3b2e 52%, #07271e 100%);
+}
+
+.hero-mask {
+  -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 54%, transparent 98%);
+  mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 54%, transparent 98%);
+}

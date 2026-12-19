@@ -1,0 +1,83 @@
+import type { Metadata, Viewport } from 'next';
+import { Amiri, Cormorant_Garamond, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
+import './globals.css';
+import { SiteHeader } from '@/components/layout/SiteHeader';
+import { SiteFooter } from '@/components/layout/SiteFooter';
+import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { buildCanonicalUrl } from '@/lib/format';
+
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-newsreader',
+  display: 'swap',
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['600', '700'],
+  variable: '--font-cormorant',
+  display: 'swap',
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+const amiri = Amiri({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '700'],
+  variable: '--font-amiri',
+  display: 'swap',
+});
+
+export const viewport: Viewport = {
+  themeColor: '#0C3B2E',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
+export const metadata: Metadata = {
+  metadataBase: new URL(buildCanonicalUrl('/')),
+  title: {
+    default: 'Nahdlatut Turats — Pusat Khazanah & Manuskrip Ulama Nusantara',
+    template: '%s | Nahdlatut Turats',
+  },
+  description:
+    'Portal digitalisasi, inventarisasi kodikologis, direktori ulama Nusantara, jaringan sanad, dan kajian turats klasik.',
+  openGraph: {
+    type: 'website',
+    locale: 'id_ID',
+    siteName: 'Nahdlatut Turats',
+    title: 'Nahdlatut Turats — Khazanah & Manuskrip Ulama Nusantara',
+    description:
+      'Menghubungkan sanad dan merawat khazanah keilmuan ulama Nusantara dari abad ke-16 hingga kontemporer.',
+    images: [{ url: '/images/hero-manuscript.jpg', width: 1280, height: 720 }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Nahdlatut Turats — Khazanah & Manuskrip Ulama Nusantara',
+    images: ['/images/hero-manuscript.jpg'],
+  },
+  alternates: { canonical: '/' },
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html
+      lang="id"
+      className={`${newsreader.variable} ${cormorant.variable} ${jakarta.variable} ${amiri.variable}`}
+    >
+      <body className="font-sans antialiased">
+        <SiteHeader />
+        {children}
+        <SiteFooter />
+        <MobileBottomNav />
+      </body>
+    </html>
+  );
+}
