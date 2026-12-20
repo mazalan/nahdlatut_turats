@@ -45,14 +45,14 @@ export default function TimPage() {
 
       <main className="mx-auto max-w-[1320px] space-y-10 px-5 py-9">
         <section>
-          <h2 className="font-serif mb-4 text-2xl font-semibold text-emerald-950">
+          <h2 className="font-serif mb-4 text-2xl font-semibold text-fg">
             Dewan Penasihat &amp; Pakar (Majelis Mustasyar)
           </h2>
           <div className="grid gap-5 md:grid-cols-3">
             {advisors.map((m) => (
               <div
                 key={m.name}
-                className="rounded-2xl border border-parchment-300 bg-parchment-50 p-6 text-center shadow-sm"
+                className="rounded-2xl border border-line bg-surface p-6 text-center shadow-sm"
               >
                 <Image
                   src={m.portrait}
@@ -61,22 +61,22 @@ export default function TimPage() {
                   height={120}
                   className="mx-auto mb-3 h-20 w-20 rounded-full border-2 border-gold-400 object-cover object-top"
                 />
-                <h3 className="font-serif text-lg font-semibold text-emerald-950">{m.name}</h3>
-                <p className="mt-1 text-xs font-semibold text-gold-600">{m.roleTitle}</p>
+                <h3 className="font-serif text-lg font-semibold text-fg">{m.name}</h3>
+                <p className="mt-1 text-xs font-semibold text-accent-gold">{m.roleTitle}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section>
-          <h2 className="font-serif mb-4 text-2xl font-semibold text-emerald-950">
+          <h2 className="font-serif mb-4 text-2xl font-semibold text-fg">
             Pengurus Harian &amp; Koordinator Bidang
           </h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {leaders.map((m) => (
               <div
                 key={m.name}
-                className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 text-center shadow-sm"
+                className="rounded-2xl border border-line bg-surface p-5 text-center shadow-sm"
               >
                 <Image
                   src={m.portrait}
@@ -85,8 +85,8 @@ export default function TimPage() {
                   height={120}
                   className="mx-auto mb-3 h-20 w-20 rounded-full border-2 border-gold-400 object-cover object-top"
                 />
-                <h3 className="text-sm font-bold text-emerald-950">{m.name}</h3>
-                <p className="mt-1 text-xs text-ink-500">{m.roleTitle}</p>
+                <h3 className="text-sm font-bold text-fg">{m.name}</h3>
+                <p className="mt-1 text-xs text-fg-muted">{m.roleTitle}</p>
               </div>
             ))}
           </div>

@@ -28,10 +28,10 @@ export function WacanaFilterClient({ articles }: { articles: readonly WacanaArti
             role="tab"
             aria-selected={active === tab.key}
             onClick={() => setActive(tab.key)}
-            className={`h-9 shrink-0 rounded-full border px-4 text-[12.5px] font-medium transition ${
+            className={`h-9 shrink-0 cursor-pointer rounded-full border px-4 text-[12.5px] font-medium transition ${
               active === tab.key
-                ? 'border-emerald-900 bg-emerald-900 font-semibold text-parchment-50'
-                : 'border-parchment-300 bg-parchment-50 text-ink-700 hover:border-gold-500'
+                ? 'border-brand bg-brand font-semibold text-brand-fg'
+                : 'border-line bg-surface text-fg-secondary hover:border-line-strong hover:text-fg'
             }`}
           >
             {tab.label}
@@ -44,7 +44,7 @@ export function WacanaFilterClient({ articles }: { articles: readonly WacanaArti
           <Link
             key={item.slug}
             href={`/wacana/${item.slug}`}
-            className="group block overflow-hidden rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400 hover:shadow-md"
+            className="group block overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-gold-400 hover:shadow-md"
           >
             <Image
               src={item.imagePath}
@@ -53,18 +53,18 @@ export function WacanaFilterClient({ articles }: { articles: readonly WacanaArti
               height={360}
               className="mb-4 h-44 w-full rounded-xl object-cover object-top transition duration-300 group-hover:scale-[1.02]"
             />
-            <span className="inline-block rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-[#8a5a10]">
+            <span className="inline-block rounded-full bg-accent-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent-gold">
               {item.categoryLabel}
             </span>
-            <h2 className="font-serif mt-2.5 text-xl leading-snug font-semibold text-emerald-950 group-hover:text-emerald-800">
+            <h2 className="font-serif mt-2.5 text-xl leading-snug font-semibold text-fg transition group-hover:text-brand">
               {item.title}
             </h2>
-            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-500">{item.excerpt}</p>
-            <div className="mt-3 flex items-center justify-between text-xs text-ink-500">
+            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-fg-muted">{item.excerpt}</p>
+            <div className="mt-3 flex items-center justify-between text-xs text-fg-muted">
               <span>
                 {item.authorName} · {item.publishedLabel}
               </span>
-              <span className="font-bold text-emerald-900">Baca →</span>
+              <span className="font-bold text-brand">Baca →</span>
             </div>
           </Link>
         ))}

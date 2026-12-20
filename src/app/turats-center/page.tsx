@@ -86,48 +86,46 @@ export default function TuratsCenterPage() {
 
       <main className="mx-auto max-w-[1320px] space-y-10 px-5 py-9">
         <section>
-          <p className="text-xs font-bold tracking-wider text-gold-600 uppercase">
+          <p className="text-xs font-bold tracking-wider text-accent-gold uppercase">
             Program Unggulan
           </p>
-          <h2 className="font-serif mt-1 mb-5 text-2xl font-semibold text-emerald-950">
+          <h2 className="font-serif mt-1 mb-5 text-2xl font-semibold text-fg">
             Layanan &amp; Program Utama
           </h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {PROGRAMS.map((p) => (
               <article
                 key={p.title}
-                className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm"
+                className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
               >
-                <span className="inline-block rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-[#8a5a10]">
+                <span className="inline-block rounded-full bg-accent-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent-gold">
                   {p.badge}
                 </span>
-                <h3 className="font-serif mt-2.5 text-lg font-semibold text-emerald-950">
-                  {p.title}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-ink-500">{p.desc}</p>
+                <h3 className="font-serif mt-2.5 text-lg font-semibold text-fg">{p.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">{p.desc}</p>
               </article>
             ))}
           </div>
         </section>
 
         <section>
-          <p className="text-xs font-bold tracking-wider text-gold-600 uppercase">
+          <p className="text-xs font-bold tracking-wider text-accent-gold uppercase">
             Standar Operasional
           </p>
-          <h2 className="font-serif mt-1 mb-5 text-2xl font-semibold text-emerald-950">
+          <h2 className="font-serif mt-1 mb-5 text-2xl font-semibold text-fg">
             Alur Khidmah Penyelamatan Naskah
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {STEPS.map((s) => (
               <div
                 key={s.n}
-                className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 text-center shadow-sm"
+                className="rounded-2xl border border-line bg-surface p-5 text-center shadow-sm"
               >
-                <span className="mx-auto mb-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-900 text-xs font-bold text-gold-300">
+                <span className="mx-auto mb-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-gold-300">
                   {s.n}
                 </span>
-                <strong className="block text-sm text-emerald-950">{s.t}</strong>
-                <small className="text-[11px] text-ink-500">{s.d}</small>
+                <strong className="block text-sm text-fg">{s.t}</strong>
+                <small className="text-[11px] text-fg-muted">{s.d}</small>
               </div>
             ))}
           </div>

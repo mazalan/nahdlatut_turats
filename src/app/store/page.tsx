@@ -53,7 +53,7 @@ export default function StorePage() {
             <Link
               key={product.slug}
               href={`/store/${product.slug}`}
-              className="flex flex-col rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400 hover:shadow-md"
+              className="flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-gold-400 hover:shadow-md"
             >
               <div
                 className={`mb-4 flex h-36 flex-col items-center justify-center rounded-lg border bg-gradient-to-br p-4 text-center shadow-md ${COVER_STYLES[product.theme]}`}
@@ -65,18 +65,18 @@ export default function StorePage() {
                   {product.subtitle}
                 </small>
               </div>
-              <span className="w-fit rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-[#8a5a10]">
+              <span className="w-fit rounded-full bg-accent-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent-gold">
                 {product.badge}
               </span>
-              <h2 className="font-serif mt-2 text-lg leading-snug font-semibold text-emerald-950">
+              <h2 className="font-serif mt-2 text-lg leading-snug font-semibold text-fg">
                 {product.title}
               </h2>
-              <p className="mt-1 text-xs text-ink-500">{product.author}</p>
+              <p className="mt-1 text-xs text-fg-muted">{product.author}</p>
               <div className="mt-auto flex items-center justify-between pt-4">
-                <strong className="text-sm font-bold text-emerald-900">
+                <strong className="text-sm font-bold text-brand">
                   {formatRupiah(product.basePrice)}
                 </strong>
-                <span className="text-xs font-bold text-emerald-900">Detail →</span>
+                <span className="text-xs font-bold text-brand">Detail →</span>
               </div>
             </Link>
           ))}

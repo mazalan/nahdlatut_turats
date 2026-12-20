@@ -69,15 +69,15 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
 
   return (
     <div>
-      <section className="relative z-10 -mt-7 rounded-2xl border border-gold-400 bg-parchment-50 p-5 shadow-md">
+      <section className="relative z-10 -mt-7 rounded-2xl border border-gold-400/70 bg-surface p-5 shadow-md">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
+          <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
             Filter Alamat Bertingkat (Provinsi → Kabupaten/Kota → Kecamatan)
           </p>
           <button
             type="button"
             onClick={resetFilters}
-            className="text-xs font-semibold text-emerald-900 hover:underline"
+            className="cursor-pointer text-xs font-semibold text-brand hover:underline"
           >
             Reset Filter
           </button>
@@ -91,7 +91,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
               setRegency('');
               setDistrict('');
             }}
-            className="h-10 rounded-lg border border-parchment-300 bg-white px-3 text-xs font-medium"
+            className="h-10 rounded-lg border border-line bg-surface-soft px-3 text-xs font-medium text-fg outline-none focus:border-brand"
           >
             <option value="">Semua Provinsi</option>
             {provinces.map((p) => (
@@ -108,7 +108,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
               setRegency(e.target.value);
               setDistrict('');
             }}
-            className="h-10 rounded-lg border border-parchment-300 bg-white px-3 text-xs font-medium"
+            className="h-10 rounded-lg border border-line bg-surface-soft px-3 text-xs font-medium text-fg outline-none focus:border-brand"
           >
             <option value="">Semua Kab/Kota</option>
             {regencies.map((r) => (
@@ -122,7 +122,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
             value={district}
             aria-label="Filter Kecamatan"
             onChange={(e) => setDistrict(e.target.value)}
-            className="h-10 rounded-lg border border-parchment-300 bg-white px-3 text-xs font-medium"
+            className="h-10 rounded-lg border border-line bg-surface-soft px-3 text-xs font-medium text-fg outline-none focus:border-brand"
           >
             <option value="">Semua Kecamatan</option>
             {districts.map((d) => (
@@ -136,7 +136,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
             value={field}
             aria-label="Filter Bidang Keilmuan"
             onChange={(e) => setField(e.target.value)}
-            className="h-10 rounded-lg border border-parchment-300 bg-white px-3 text-xs font-medium"
+            className="h-10 rounded-lg border border-line bg-surface-soft px-3 text-xs font-medium text-fg outline-none focus:border-brand"
           >
             <option value="">Semua Bidang</option>
             {fields.map((f) => (
@@ -151,7 +151,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari nama ulama / pesantren..."
-            className="h-10 rounded-lg border border-parchment-300 bg-white px-3 text-xs"
+            className="h-10 rounded-lg border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand"
           />
         </div>
       </section>
@@ -161,7 +161,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
           <Link
             key={u.slug}
             href={`/ulama/${u.slug}`}
-            className="flex items-start gap-4 rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400 hover:shadow-md"
+            className="flex items-start gap-4 rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-gold-400 hover:shadow-md"
           >
             <Image
               src={u.portrait}
@@ -171,18 +171,18 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
               className="h-[88px] w-[76px] shrink-0 rounded-xl border border-gold-400 object-cover object-top"
             />
             <div className="min-w-0">
-              <h2 className="font-serif text-xl leading-snug font-semibold text-emerald-950">
+              <h2 className="font-serif text-xl leading-snug font-semibold text-fg">
                 {u.fullName}
               </h2>
-              <p className="mt-0.5 text-xs font-bold text-gold-600">{u.yearsLabel}</p>
-              <p className="mt-1 text-xs text-ink-500">
+              <p className="mt-0.5 text-xs font-bold text-accent-gold">{u.yearsLabel}</p>
+              <p className="mt-1 text-xs text-fg-muted">
                 {u.district}, {u.regency}, {u.province} · {u.pesantren}
               </p>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {u.fields.map((f) => (
                   <span
                     key={f}
-                    className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-[#8a5a10]"
+                    className="rounded-full bg-accent-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent-gold"
                   >
                     {f}
                   </span>
@@ -193,7 +193,7 @@ export function UlamaDirectoryClient({ profiles }: { profiles: readonly UlamaPro
         ))}
 
         {filtered.length === 0 ? (
-          <div className="col-span-full rounded-2xl border border-parchment-300 bg-parchment-50 p-8 text-center text-sm text-ink-500">
+          <div className="col-span-full rounded-2xl border border-line bg-surface p-8 text-center text-sm text-fg-muted">
             Tidak ada ulama yang cocok dengan filter wilayah tersebut.
           </div>
         ) : null}

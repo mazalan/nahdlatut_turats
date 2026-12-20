@@ -43,14 +43,14 @@ export default function InventarisPage() {
       </section>
 
       <main className="mx-auto grid max-w-[1320px] gap-6 px-5 py-9 lg:grid-cols-[1fr_320px]">
-        <section className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm">
-          <h2 className="font-serif mb-4 text-xl font-semibold text-emerald-950">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <h2 className="font-serif mb-4 text-xl font-semibold text-fg">
             Daftar Registrasi Nasional Turats
           </h2>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-parchment-300 bg-parchment-100 text-ink-700">
+                <tr className="border-b border-line bg-surface-soft text-fg-muted">
                   <th className="p-3 font-bold">Kode</th>
                   <th className="p-3 font-bold">Judul Naskah</th>
                   <th className="p-3 font-bold">Koleksi</th>
@@ -61,19 +61,19 @@ export default function InventarisPage() {
               </thead>
               <tbody>
                 {MANUSCRIPTS.map((m) => (
-                  <tr key={m.inventoryCode} className="border-b border-parchment-200">
-                    <td className="p-3 font-bold whitespace-nowrap text-emerald-950">
+                  <tr key={m.inventoryCode} className="border-b border-line">
+                    <td className="p-3 font-bold whitespace-nowrap text-brand">
                       {m.inventoryCode}
                     </td>
-                    <td className="p-3 font-medium text-ink-900">{m.title}</td>
-                    <td className="p-3 text-ink-500">{m.collectionOwner}</td>
-                    <td className="p-3 text-ink-700">{m.scriptLabel}</td>
+                    <td className="p-3 font-medium text-fg">{m.title}</td>
+                    <td className="p-3 text-fg-muted">{m.collectionOwner}</td>
+                    <td className="p-3 text-fg-secondary">{m.scriptLabel}</td>
                     <td className="p-3">
                       <span
                         className={`inline-block rounded-full px-2.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
                           m.status === 'digital'
-                            ? 'bg-emerald-soft text-[#0e5138]'
-                            : 'bg-gold-soft text-[#8a5a10]'
+                            ? 'bg-brand-soft text-brand'
+                            : 'bg-accent-gold-soft text-accent-gold'
                         }`}
                       >
                         {m.statusLabel}
@@ -82,7 +82,7 @@ export default function InventarisPage() {
                     <td className="p-3">
                       <Link
                         href={`/pustaka/${m.slug}`}
-                        className="font-bold text-emerald-900 hover:underline"
+                        className="font-bold text-brand hover:underline"
                       >
                         Lihat →
                       </Link>
@@ -95,11 +95,11 @@ export default function InventarisPage() {
         </section>
 
         {spotlight ? (
-          <aside className="rounded-2xl border border-gold-400 bg-parchment-50 p-5 shadow-sm">
-            <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
+          <aside className="rounded-2xl border border-gold-400/70 bg-surface p-5 shadow-sm">
+            <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
               Sorotan Kodikologi
             </p>
-            <h3 className="font-serif mt-1 mb-3 text-xl font-semibold text-emerald-950">
+            <h3 className="font-serif mt-1 mb-3 text-xl font-semibold text-fg">
               {spotlight.inventoryCode}
             </h3>
             <Image
@@ -109,23 +109,23 @@ export default function InventarisPage() {
               height={360}
               className="mb-4 h-36 w-full rounded-xl object-cover"
             />
-            <dl className="space-y-2 text-xs text-ink-700">
+            <dl className="space-y-2 text-xs text-fg-secondary">
               <div>
-                <dt className="font-bold text-emerald-950">Kolofon</dt>
+                <dt className="font-bold text-fg">Kolofon</dt>
                 <dd>{spotlight.colophon}</dd>
               </div>
               <div>
-                <dt className="font-bold text-emerald-950">Ukuran Fisik</dt>
+                <dt className="font-bold text-fg">Ukuran Fisik</dt>
                 <dd>{spotlight.dimensions}</dd>
               </div>
               <div>
-                <dt className="font-bold text-emerald-950">Tinta</dt>
+                <dt className="font-bold text-fg">Tinta</dt>
                 <dd>{spotlight.inkNotes}</dd>
               </div>
             </dl>
             <Link
               href={`/pustaka/${spotlight.slug}`}
-              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-emerald-900 text-xs font-semibold text-parchment-50 hover:bg-emerald-800"
+              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-full bg-brand text-xs font-semibold text-brand-fg hover:bg-brand-hover"
             >
               Buka Scan Resolusi Tinggi
             </Link>

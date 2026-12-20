@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { BookOpen, FileText, PenLine, ShoppingBag, Users } from 'lucide-react';
+import { FadeInUp } from '@/components/ui/MotionPrimitives';
 import { buildCanonicalUrl } from '@/lib/format';
 
 const STATS = [
@@ -89,37 +90,39 @@ export default function HomePage() {
       </section>
 
       <div className="relative z-10 mx-auto -mt-10 mb-10 max-w-[1040px] px-5">
-        <div className="grid grid-cols-2 gap-4 rounded-2xl border border-gold-400 bg-parchment-50 px-6 py-5 shadow-md md:grid-cols-4">
-          {STATS.map((stat) => (
-            <div key={stat.label} className="text-center">
-              <strong className="font-serif block text-[26px] font-semibold text-emerald-900 sm:text-[31px]">
-                {stat.value}
-              </strong>
-              <span className="mt-1 block text-xs font-medium text-ink-500">{stat.label}</span>
-            </div>
-          ))}
-        </div>
+        <FadeInUp>
+          <div className="grid grid-cols-2 gap-4 rounded-2xl border border-gold-400/70 bg-surface px-6 py-5 shadow-md md:grid-cols-4">
+            {STATS.map((stat) => (
+              <div key={stat.label} className="text-center">
+                <strong className="font-serif block text-[26px] font-semibold text-brand sm:text-[31px]">
+                  {stat.value}
+                </strong>
+                <span className="mt-1 block text-xs font-medium text-fg-muted">{stat.label}</span>
+              </div>
+            ))}
+          </div>
+        </FadeInUp>
       </div>
 
       <main className="mx-auto max-w-[1320px] px-5 pb-12">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold tracking-wider text-gold-600 uppercase">
+            <p className="text-xs font-bold tracking-wider text-accent-gold uppercase">
               Khazanah Nusantara Terpilih
             </p>
-            <h2 className="font-serif text-[26px] font-semibold text-emerald-950 sm:text-[32px]">
+            <h2 className="font-serif text-[26px] font-semibold text-fg sm:text-[32px]">
               Pusat Eksplorasi Turats Nusantara
             </h2>
           </div>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-3">
-          <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400">
+          <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-line-strong">
             <div className="mb-3.5 flex items-center gap-2.5">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-parchment-100 text-gold-600">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
                 <BookOpen className="h-4 w-4" />
               </span>
-              <h3 className="font-serif text-lg font-semibold text-emerald-950">
+              <h3 className="font-serif text-lg font-semibold text-fg">
                 Pustaka Digital &amp; Manuskrip
               </h3>
             </div>
@@ -128,36 +131,33 @@ export default function HomePage() {
               alt="Kitab Siraj ath-Thalibin"
               width={640}
               height={420}
-              className="mb-3.5 h-52 w-full rounded-xl border border-parchment-300 object-cover"
+              className="mb-3.5 h-52 w-full rounded-xl border border-line object-cover"
             />
             <p
               lang="ar"
               dir="rtl"
-              className="font-arab mb-3 rounded-lg border border-parchment-300 bg-parchment-100 px-3 py-2 text-right text-lg text-emerald-900"
+              className="font-arab mb-3 rounded-lg border border-line bg-surface-soft px-3 py-2 text-right text-lg text-brand"
             >
               سِرَاجُ الطَّالِبِيْنَ · شَرْحُ مِنْهَاجِ الْعَابِدِيْنَ
             </p>
-            <h4 className="text-sm font-bold text-ink-900">
+            <h4 className="text-sm font-bold text-fg">
               Kitab Siraj ath-Thalibin – Syekh Ihsan Jampes
             </h4>
-            <p className="mt-1 mb-3 text-xs text-ink-500">
+            <p className="mt-1 mb-3 text-xs text-fg-muted">
               Salinan Pegon &amp; Arab abad ke-19 · Kertas Eropa · 340 halaman.
             </p>
-            <Link
-              href="/pustaka"
-              className="text-xs font-bold text-emerald-900 hover:text-gold-600"
-            >
+            <Link href="/pustaka" className="text-xs font-bold text-brand hover:text-accent-gold">
               Buka Pembaca Digital →
             </Link>
           </article>
 
           <div className="flex flex-col gap-5">
-            <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400">
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-line-strong">
               <div className="mb-3.5 flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-parchment-100 text-gold-600">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
                   <Users className="h-4 w-4" />
                 </span>
-                <h3 className="font-serif text-lg font-semibold text-emerald-950">
+                <h3 className="font-serif text-lg font-semibold text-fg">
                   Direktori Ulama Nusantara
                 </h3>
               </div>
@@ -170,16 +170,16 @@ export default function HomePage() {
                   <Link
                     key={u.name}
                     href="/ulama"
-                    className="rounded-xl border border-parchment-300 bg-parchment-100 p-2 text-center hover:border-gold-500"
+                    className="rounded-xl border border-line bg-surface-soft p-2 text-center transition hover:border-gold-500"
                   >
                     <Image
                       src={u.img}
                       alt={u.name}
                       width={120}
                       height={140}
-                      className="mx-auto mb-1.5 h-16 w-14 rounded-lg border border-gold-300 object-cover object-top"
+                      className="mx-auto mb-1.5 h-16 w-14 rounded-lg border border-gold-400/60 object-cover object-top"
                     />
-                    <span className="block text-[10.5px] leading-tight font-bold text-emerald-950">
+                    <span className="block text-[10.5px] leading-tight font-bold text-fg">
                       {u.name}
                     </span>
                   </Link>
@@ -187,23 +187,21 @@ export default function HomePage() {
               </div>
             </article>
 
-            <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400">
-              <div className="mb-3 flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-parchment-100 text-gold-600">
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-line-strong">
+              <div className="mb-3.5 flex items-center gap-2.5">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
                   <FileText className="h-4 w-4" />
                 </span>
-                <h3 className="font-serif text-lg font-semibold text-emerald-950">
-                  Inventaris Turats
-                </h3>
+                <h3 className="font-serif text-lg font-semibold text-fg">Inventaris Turats</h3>
               </div>
-              <p className="text-xs leading-relaxed text-ink-500">
+              <p className="text-xs leading-relaxed text-fg-muted">
                 Dokumentasi fisik &amp; kodikologi lengkap: kode{' '}
-                <strong className="text-ink-900">NT-0294</strong>, aksara Pegon Jawa, kertas
-                dluwang, kondisi terawat, terverifikasi digital.
+                <strong className="text-fg">NT-0294</strong>, aksara Pegon Jawa, kertas dluwang,
+                kondisi terawat, terverifikasi digital.
               </p>
               <Link
                 href="/inventaris"
-                className="mt-3 inline-block text-xs font-bold text-emerald-900 hover:text-gold-600"
+                className="mt-3 inline-block text-xs font-bold text-brand hover:text-accent-gold"
               >
                 Lihat Katalog Kodikologi →
               </Link>
@@ -211,45 +209,43 @@ export default function HomePage() {
           </div>
 
           <div className="flex flex-col gap-5">
-            <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400">
-              <div className="mb-3 flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-parchment-100 text-gold-600">
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-line-strong">
+              <div className="mb-3.5 flex items-center gap-2.5">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
                   <PenLine className="h-4 w-4" />
                 </span>
-                <h3 className="font-serif text-lg font-semibold text-emerald-950">
-                  Resensi &amp; Wacana
-                </h3>
+                <h3 className="font-serif text-lg font-semibold text-fg">Resensi &amp; Wacana</h3>
               </div>
-              <h4 className="text-sm font-bold text-ink-900">
+              <h4 className="text-sm font-bold text-fg">
                 Bedah Kitab Kasyifatus Saja: Karya Monumental Ulama Banten
               </h4>
-              <span className="mt-2 inline-block rounded-full bg-parchment-200 px-2.5 py-0.5 text-[10.5px] font-bold text-gold-600">
+              <span className="mt-2 inline-block rounded-full bg-accent-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent-gold">
                 Resensi Kitab
               </span>
               <div className="mt-3">
                 <Link
                   href="/wacana"
-                  className="text-xs font-bold text-emerald-900 hover:text-gold-600"
+                  className="text-xs font-bold text-brand hover:text-accent-gold"
                 >
                   Baca Selengkapnya →
                 </Link>
               </div>
             </article>
 
-            <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400">
-              <div className="mb-3 flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-parchment-100 text-gold-600">
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:border-line-strong">
+              <div className="mb-3.5 flex items-center gap-2.5">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
                   <ShoppingBag className="h-4 w-4" />
                 </span>
-                <h3 className="font-serif text-lg font-semibold text-emerald-950">Turats Store</h3>
+                <h3 className="font-serif text-lg font-semibold text-fg">Turats Store</h3>
               </div>
-              <p className="text-xs leading-relaxed text-ink-500">
+              <p className="text-xs leading-relaxed text-fg-muted">
                 Edisi kritis, tafsir, dan faksimili manuskrip berkualitas arsip untuk kolektor,
                 peneliti, dan pesantren.
               </p>
               <Link
                 href="/store"
-                className="mt-3 inline-block text-xs font-bold text-emerald-900 hover:text-gold-600"
+                className="mt-3 inline-block text-xs font-bold text-brand hover:text-accent-gold"
               >
                 Jelajahi Katalog Store →
               </Link>

@@ -49,23 +49,23 @@ export default async function WacanaPage() {
 
       <main className="mx-auto max-w-[1320px] px-5 py-9">
         {featured ? (
-          <article className="mb-8 grid overflow-hidden rounded-2xl border border-gold-400 bg-parchment-50 shadow-sm lg:grid-cols-2">
+          <article className="mb-8 grid overflow-hidden rounded-2xl border border-gold-400/70 bg-surface shadow-sm lg:grid-cols-2">
             <div className="flex flex-col justify-center gap-3 p-7 lg:p-9">
-              <span className="w-fit rounded-full bg-gold-soft px-3 py-1 text-[11px] font-bold text-[#8a5a10]">
+              <span className="w-fit rounded-full bg-accent-gold-soft px-3 py-1 text-[11px] font-bold text-accent-gold">
                 Sorotan Utama · {featured.categoryLabel}
               </span>
-              <h2 className="font-serif text-2xl leading-snug font-semibold text-emerald-950 sm:text-[28px]">
+              <h2 className="font-serif text-2xl leading-snug font-semibold text-fg sm:text-[28px]">
                 {featured.title}
               </h2>
-              <p className="text-sm leading-relaxed text-ink-500">{featured.excerpt}</p>
-              <p className="text-xs text-ink-500">
-                Oleh <strong className="text-ink-900">{featured.authorName}</strong> ·{' '}
+              <p className="text-sm leading-relaxed text-fg-muted">{featured.excerpt}</p>
+              <p className="text-xs text-fg-muted">
+                Oleh <strong className="text-fg">{featured.authorName}</strong> ·{' '}
                 {featured.publishedLabel} · {featured.readMinutes} mnt baca
               </p>
               <div className="pt-1">
                 <Link
                   href={`/wacana/${featured.slug}`}
-                  className="inline-flex h-10 items-center rounded-full bg-emerald-900 px-5 text-xs font-semibold text-parchment-50 transition hover:bg-emerald-800"
+                  className="inline-flex h-10 items-center rounded-full bg-brand px-5 text-xs font-semibold text-brand-fg transition hover:bg-brand-hover"
                 >
                   Baca Selengkapnya →
                 </Link>

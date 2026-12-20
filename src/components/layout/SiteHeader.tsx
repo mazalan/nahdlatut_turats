@@ -133,20 +133,20 @@ export function SiteHeader() {
 
       {drawerOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-emerald-950/55 backdrop-blur-sm xl:hidden"
+          className="fixed inset-0 z-50 bg-emerald-950/60 backdrop-blur-sm xl:hidden"
           onClick={() => setDrawerOpen(false)}
         >
           <div
-            className="flex h-full w-[min(300px,84vw)] flex-col gap-1 border-r border-gold-400 bg-parchment-50 p-5"
+            className="flex h-full w-[min(300px,84vw)] flex-col gap-1 border-r border-line bg-surface-soft p-5 text-fg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between border-b border-parchment-200 pb-3">
-              <strong className="font-display text-xl text-emerald-900">Nahdlatut Turats</strong>
+            <div className="mb-3 flex items-center justify-between border-b border-line pb-3">
+              <strong className="font-display text-xl text-brand">Nahdlatut Turats</strong>
               <button
                 type="button"
                 aria-label="Tutup menu"
                 onClick={() => setDrawerOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-parchment-300 bg-parchment-100 text-emerald-900"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line bg-surface-elevated text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -156,23 +156,23 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg px-3 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-parchment-200"
+                className="rounded-lg px-3 py-2.5 text-sm font-semibold text-fg transition hover:bg-surface-elevated"
               >
                 {item.label}
               </Link>
             ))}
-            <div className="mt-4 border-t border-parchment-200 pt-4">
+            <div className="mt-4 border-t border-line pt-4">
               <Link
                 href="/login"
                 onClick={() => setDrawerOpen(false)}
-                className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-parchment-200"
+                className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand transition hover:bg-surface-elevated"
               >
                 Login &amp; Verifikasi 2FA
               </Link>
               <Link
                 href="/admin"
                 onClick={() => setDrawerOpen(false)}
-                className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-parchment-200"
+                className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand transition hover:bg-surface-elevated"
               >
                 Admin Dashboard (RBAC)
               </Link>
