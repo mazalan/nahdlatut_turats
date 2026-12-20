@@ -15,6 +15,13 @@
       "when": 1797729518557,
       "tag": "0001_cms_tiptap_media",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797729791312,
+      "tag": "0002_ulama_works_indexing",
+      "breakpoints": true
     }
   ]
 }
