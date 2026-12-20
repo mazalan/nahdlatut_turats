@@ -53,6 +53,58 @@ export const MAKTABAH_CATEGORIES: readonly MaktabahCategorySeed[] = [
   { id: 'mcat-40', shamelaCategoryId: 40, nameAr: 'علوم أخرى', nameId: 'Disiplin Lainnya', slug: 'lainnya', coverTheme: 'navy', sortOrder: 40 },
 ];
 
+export interface MaktabahRumpun {
+  id: string;
+  label: string;
+  labelAr: string;
+  categoryIds: readonly number[];
+}
+
+export const MAKTABAH_RUMPUN: readonly MaktabahRumpun[] = [
+  {
+    id: 'quran',
+    label: 'Al-Qur’an & Tafsir',
+    labelAr: 'القرآن والتفسير',
+    categoryIds: [3, 4, 5],
+  },
+  {
+    id: 'hadis',
+    label: 'Hadis & Syarahnya',
+    labelAr: 'الحديث وعلومه',
+    categoryIds: [6, 7, 8, 9, 10],
+  },
+  {
+    id: 'fikih',
+    label: 'Fikih & Ushul Fikih',
+    labelAr: 'الفقه وأصوله',
+    categoryIds: [11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+  },
+  {
+    id: 'akidah',
+    label: 'Akidah, Mantiq & Tasawuf',
+    labelAr: 'العقيدة والرقائق',
+    categoryIds: [1, 2, 13, 23],
+  },
+  {
+    id: 'tarikh',
+    label: 'Sirah, Tarikh & Tarajim',
+    labelAr: 'السيرة والتاريخ',
+    categoryIds: [24, 25, 26, 27, 28],
+  },
+  {
+    id: 'lughah',
+    label: 'Bahasa, Nahwu & Balaghah',
+    labelAr: 'اللغة والنحو والأدب',
+    categoryIds: [29, 30, 31, 32, 33, 34, 35],
+  },
+  {
+    id: 'umum',
+    label: 'Ensiklopedi, Fihris & Umum',
+    labelAr: 'الجوامع والعلوم',
+    categoryIds: [36, 37, 38, 39, 40],
+  },
+];
+
 export interface SampleBookPage {
   volumeNumber: number;
   pageNumber: number;
@@ -79,7 +131,7 @@ export interface SampleMaktabahBook {
   totalPages: number;
   totalVolumes: number;
   syncStatus: 'partial' | 'complete';
-  toc: { titleAr: string; volumeNumber: number; pageNumber: number }[];
+  toc: { titleAr: string; level?: number; volumeNumber: number; pageNumber: number }[];
   pages: SampleBookPage[];
 }
 
@@ -100,12 +152,14 @@ export const SAMPLE_MAKTABAH_BOOKS: readonly SampleMaktabahBook[] = [
     totalVolumes: 1,
     syncStatus: 'complete',
     toc: [
-      { titleAr: 'مقدمة المؤلف والبسملة', volumeNumber: 1, pageNumber: 1 },
-      { titleAr: 'فصل: أركان الإسلام', volumeNumber: 1, pageNumber: 2 },
-      { titleAr: 'فصل: أركان الإيمان', volumeNumber: 1, pageNumber: 3 },
-      { titleAr: 'فصل: معنى لا إله إلا الله', volumeNumber: 1, pageNumber: 4 },
-      { titleAr: 'فصل: علامات البلوغ', volumeNumber: 1, pageNumber: 5 },
-      { titleAr: 'فصل: شروط إجزاء الحجر', volumeNumber: 1, pageNumber: 6 },
+      { titleAr: 'مقدمة المؤلف والبسملة', level: 1, volumeNumber: 1, pageNumber: 1 },
+      { titleAr: 'كتاب العقيدة وأصول الدين', level: 1, volumeNumber: 1, pageNumber: 2 },
+      { titleAr: 'فصل: أركان الإسلام', level: 2, volumeNumber: 1, pageNumber: 2 },
+      { titleAr: 'فصل: أركان الإيمان', level: 2, volumeNumber: 1, pageNumber: 3 },
+      { titleAr: 'فصل: معنى لا إله إلا الله', level: 2, volumeNumber: 1, pageNumber: 4 },
+      { titleAr: 'كتاب الطهارة وأحكام التكليف', level: 1, volumeNumber: 1, pageNumber: 5 },
+      { titleAr: 'فصل: علامات البلوغ', level: 2, volumeNumber: 1, pageNumber: 5 },
+      { titleAr: 'فصل: شروط إجزاء الحجر', level: 2, volumeNumber: 1, pageNumber: 6 },
     ],
     pages: [
       {
