@@ -374,6 +374,8 @@ export function WhitePaperReaderClient({
   const [theme, setTheme] = useState<ReaderTheme>('white');
   const [showHarakat, setShowHarakat] = useState(true);
   const [fontSize, setFontSize] = useState(17);
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [zoomHudVisible, setZoomHudVisible] = useState(false);
   const [fihrisOpen, setFihrisOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [transMode, setTransMode] = useState<TranslationMode>('modern_id');
@@ -382,6 +384,73 @@ export function WhitePaperReaderClient({
 
   const scrollStripRef = useRef<HTMLDivElement | null>(null);
   const userPickedModeRef = useRef(false);
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef<number>(1);
+  const zoomHudTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<number>(0);
+
+  const clampZoom = (val: number): number => Math.round(Math.max(0.7, Math.min(2.2, val)) * 100) / 100;
+
+  const updateCanvasZoom = useCallback((next: number | ((prev: number) => number)) => {
+    setCanvasZoom((prev) => {
+      const raw = typeof next === 'function' ? next(prev) : next;
+      return clampZoom(raw);
+    });
+    setZoomHudVisible(true);
+    if (zoomHudTimerRef.current !== null) {
+      window.clearTimeout(zoomHudTimerRef.current);
+    }
+    zoomHudTimerRef.current = window.setTimeout(() => {
+      setZoomHudVisible(false);
+      zoomHudTimerRef.current = null;
+    }, 950);
+  }, []);
+
+  const handleTouchStartZoom = (e: React.TouchEvent<HTMLElement>): void => {
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      if (!t0 || !t1) return;
+      pinchStartDistRef.current = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      pinchStartZoomRef.current = canvasZoom;
+      return;
+    }
+    if (e.touches.length === 1) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, input')) return;
+      const now = Date.now();
+      if (now - lastTapRef.current < 280) {
+        updateCanvasZoom((prev) => (prev > 1.15 ? 1 : 1.45));
+        lastTapRef.current = 0;
+      } else {
+        lastTapRef.current = now;
+      }
+    }
+  };
+
+  const handleTouchMoveZoom = (e: React.TouchEvent<HTMLElement>): void => {
+    if (e.touches.length !== 2 || pinchStartDistRef.current === null) return;
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    if (!t0 || !t1) return;
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    if (pinchStartDistRef.current > 0) {
+      const ratio = dist / pinchStartDistRef.current;
+      updateCanvasZoom(pinchStartZoomRef.current * ratio);
+    }
+  };
+
+  const handleTouchEndZoom = (): void => {
+    pinchStartDistRef.current = null;
+  };
+
+  const handleWheelZoom = (e: React.WheelEvent<HTMLElement>): void => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      updateCanvasZoom((prev) => prev + delta);
+    }
+  };
 
   const [aiTranslations, setAiTranslations] = useState<Record<string, string>>({});
   const [aiHarakat, setAiHarakat] = useState<Record<string, string>>({});
@@ -438,6 +507,9 @@ export function WhitePaperReaderClient({
     return () => {
       if (turnTimerRef.current !== null) {
         window.clearTimeout(turnTimerRef.current);
+      }
+      if (zoomHudTimerRef.current !== null) {
+        window.clearTimeout(zoomHudTimerRef.current);
       }
     };
   }, []);
@@ -846,8 +918,24 @@ export function WhitePaperReaderClient({
 
       {/* Main Split Workspace: [Book Desk (flex-1)] + [Docked Fihris Panel on RIGHT (Desktop)] */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Book Desk */}
-        <main className="kitab-perspective relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden p-3 sm:p-4">
+        {/* Book Desk (Pinch-to-Zoom 2 jari + Double-Tap + Ctrl/Cmd Wheel Zoom!) */}
+        <main
+          onTouchStart={handleTouchStartZoom}
+          onTouchMove={handleTouchMoveZoom}
+          onTouchEnd={handleTouchEndZoom}
+          onTouchCancel={handleTouchEndZoom}
+          onWheel={handleWheelZoom}
+          className={`kitab-perspective relative flex min-h-0 min-w-0 flex-1 items-center justify-center p-3 sm:p-4 ${
+            canvasZoom > 1.01 ? 'overflow-auto' : 'overflow-hidden'
+          }`}
+        >
+          {/* Floating Zoom Indicator HUD */}
+          {zoomHudVisible ? (
+            <div className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-black/75 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-xs">
+              Kanvas {Math.round(canvasZoom * 100)}%
+            </div>
+          ) : null}
+
           {/* Lively Side Flip Buttons (RTL: Left = Next, Right = Prev) */}
           {viewMode !== 'scroll' ? (
             <>
@@ -874,9 +962,15 @@ export function WhitePaperReaderClient({
             </>
           ) : null}
 
-          {/* MODE: 2-UP & 1-UP (True Physical 3D Hinged Leaf Flip + Zero Clipping) */}
+          {/* MODE: 2-UP & 1-UP (True Physical 3D Hinged Leaf Flip + Scalable Canvas Zoom) */}
           {viewMode !== 'scroll' ? (
-            <div className="kitab-perspective flex h-full w-full items-center justify-center">
+            <div
+              style={{
+                transform: `scale(${canvasZoom})`,
+                transformOrigin: canvasZoom > 1.01 ? 'top center' : 'center center',
+              }}
+              className="kitab-perspective flex h-full w-full items-center justify-center transition-transform duration-150 ease-out"
+            >
               {/* SLOT 0: CLOSED HARDCOVER FRONT COVER (with realistic swing-open 3D hinge!) */}
               {cursor === 0 ? (
                 <div className="flex h-full max-h-[calc(100dvh-132px)] flex-col items-center justify-center gap-3">
@@ -1320,24 +1414,56 @@ export function WhitePaperReaderClient({
             })}
           </div>
 
-          {/* Font Zoom */}
+          {/* Canvas Zoom Control (70% - 220%, reset 100%) */}
           <div className="hidden items-center rounded-md border border-white/15 px-1 sm:flex">
+            <button
+              type="button"
+              onClick={() => updateCanvasZoom((z) => z - 0.1)}
+              className="inline-flex h-7 w-6 items-center justify-center transition hover:text-gold-300 active:scale-90"
+              aria-label="Perkecil kanvas kitab"
+              title="Perkecil kanvas"
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => updateCanvasZoom(1)}
+              title="Reset ukuran kanvas ke 100%"
+              className="min-w-[38px] px-1 text-[10px] font-semibold transition hover:text-gold-300"
+            >
+              {Math.round(canvasZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => updateCanvasZoom((z) => z + 0.1)}
+              className="inline-flex h-7 w-6 items-center justify-center transition hover:text-gold-300 active:scale-90"
+              aria-label="Perbesar kanvas kitab"
+              title="Perbesar kanvas"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
+
+          {/* Font Size Zoom */}
+          <div className="hidden items-center rounded-md border border-white/15 px-1 md:flex">
             <button
               type="button"
               onClick={() => setFontSize((s) => Math.max(13, s - 1))}
               className="inline-flex h-7 w-6 items-center justify-center transition hover:text-gold-300 active:scale-90"
-              aria-label="Perkecil teks"
+              aria-label="Perkecil huruf"
+              title="Perkecil huruf"
             >
-              <Minus className="h-3 w-3" />
+              <span className="text-[10px] font-bold">A-</span>
             </button>
             <span className="px-1 text-[10px] font-semibold">{fontSize}</span>
             <button
               type="button"
               onClick={() => setFontSize((s) => Math.min(28, s + 1))}
               className="inline-flex h-7 w-6 items-center justify-center transition hover:text-gold-300 active:scale-90"
-              aria-label="Perbesar teks"
+              aria-label="Perbesar huruf"
+              title="Perbesar huruf"
             >
-              <Plus className="h-3 w-3" />
+              <span className="text-[10px] font-bold">A+</span>
             </button>
           </div>
 
