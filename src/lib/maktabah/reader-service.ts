@@ -25,6 +25,7 @@ import {
   cleanUpstreamKitabText,
   parseMatanAndSyarah,
 } from '@/lib/maktabah/parser';
+import { assignTocParents } from '@/lib/maktabah/toc-tree';
 
 export interface CatalogBookCard {
   id: string;
@@ -63,6 +64,8 @@ export interface ReaderPageData {
 
 export interface ReaderTocItem {
   id: string;
+  parentId: string | null;
+  level: number;
   titleAr: string;
   volumeNumber: number;
   pageNumber: number;
@@ -259,7 +262,11 @@ async function ensureBookMetadataBackfilled(
   existingToc: ReaderTocItem[],
 ): Promise<{ book: CatalogBookCard; toc: ReaderTocItem[] }> {
   if (!dbBook.turathBookId) return { book: dbBook, toc: existingToc };
-  if (existingToc.length > 0 && dbBook.totalPages > 1) return { book: dbBook, toc: existingToc };
+  const needsHierarchyUpgrade =
+    existingToc.length > 0 && existingToc.every((t) => t.parentId === null && t.level === 1);
+  if (existingToc.length > 0 && !needsHierarchyUpgrade && dbBook.totalPages > 1) {
+    return { book: dbBook, toc: existingToc };
+  }
 
   const meta = await fetchTurathBookMetadata(dbBook.turathBookId);
   if (!meta) return { book: dbBook, toc: existingToc };
@@ -284,19 +291,34 @@ async function ensureBookMetadataBackfilled(
     .where(eq(maktabahBooks.id, dbBook.id));
 
   let toc = existingToc;
-  if (existingToc.length === 0 && meta.headings.length > 0) {
-    const rowsToInsert = meta.headings.slice(0, 500).map((h, idx) => ({
-      id: `toc-${randomUUID()}`,
+  if ((existingToc.length === 0 || needsHierarchyUpgrade) && meta.headings.length > 0) {
+    if (needsHierarchyUpgrade) {
+      await db.delete(maktabahToc).where(eq(maktabahToc.bookId, dbBook.id));
+    }
+    const hierarchical = assignTocParents(
+      meta.headings.slice(0, 600).map((h) => ({
+        id: `toc-${randomUUID()}`,
+        titleAr: h.title,
+        level: h.level,
+        pageNumber: h.page,
+        volumeNumber: 1,
+      })),
+    );
+    const rowsToInsert = hierarchical.map((h, idx) => ({
+      id: h.id,
       bookId: dbBook.id,
-      parentId: null,
-      titleAr: h.title,
-      pageNumber: h.page,
-      volumeNumber: 1,
+      parentId: h.parentId,
+      level: h.level,
+      titleAr: h.titleAr,
+      pageNumber: h.pageNumber,
+      volumeNumber: h.volumeNumber,
       sortOrder: idx + 1,
     }));
     await db.insert(maktabahToc).values(rowsToInsert).onConflictDoNothing();
     toc = rowsToInsert.map((r) => ({
       id: r.id,
+      parentId: r.parentId,
+      level: r.level,
       titleAr: r.titleAr,
       volumeNumber: r.volumeNumber,
       pageNumber: r.pageNumber,
@@ -358,6 +380,8 @@ export async function getBookWithReaderPage(
         db
           .select({
             id: maktabahToc.id,
+            parentId: maktabahToc.parentId,
+            level: maktabahToc.level,
             titleAr: maktabahToc.titleAr,
             volumeNumber: maktabahToc.volumeNumber,
             pageNumber: maktabahToc.pageNumber,
@@ -512,12 +536,15 @@ export async function getBookWithReaderPage(
       totalVolumes: sample.totalVolumes,
       syncStatus: sample.syncStatus,
     },
-    toc: sample.toc.map((t, idx) => ({
-      id: `toc-${idx + 1}`,
-      titleAr: t.titleAr,
-      volumeNumber: t.volumeNumber,
-      pageNumber: t.pageNumber,
-    })),
+    toc: assignTocParents(
+      sample.toc.map((t, idx) => ({
+        id: `toc-${idx + 1}`,
+        titleAr: t.titleAr,
+        level: t.level ?? (t.titleAr.startsWith('فصل') ? 2 : 1),
+        volumeNumber: t.volumeNumber,
+        pageNumber: t.pageNumber,
+      })),
+    ),
     availablePageNumbers: mappedAllPages.map((p) => p.pageNumber),
     allPages: mappedAllPages,
     page: samplePage,

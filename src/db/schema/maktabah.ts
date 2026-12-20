@@ -95,6 +95,7 @@ export const maktabahToc = pgTable(
       .notNull()
       .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
     parentId: text('parent_id'),
+    level: integer('level').notNull().default(1),
     titleAr: text('title_ar').notNull(),
     pageNumber: integer('page_number').notNull(),
     volumeNumber: integer('volume_number').notNull().default(1),

@@ -43,6 +43,13 @@
       "when": 1797730571654,
       "tag": "0005_better_auth_schema_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797741135379,
+      "tag": "0006_maktabah_toc_hierarchy",
+      "breakpoints": true
     }
   ]
 }

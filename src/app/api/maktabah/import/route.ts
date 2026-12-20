@@ -7,6 +7,7 @@ import { maktabahBooks, maktabahCategories, maktabahToc } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 import { fetchTurathBookMetadata } from '@/lib/maktabah/mcp-client';
+import { assignTocParents } from '@/lib/maktabah/toc-tree';
 
 const importBookSchema = z.object({
   titleAr: z.string().trim().min(2).max(220),
@@ -114,16 +115,26 @@ export async function POST(request: Request): Promise<NextResponse> {
     });
 
     if (turathMeta && turathMeta.headings.length > 0) {
+      const hierarchical = assignTocParents(
+        turathMeta.headings.slice(0, 600).map((h) => ({
+          id: `toc-${randomUUID()}`,
+          titleAr: h.title,
+          level: h.level,
+          pageNumber: h.page,
+          volumeNumber: 1,
+        })),
+      );
       await db
         .insert(maktabahToc)
         .values(
-          turathMeta.headings.slice(0, 500).map((h, idx) => ({
-            id: `toc-${randomUUID()}`,
+          hierarchical.map((h, idx) => ({
+            id: h.id,
             bookId: id,
-            parentId: null,
-            titleAr: h.title,
-            pageNumber: h.page,
-            volumeNumber: 1,
+            parentId: h.parentId,
+            level: h.level,
+            titleAr: h.titleAr,
+            pageNumber: h.pageNumber,
+            volumeNumber: h.volumeNumber,
             sortOrder: idx + 1,
           })),
         )

@@ -1,0 +1,1 @@
+ALTER TABLE "maktabah_toc" ADD COLUMN "level" integer DEFAULT 1 NOT NULL;
