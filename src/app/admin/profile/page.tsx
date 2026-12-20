@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { ProfileSecurityClient } from '@/components/features/ProfileSecurityClient';
+import { getOwnAuthorProfile } from '@/lib/dal/authors';
 import { getAdminContextOrNull } from '@/lib/dal/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,8 @@ export default async function AdminProfilePage() {
     redirect('/login?next=/admin/profile');
   }
 
+  const authorProfile = await getOwnAuthorProfile(ctx.userId);
+
   return (
     <div className="space-y-5">
       <div>
@@ -23,8 +26,8 @@ export default async function AdminProfilePage() {
           Profil &amp; Keamanan Akun
         </h1>
         <p className="mt-1 text-xs text-fg-muted">
-          Kelola identitas tampilan, kata sandi, aktivasi MFA/2FA TOTP (QR Code lokal), dan sesi
-          perangkat aktif Anda.
+          Kelola identitas tampilan, profil publik penulis (/penulis/username), kata sandi,
+          aktivasi MFA/2FA TOTP (QR Code lokal), dan sesi perangkat aktif Anda.
         </p>
       </div>
 
@@ -37,6 +40,7 @@ export default async function AdminProfilePage() {
           roleLevel: ctx.roleLevel,
           twoFactorEnabled: ctx.twoFactorEnabled,
         }}
+        authorProfile={authorProfile}
       />
     </div>
   );

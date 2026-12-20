@@ -5,13 +5,18 @@ import {
   categories,
   mediaAssets,
   pages,
+  postCategories,
   postRevisions,
   posts,
   postTags,
   tags,
   users,
+  type PageEditorMode,
+  type PostFormat,
+  type PostReviewMeta,
 } from '@/db/schema';
 import { WACANA_ARTICLES, type WacanaArticle, type WacanaCategory } from '@/lib/data/seed-content';
+import { slugifyAuthorName } from '@/lib/editorial/toc';
 import { isR2Configured } from '@/lib/storage/r2';
 
 export interface AdminPostListItem {
@@ -33,6 +38,9 @@ export interface AdminPostDetail {
   slug: string;
   title: string;
   categoryId: string;
+  categoryIds: string[];
+  postFormat: PostFormat;
+  meta: PostReviewMeta;
   excerpt: string;
   bodyHtml: string;
   bodyJson: Record<string, unknown> | null;
@@ -57,6 +65,7 @@ export interface AdminPageListItem {
   id: string;
   slug: string;
   title: string;
+  editorMode?: PageEditorMode;
   status: 'draft' | 'published' | 'archived';
   template: 'default' | 'landing' | 'legal';
   noIndex: boolean;
@@ -68,6 +77,7 @@ export interface AdminPageDetail {
   id: string;
   slug: string;
   title: string;
+  editorMode: PageEditorMode;
   bodyHtml: string;
   bodyJson: Record<string, unknown> | null;
   status: 'draft' | 'published' | 'archived';
@@ -83,6 +93,10 @@ export interface CategoryOption {
   slug: string;
   name: string;
   type: WacanaCategory;
+  parentId?: string | null;
+  color?: string;
+  icon?: string;
+  sortOrder?: number;
 }
 
 export interface MediaAssetItem {
@@ -92,6 +106,11 @@ export interface MediaAssetItem {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  originalBytes?: number | null;
+  width?: number | null;
+  height?: number | null;
+  blurDataUrl?: string | null;
+  storageDriver?: string;
   altText: string;
   uploaderName: string;
   createdAt: string;
@@ -102,12 +121,18 @@ export interface PublicCmsPost {
   slug: string;
   category: WacanaCategory;
   categoryLabel: string;
+  secondaryCategories?: string[];
+  postFormat?: PostFormat;
+  meta?: PostReviewMeta;
   title: string;
   excerpt: string;
   bodyHtml: string | null;
   authorName: string;
+  authorSlug: string;
   authorRole: string;
+  authorBio?: string;
   authorPortrait: string;
+  authorVerified?: boolean;
   publishedAt: string;
   publishedLabel: string;
   readMinutes: number;
@@ -122,7 +147,9 @@ export interface PublicCmsPost {
 export interface PublicStaticPage {
   slug: string;
   title: string;
+  editorMode: PageEditorMode;
   bodyHtml: string;
+  bodyJson: Record<string, unknown> | null;
   template: 'default' | 'landing' | 'legal';
   seoTitle: string | null;
   seoDescription: string | null;
@@ -150,9 +177,13 @@ export async function getAdminCategories(): Promise<{
         slug: categories.slug,
         name: categories.name,
         type: categories.type,
+        parentId: categories.parentId,
+        color: categories.color,
+        icon: categories.icon,
+        sortOrder: categories.sortOrder,
       })
       .from(categories)
-      .orderBy(asc(categories.name));
+      .orderBy(asc(categories.sortOrder), asc(categories.name));
 
     if (rows.length === 0) {
       return { source: 'fallback', categories: [...DEFAULT_CATEGORY_OPTIONS] };
@@ -238,6 +269,8 @@ export async function getAdminPostById(id: string): Promise<AdminPostDetail | nu
         slug: posts.slug,
         title: posts.title,
         categoryId: posts.categoryId,
+        postFormat: posts.postFormat,
+        meta: posts.meta,
         excerpt: posts.excerpt,
         bodyHtml: posts.bodyHtml,
         bodyJson: posts.bodyJson,
@@ -255,7 +288,7 @@ export async function getAdminPostById(id: string): Promise<AdminPostDetail | nu
 
     if (!row) return null;
 
-    const [tagRows, revRows] = await Promise.all([
+    const [tagRows, revRows, catRows] = await Promise.all([
       db
         .select({ name: tags.name })
         .from(postTags)
@@ -274,10 +307,21 @@ export async function getAdminPostById(id: string): Promise<AdminPostDetail | nu
         .where(eq(postRevisions.postId, id))
         .orderBy(desc(postRevisions.createdAt))
         .limit(15),
+      db
+        .select({ categoryId: postCategories.categoryId })
+        .from(postCategories)
+        .where(eq(postCategories.postId, id))
+        .catch(() => []),
     ]);
+
+    const categoryIds = Array.from(
+      new Set([row.categoryId, ...catRows.map((c) => c.categoryId)]),
+    );
 
     return {
       ...row,
+      categoryIds,
+      meta: row.meta ?? {},
       bodyJson: row.bodyJson ?? null,
       scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
       tagNames: tagRows.map((t) => t.name),
@@ -358,6 +402,7 @@ export async function getAdminPageById(id: string): Promise<AdminPageDetail | nu
         id: pages.id,
         slug: pages.slug,
         title: pages.title,
+        editorMode: pages.editorMode,
         bodyHtml: pages.bodyHtml,
         bodyJson: pages.bodyJson,
         status: pages.status,
@@ -372,7 +417,11 @@ export async function getAdminPageById(id: string): Promise<AdminPageDetail | nu
       .limit(1);
 
     if (!row) return null;
-    return { ...row, bodyJson: row.bodyJson ?? null };
+    return {
+      ...row,
+      editorMode: row.editorMode ?? 'editorial',
+      bodyJson: row.bodyJson ?? null,
+    };
   } catch {
     return null;
   }
@@ -516,9 +565,12 @@ export async function getPublicPostBySlug(slug: string): Promise<PublicCmsPost |
   try {
     const [row] = await db
       .select({
+        id: posts.id,
         slug: posts.slug,
         title: posts.title,
         excerpt: posts.excerpt,
+        postFormat: posts.postFormat,
+        meta: posts.meta,
         bodyHtml: posts.bodyHtml,
         coverKey: posts.coverKey,
         seoTitle: posts.seoTitle,
@@ -526,9 +578,16 @@ export async function getPublicPostBySlug(slug: string): Promise<PublicCmsPost |
         canonicalUrl: posts.canonicalUrl,
         isFeatured: posts.isFeatured,
         publishedAt: posts.publishedAt,
+        categoryId: posts.categoryId,
         categoryType: categories.type,
         categoryName: categories.name,
         authorName: users.name,
+        authorUsername: users.username,
+        authorTitleRole: users.titleRole,
+        authorBio: users.bio,
+        authorAvatarKey: users.avatarKey,
+        authorImage: users.image,
+        authorVerified: users.isVerifiedAuthor,
       })
       .from(posts)
       .innerJoin(categories, eq(posts.categoryId, categories.id))
@@ -538,21 +597,36 @@ export async function getPublicPostBySlug(slug: string): Promise<PublicCmsPost |
 
     if (row) {
       const pubDate = row.publishedAt ?? new Date();
+      const extraCats = await db
+        .select({ name: categories.name, categoryId: categories.id })
+        .from(postCategories)
+        .innerJoin(categories, eq(postCategories.categoryId, categories.id))
+        .where(eq(postCategories.postId, row.id))
+        .catch(() => []);
+
       return {
         source: 'database',
         slug: row.slug,
         category: row.categoryType,
         categoryLabel: row.categoryName,
+        secondaryCategories: extraCats
+          .filter((c) => c.categoryId !== row.categoryId)
+          .map((c) => c.name),
+        postFormat: row.postFormat,
+        meta: row.meta ?? {},
         title: row.title,
         excerpt: row.excerpt,
         bodyHtml: row.bodyHtml,
         authorName: row.authorName,
-        authorRole: 'Redaksi Nahdlatut Turats',
-        authorPortrait: '/images/portrait-ulama-1.jpg',
+        authorSlug: row.authorUsername || slugifyAuthorName(row.authorName),
+        authorRole: row.authorTitleRole || 'Redaksi Nahdlatut Turats',
+        authorBio: row.authorBio || undefined,
+        authorPortrait: row.authorAvatarKey || row.authorImage || '/images/portrait-ulama-1.jpg',
+        authorVerified: row.authorVerified,
         publishedAt: pubDate.toISOString().slice(0, 10),
         publishedLabel: formatDateId(pubDate),
         readMinutes: estimateReadMinutes(row.bodyHtml),
-        imagePath: row.coverKey ?? '/images/hero-manuscript.jpg',
+        imagePath: row.coverKey || '/images/hero-manuscript.jpg',
         seoTitle: row.seoTitle,
         seoDescription: row.seoDescription,
         canonicalUrl: row.canonicalUrl,
@@ -575,8 +649,10 @@ export async function getPublicPostBySlug(slug: string): Promise<PublicCmsPost |
     excerpt: fallback.excerpt,
     bodyHtml: null,
     authorName: fallback.authorName,
+    authorSlug: slugifyAuthorName(fallback.authorName),
     authorRole: fallback.authorRole,
     authorPortrait: fallback.authorPortrait,
+    authorVerified: true,
     publishedAt: fallback.publishedAt,
     publishedLabel: fallback.publishedLabel,
     readMinutes: fallback.readMinutes,
@@ -592,7 +668,9 @@ export async function getPublicPageBySlug(slug: string): Promise<PublicStaticPag
       .select({
         slug: pages.slug,
         title: pages.title,
+        editorMode: pages.editorMode,
         bodyHtml: pages.bodyHtml,
+        bodyJson: pages.bodyJson,
         template: pages.template,
         seoTitle: pages.seoTitle,
         seoDescription: pages.seoDescription,
@@ -610,7 +688,9 @@ export async function getPublicPageBySlug(slug: string): Promise<PublicStaticPag
     return {
       slug: row.slug,
       title: row.title,
+      editorMode: row.editorMode ?? 'editorial',
       bodyHtml: row.bodyHtml,
+      bodyJson: row.bodyJson ?? null,
       template: row.template,
       seoTitle: row.seoTitle,
       seoDescription: row.seoDescription,

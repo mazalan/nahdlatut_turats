@@ -1,6 +1,7 @@
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -25,23 +26,47 @@ export const postStatusEnum = pgEnum('post_status', [
   'published',
 ]);
 
+export type PostFormat =
+  | 'artikel'
+  | 'berita'
+  | 'resensi'
+  | 'kajian_sanad'
+  | 'biografi'
+  | 'opini'
+  | 'galeri';
+
 export const categories = pgTable(
   'categories',
   {
     id: text('id').primaryKey(),
     slug: text('slug').notNull(),
     name: text('name').notNull(),
-    type: contentTypeEnum('type').notNull(),
+    type: contentTypeEnum('type').notNull().default('artikel'),
+    parentId: text('parent_id'),
+    color: text('color').notNull().default('#14533b'),
+    icon: text('icon').notNull().default('book-open'),
+    sortOrder: integer('sort_order').notNull().default(0),
     description: text('description'),
   },
-  (t) => [uniqueIndex('categories_slug_idx').on(t.slug), index('categories_type_idx').on(t.type)],
+  (t) => [
+    uniqueIndex('categories_slug_idx').on(t.slug),
+    index('categories_type_idx').on(t.type),
+    index('categories_parent_idx').on(t.parentId),
+  ],
 );
 
 export interface PostReviewMeta {
   rating?: number;
+  bookTitle?: string;
+  bookAuthor?: string;
+  bookSlug?: string;
   publisher?: string;
   isbn?: string;
   pageCount?: number;
+  location?: string;
+  sourceName?: string;
+  era?: string;
+  regionName?: string;
 }
 
 export const posts = pgTable(
@@ -58,6 +83,7 @@ export const posts = pgTable(
     reviewerId: text('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     excerpt: text('excerpt').notNull(),
+    postFormat: text('post_format').$type<PostFormat>().notNull().default('artikel'),
     bodyJson: jsonb('body_json').$type<Record<string, unknown>>(),
     bodyHtml: text('body_html').notNull(),
     coverKey: text('cover_key'),
@@ -79,5 +105,24 @@ export const posts = pgTable(
     index('posts_author_id_idx').on(t.authorId),
     index('posts_published_at_idx').on(t.publishedAt),
     index('posts_featured_idx').on(t.isFeatured, t.status),
+    index('posts_format_idx').on(t.postFormat),
+  ],
+);
+
+export const postCategories = pgTable(
+  'post_categories',
+  {
+    id: text('id').primaryKey(),
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    isPrimary: boolean('is_primary').notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex('post_categories_unique_idx').on(t.postId, t.categoryId),
+    index('post_categories_category_idx').on(t.categoryId),
   ],
 );

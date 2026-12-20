@@ -1,11 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import {
   Check,
   Copy,
+  ExternalLink,
+  Feather,
   KeyRound,
   Laptop,
   LogOut,
@@ -15,12 +18,17 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { updateOwnProfileNameAction } from '@/app/admin/profile/actions';
+import {
+  updateOwnAuthorDossierAction,
+  updateOwnProfileNameAction,
+} from '@/app/admin/profile/actions';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FormField } from '@/components/ui/Display';
 import { authClient } from '@/lib/auth/client';
+import type { OwnAuthorProfileData } from '@/lib/dal/authors';
+import { slugifyAuthorName } from '@/lib/editorial/toc';
 
 interface ProfileSecurityClientProps {
   user: {
@@ -31,6 +39,7 @@ interface ProfileSecurityClientProps {
     roleLevel: number;
     twoFactorEnabled: boolean;
   };
+  authorProfile?: OwnAuthorProfileData;
 }
 
 interface SessionItem {
@@ -40,12 +49,30 @@ interface SessionItem {
   createdAt?: string | Date;
 }
 
-export function ProfileSecurityClient({ user }: ProfileSecurityClientProps) {
+export function ProfileSecurityClient({ user, authorProfile }: ProfileSecurityClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   // Display name
   const [displayName, setDisplayName] = useState(user.name);
+
+  // Public Author Dossier
+  const [username, setUsername] = useState(
+    authorProfile?.username || slugifyAuthorName(user.name),
+  );
+  const [titleRole, setTitleRole] = useState(authorProfile?.titleRole ?? '');
+  const [institution, setInstitution] = useState(authorProfile?.institution ?? '');
+  const [bio, setBio] = useState(authorProfile?.bio ?? '');
+  const [avatarKey, setAvatarKey] = useState(authorProfile?.avatarKey ?? '');
+  const [expertiseText, setExpertiseText] = useState(
+    (authorProfile?.expertise ?? []).join(', '),
+  );
+  const [website, setWebsite] = useState(authorProfile?.socialLinks.website ?? '');
+  const [scholar, setScholar] = useState(authorProfile?.socialLinks.scholar ?? '');
+  const [orcid, setOrcid] = useState(authorProfile?.socialLinks.orcid ?? '');
+  const [instagram, setInstagram] = useState(authorProfile?.socialLinks.instagram ?? '');
+  const [twitter, setTwitter] = useState(authorProfile?.socialLinks.twitter ?? '');
+  const [savingDossier, setSavingDossier] = useState(false);
 
   // Change password
   const [currentPassword, setCurrentPassword] = useState('');
@@ -213,8 +240,192 @@ export function ProfileSecurityClient({ user }: ProfileSecurityClientProps) {
     setTimeout(() => setCopiedCodes(false), 1800);
   }
 
+  async function handleSaveDossier(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    setSavingDossier(true);
+    try {
+      const expertise = expertiseText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await updateOwnAuthorDossierAction({
+        username: slugifyAuthorName(username),
+        titleRole,
+        institution,
+        bio,
+        avatarKey,
+        expertise,
+        socialLinks: { website, scholar, orcid, instagram, twitter },
+      });
+      if (res.ok) {
+        toast.success(res.message);
+        router.refresh();
+      } else {
+        toast.error(res.message);
+      }
+    } finally {
+      setSavingDossier(false);
+    }
+  }
+
   return (
     <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
+      {/* Public Author Dossier Card */}
+      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs lg:col-span-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <Feather className="h-5 w-5 text-accent-gold" />
+            <div>
+              <h2 className="font-serif text-xl font-semibold text-fg">
+                Profil Publik Penulis (Author Dossier)
+              </h2>
+              <p className="text-[11.5px] text-fg-muted">
+                Tampil saat pembaca mengklik nama atau kartu penulis pada halaman artikel Wacana.
+              </p>
+            </div>
+          </div>
+          {username ? (
+            <Link
+              href={`/penulis/${slugifyAuthorName(username)}`}
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-xs font-semibold text-brand hover:border-gold-400"
+            >
+              Lihat /penulis/{slugifyAuthorName(username)}
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          ) : null}
+        </div>
+
+        <form onSubmit={handleSaveDossier} className="grid gap-4 md:grid-cols-2">
+          <FormField label="Username URL (/penulis/...)" htmlFor="author-username" required>
+            <input
+              id="author-username"
+              type="text"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+              placeholder="mis: kh-zulfa-mustofa"
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 font-mono text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </FormField>
+
+          <FormField label="Peran / Jabatan Keilmuan" htmlFor="author-role">
+            <input
+              id="author-role"
+              type="text"
+              value={titleRole}
+              onChange={(e) => setTitleRole(e.target.value)}
+              placeholder="Peneliti Filologi · Pentashih Turats"
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </FormField>
+
+          <FormField label="Afiliasi / Pesantren / Lembaga" htmlFor="author-inst">
+            <input
+              id="author-inst"
+              type="text"
+              value={institution}
+              onChange={(e) => setInstitution(e.target.value)}
+              placeholder="Lajnah Turats / Universitas / Pondok Pesantren"
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </FormField>
+
+          <FormField label="Bidang Kepakaran (pisahkan koma)" htmlFor="author-exp">
+            <input
+              id="author-exp"
+              type="text"
+              value={expertiseText}
+              onChange={(e) => setExpertiseText(e.target.value)}
+              placeholder="Filologi Pegon, Fikih Syafi'i, Sanad Haramain"
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </FormField>
+
+          <div className="md:col-span-2">
+            <FormField label="Biografi Singkat Penulis" htmlFor="author-bio">
+              <textarea
+                id="author-bio"
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Ceritakan latar belakang riset, tradisi keilmuan, dan karya utama Anda..."
+                className="w-full rounded-xl border border-line bg-surface-soft p-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              />
+            </FormField>
+          </div>
+
+          <FormField label="URL Foto Profil" htmlFor="author-avatar">
+            <input
+              id="author-avatar"
+              type="text"
+              value={avatarKey}
+              onChange={(e) => setAvatarKey(e.target.value)}
+              placeholder="/images/portrait-ulama-1.jpg atau URL R2"
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </FormField>
+
+          <FormField label="Situs Web / Blog" htmlFor="author-web">
+            <input
+              id="author-web"
+              type="url"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+              placeholder="https://..."
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </FormField>
+
+          <FormField label="Google Scholar / ORCID" htmlFor="author-scholar">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                id="author-scholar"
+                type="url"
+                value={scholar}
+                onChange={(e) => setScholar(e.target.value)}
+                placeholder="https://scholar.google.com/..."
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              />
+              <input
+                type="url"
+                value={orcid}
+                onChange={(e) => setOrcid(e.target.value)}
+                placeholder="https://orcid.org/..."
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              />
+            </div>
+          </FormField>
+
+          <FormField label="X / Instagram" htmlFor="author-social">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                id="author-social"
+                type="url"
+                value={twitter}
+                onChange={(e) => setTwitter(e.target.value)}
+                placeholder="https://x.com/..."
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              />
+              <input
+                type="url"
+                value={instagram}
+                onChange={(e) => setInstagram(e.target.value)}
+                placeholder="https://instagram.com/..."
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              />
+            </div>
+          </FormField>
+
+          <div className="md:col-span-2">
+            <Button type="submit" variant="primary" size="sm" loading={savingDossier}>
+              <Save className="h-3.5 w-3.5" />
+              Simpan Profil Publik Penulis
+            </Button>
+          </div>
+        </form>
+      </section>
+
       {/* Identity Card */}
       <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-2">

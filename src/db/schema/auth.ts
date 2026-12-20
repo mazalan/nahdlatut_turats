@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -9,6 +10,15 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { roles } from './rbac';
+
+export interface AuthorSocialLinks {
+  website?: string;
+  twitter?: string;
+  instagram?: string;
+  orcid?: string;
+  scholar?: string;
+  youtube?: string;
+}
 
 export const userRoleEnum = pgEnum('user_role', [
   'super_admin',
@@ -24,9 +34,17 @@ export const users = pgTable(
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    username: text('username'),
     email: text('email').notNull(),
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
+    avatarKey: text('avatar_key'),
+    bio: text('bio').notNull().default(''),
+    titleRole: text('title_role').notNull().default(''),
+    institution: text('institution').notNull().default(''),
+    expertise: jsonb('expertise').$type<string[]>().notNull().default([]),
+    socialLinks: jsonb('social_links').$type<AuthorSocialLinks>().notNull().default({}),
+    isVerifiedAuthor: boolean('is_verified_author').notNull().default(false),
     role: userRoleEnum('role').notNull().default('kontributor'),
     roleId: text('role_id').references(() => roles.id, { onDelete: 'set null' }),
     twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
@@ -36,6 +54,7 @@ export const users = pgTable(
   },
   (t) => [
     uniqueIndex('users_email_idx').on(t.email),
+    uniqueIndex('users_username_idx').on(t.username),
     index('users_role_idx').on(t.role),
     index('users_role_id_idx').on(t.roleId),
     index('users_active_idx').on(t.isActive),

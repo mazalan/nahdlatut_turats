@@ -479,6 +479,165 @@ const BIGRAM_SECOND_LETTERS: readonly string[] = [
   'ي',
 ];
 
+const ULTRA_COMPOUND_QUERIES: readonly string[] = [
+  'شرح ال',
+  'حاشية ال',
+  'مختصر ال',
+  'تفسير ال',
+  'كتاب ال',
+  'رسالة ال',
+  'رسالة في',
+  'ديوان ال',
+  'الجزء ال',
+  'القول ال',
+  'الدر ال',
+  'الفتح ال',
+  'الجامع ال',
+  'الروض ال',
+  'الرد على',
+  'في بيان',
+  'في أحكام',
+  'في فضائل',
+  'في أصول',
+  'في علم',
+  'في شرح',
+  'أحكام ال',
+  'مسائل ال',
+  'فتاوى ال',
+  'مجموع ال',
+  'أخبار ال',
+  'تاريخ ال',
+  'طبقات ال',
+  'معجم ال',
+  'مناقب ال',
+  'فوائد ال',
+  'تحفة ال',
+  'بغية ال',
+  'نهاية ال',
+  'عمدة ال',
+  'كشف ال',
+  'إتحاف ال',
+  'تنبيه ال',
+  'تذكرة ال',
+  'الأربعون',
+  'الأربعين',
+  'ألفية',
+  'منظومة',
+  'قصيدة',
+  'لامية',
+  'ميمية',
+  'نونية',
+  'عقيدة',
+  'مقدمة',
+  'وصية',
+  'إجازة',
+  'مشيخة',
+  'فهرسة',
+  'السنن',
+  'المسند',
+  'المعجم',
+  'المصنف',
+  'المستدرك',
+  'الأمالي',
+  'النسخة',
+  'تعليق',
+  'تعليقة',
+  'تقريرات',
+  'تقرير',
+  'إملاء',
+  'اختصار',
+  'تهذيب ال',
+  'تخريج',
+  'تذييل',
+  'ذيل',
+  'تكملة',
+  'ملحق',
+  'فهرس ال',
+  'معاني',
+  'غريب',
+  'مشكل',
+  'مختلف',
+  'ناسخ ال',
+  'أسباب ال',
+  'فضائل ال',
+  'شمائل',
+  'دلائل',
+  'بشارة',
+  'البرهان',
+  'الإقناع',
+  'الإرشاد',
+  'الإيضاح',
+  'التحرير',
+  'التحقيق',
+  'التلخيص',
+  'التمهيد',
+  'التنقيح',
+  'التيسير',
+  'الخلاصة',
+  'الدقائق',
+  'الذخيرة',
+  'الرسائل',
+  'الزوائد',
+  'السراج',
+  'الشفا',
+  'الصفوة',
+  'العقد',
+  'الغاية',
+  'الفروق',
+  'الفصول',
+  'القواعد',
+  'الكافي',
+  'الكنز',
+  'اللباب',
+  'اللمع',
+  'المبسوط',
+  'المجموع',
+  'المحرر',
+  'المحصول',
+  'المدخل',
+  'المستصفى',
+  'المصباح',
+  'المغني',
+  'المقنع',
+  'المنثور',
+  'المنهاج',
+  'المواهب',
+  'الموطأ',
+  'الميزان',
+  'الناسخ',
+  'النكت',
+  'النهاية',
+  'الوجيز',
+  'الوسيط',
+  'الهداية',
+];
+
+const ULTRA_CAT_SEARCH_WORDS: readonly string[] = ['الحمد', 'باب', 'قال', 'فصل', 'الله'];
+
+interface TurathSearchHit {
+  book_id?: number;
+  author_id?: number;
+  cat_id?: number;
+  book_name?: string;
+}
+
+interface TurathSearchResponse {
+  data?: TurathSearchHit[];
+  hits?: TurathSearchHit[];
+  results?: TurathSearchHit[];
+}
+
+interface TurathBookDetail {
+  id?: number;
+  name?: string;
+  author_id?: number;
+  author_name?: string;
+  cat_id?: number;
+  page_count?: number;
+  info?: string;
+  info_long?: string;
+}
+
 interface SyncCheckpoint {
   executedBookQueries: string[];
   executedAuthorQueries: string[];
@@ -556,29 +715,26 @@ function saveCheckpoint(bookQueries: Set<string>, authorQueries: Set<string>): v
   }
 }
 
-async function callDiscoverTurath(
-  args: { kind: 'books' | 'authors' | 'all'; q?: string | null; limit?: number },
+async function callTurathTool<T>(
+  toolName: string,
+  toolArgs: Record<string, unknown>,
   attempt = 1,
-): Promise<TurathDiscoverResponse | null> {
+): Promise<T | null> {
   try {
     const res = await fetch(TURATH_MCP_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
-        'User-Agent': 'NahdlatutTurats-CatalogSync/3.0',
+        'User-Agent': 'NahdlatutTurats-CatalogSync/4.0',
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
         id: Date.now() + Math.floor(Math.random() * 1000),
         method: 'tools/call',
         params: {
-          name: 'discover_turath',
-          arguments: {
-            kind: args.kind,
-            q: args.q ?? null,
-            limit: args.limit ?? 50,
-          },
+          name: toolName,
+          arguments: toolArgs,
         },
       }),
       signal: AbortSignal.timeout(15_000),
@@ -587,7 +743,7 @@ async function callDiscoverTurath(
     if (!res.ok) {
       if (attempt < 2 && res.status >= 500) {
         await sleep(750);
-        return callDiscoverTurath(args, attempt + 1);
+        return callTurathTool<T>(toolName, toolArgs, attempt + 1);
       }
       return null;
     }
@@ -604,21 +760,31 @@ async function callDiscoverTurath(
 
     const rpc = JSON.parse(jsonLine) as {
       result?: {
-        structuredContent?: TurathDiscoverResponse;
+        structuredContent?: T;
         content?: { type: string; text?: string }[];
       };
     };
     if (rpc.result?.structuredContent) return rpc.result.structuredContent;
     const txt = rpc.result?.content?.find((c) => c.type === 'text' && c.text)?.text;
     if (!txt) return null;
-    return JSON.parse(txt) as TurathDiscoverResponse;
+    return JSON.parse(txt) as T;
   } catch {
     if (attempt < 2) {
       await sleep(750);
-      return callDiscoverTurath(args, attempt + 1);
+      return callTurathTool<T>(toolName, toolArgs, attempt + 1);
     }
     return null;
   }
+}
+
+async function callDiscoverTurath(
+  args: { kind: 'books' | 'authors' | 'all'; q?: string | null; limit?: number },
+): Promise<TurathDiscoverResponse | null> {
+  return callTurathTool<TurathDiscoverResponse>('discover_turath', {
+    kind: args.kind,
+    q: args.q ?? null,
+    limit: args.limit ?? 50,
+  });
 }
 
 async function runWithConcurrency<T>(
@@ -675,7 +841,8 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL belum diatur di .env');
   }
 
-  const isDeep = process.argv.includes('--deep');
+  const isUltra = process.argv.includes('--ultra');
+  const isDeep = isUltra || process.argv.includes('--deep');
   const isFull = isDeep || process.argv.includes('--full');
   const skipAuthors = process.argv.includes('--skip-authors');
   const resetCheckpoint = process.argv.includes('--reset-checkpoint');
@@ -728,7 +895,7 @@ async function main(): Promise<void> {
     const corpusMeta = await callDiscoverTurath({ kind: 'all', limit: 1 });
     const targetTotal = corpusMeta?.counts?.books ?? 8609;
     console.log(
-      `[catalog-sync] Mode: ${isDeep ? 'DEEP SWEEP' : isFull ? 'FULL CORPUS' : 'CURATED'} | limit=${limitPerQuery} | delay=${delayMs}ms | concurrency=${concurrency} | checkpoint=${executedBookQueries.size} query | target=${targetTotal}`,
+      `[catalog-sync] Mode: ${isUltra ? 'ULTRA CORPUS (Al-Trigrams + Cat-Scoped)' : isDeep ? 'DEEP SWEEP' : isFull ? 'FULL CORPUS' : 'CURATED'} | limit=${limitPerQuery} | delay=${delayMs}ms | concurrency=${concurrency} | checkpoint=${executedBookQueries.size} query | target=${targetTotal}`,
     );
 
     const existingRows = await db
@@ -977,6 +1144,138 @@ async function main(): Promise<void> {
       }
     }
 
+    // Ultra Mode: Al-trigrams + compound classical prefixes + category-scoped search_turath
+    if (isUltra && !shouldStop()) {
+      const ultraStems: string[] = [...ULTRA_COMPOUND_QUERIES];
+      for (const a of ARABIC_LETTERS) {
+        for (const b of BIGRAM_SECOND_LETTERS) {
+          ultraStems.push(`ال${a}${b}`);
+        }
+      }
+      const pendingUltraStems = Array.from(new Set(ultraStems)).filter(
+        (term) => !executedBookQueries.has(term),
+      );
+
+      if (pendingUltraStems.length > 0 && !shouldStop()) {
+        console.log(
+          `[fase 5 - ultra] Menyisir ${pendingUltraStems.length} trigram "الـ" & frasa judul klasik...`,
+        );
+        await runWithConcurrency(
+          pendingUltraStems,
+          concurrency,
+          async (term, i) => {
+            await processBookQuery(term);
+            if ((i + 1) % 50 === 0 || i === pendingUltraStems.length - 1) {
+              const pct = ((knownAuthorsByBookId.size / targetTotal) * 100).toFixed(1);
+              console.log(
+                `  · ultra-stem ${i + 1}/${pendingUltraStems.length} | unik=${knownAuthorsByBookId.size}/${targetTotal} (${pct}%) | baru=+${newlyInserted}`,
+              );
+            }
+          },
+          shouldStop,
+        );
+        saveCheckpoint(executedBookQueries, executedAuthorQueries);
+      }
+
+      const catSearchTasks: { key: string; catId: number; word: string; page: number }[] = [];
+      for (const cat of MAKTABAH_CATEGORIES) {
+        for (const word of ULTRA_CAT_SEARCH_WORDS) {
+          for (let page = 1; page <= 4; page++) {
+            const key = `catsearch:${cat.shamelaCategoryId}:${word}:p${page}`;
+            if (!executedBookQueries.has(key)) {
+              catSearchTasks.push({ key, catId: cat.shamelaCategoryId, word, page });
+            }
+          }
+        }
+      }
+
+      if (catSearchTasks.length > 0 && !shouldStop()) {
+        console.log(
+          `[fase 6 - ultra] Menyisir ${catSearchTasks.length} query search_turath terfokus per kategori (menembus cap 50 global)...`,
+        );
+        await runWithConcurrency(
+          catSearchTasks,
+          concurrency,
+          async (task, i) => {
+            if (shouldStop()) return;
+            executedBookQueries.add(task.key);
+            queriesSentThisRun += 1;
+
+            const searchRes = await callTurathTool<TurathSearchResponse>('search_turath', {
+              q: task.word,
+              cat_id: [task.catId],
+              page: task.page,
+            });
+            const hits = searchRes?.data ?? searchRes?.hits ?? searchRes?.results ?? [];
+            const unseenBookIds = new Set<number>();
+            for (const h of hits) {
+              if (typeof h.book_id === 'number' && !knownAuthorsByBookId.has(h.book_id)) {
+                unseenBookIds.add(h.book_id);
+              }
+            }
+
+            for (const bookId of unseenBookIds) {
+              if (shouldStop()) break;
+              const detail = await callTurathTool<TurathBookDetail>('get_book', {
+                book_id: bookId,
+                include_indexes: false,
+              });
+              if (!detail || !detail.name) continue;
+              const categoryId =
+                (typeof detail.cat_id === 'number'
+                  ? catByShamelaId.get(detail.cat_id)
+                  : catByShamelaId.get(task.catId)) ?? 'mcat-39';
+              const incomingAuthorId = typeof detail.author_id === 'number' ? detail.author_id : null;
+              const infoText = [detail.info, detail.info_long]
+                .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+                .join('\n')
+                .trim();
+
+              await withDbRetry(`insert ultra book ${bookId}`, () =>
+                db
+                  .insert(schema.maktabahBooks)
+                  .values({
+                    id: `book-${randomUUID()}`,
+                    slug: `kitab-t-${bookId}`,
+                    shamelaBookId: null,
+                    turathBookId: bookId,
+                    turathAuthorId: incomingAuthorId,
+                    categoryId,
+                    titleAr: detail.name!.trim(),
+                    titleLatin: detail.name!.trim(),
+                    arabicNormalized: normalizeArabicSearch(detail.name!),
+                    authorNameAr: (detail.author_name ?? 'مؤلف غير محدد').trim(),
+                    authorNameLatin: (detail.author_name ?? 'Pengarang Klasik').trim(),
+                    bookInfoAr: infoText || null,
+                    totalPages: Math.max(1, Number(detail.page_count ?? 1) || 1),
+                    totalVolumes: 1,
+                    syncStatus: 'partial',
+                    isPublished: true,
+                  })
+                  .onConflictDoNothing(),
+              );
+              knownAuthorsByBookId.set(bookId, incomingAuthorId);
+              newlyInserted += 1;
+              await sleep(Math.min(delayMs, 150));
+            }
+
+            if (queriesSentThisRun % 20 === 0) {
+              saveCheckpoint(executedBookQueries, executedAuthorQueries);
+            }
+            if ((i + 1) % 40 === 0 || i === catSearchTasks.length - 1) {
+              const pct = ((knownAuthorsByBookId.size / targetTotal) * 100).toFixed(1);
+              console.log(
+                `  · cat-search ${i + 1}/${catSearchTasks.length} | unik=${knownAuthorsByBookId.size}/${targetTotal} (${pct}%) | baru=+${newlyInserted}`,
+              );
+            }
+            await sleep(delayMs);
+          },
+          shouldStop,
+        );
+        saveCheckpoint(executedBookQueries, executedAuthorQueries);
+      }
+    }
+
     saveCheckpoint(executedBookQueries, executedAuthorQueries);
     const [finalRow] = await db.select({ total: count() }).from(schema.maktabahBooks);
     console.log(
@@ -984,7 +1283,7 @@ async function main(): Promise<void> {
     );
     if (queriesSentThisRun === 0) {
       console.log(
-        '[info] Semua query mode ini sudah tercatat di checkpoint. Gunakan `bun run maktabah:sync-catalog-deep` atau tambah `--reset-checkpoint` untuk ulang.',
+        '[info] Semua query mode ini sudah tercatat di checkpoint. Gunakan `bun run maktabah:sync-catalog-ultra` atau tambah `--reset-checkpoint` untuk ulang.',
       );
     }
   } finally {

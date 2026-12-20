@@ -71,6 +71,13 @@
       "when": 1797764172651,
       "tag": "0009_admin_enterprise_modules",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797776173860,
+      "tag": "0010_cms_pro_and_author_profiles",
+      "breakpoints": true
     }
   ]
 }

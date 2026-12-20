@@ -15,12 +15,15 @@ import { posts } from './editorial';
 export const pageStatusEnum = pgEnum('page_status', ['draft', 'published', 'archived']);
 export const pageTemplateEnum = pgEnum('page_template', ['default', 'landing', 'legal']);
 
+export type PageEditorMode = 'editorial' | 'visual';
+
 export const pages = pgTable(
   'pages',
   {
     id: text('id').primaryKey(),
     slug: text('slug').notNull(),
     title: text('title').notNull(),
+    editorMode: text('editor_mode').$type<PageEditorMode>().notNull().default('editorial'),
     bodyJson: jsonb('body_json').$type<Record<string, unknown>>(),
     bodyHtml: text('body_html').notNull(),
     status: pageStatusEnum('status').notNull().default('draft'),
@@ -99,8 +102,11 @@ export const mediaAssets = pgTable(
     fileName: text('file_name').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
+    originalBytes: integer('original_bytes'),
     width: integer('width'),
     height: integer('height'),
+    blurDataUrl: text('blur_data_url'),
+    storageDriver: text('storage_driver').notNull().default('r2'),
     altText: text('alt_text').notNull().default(''),
     uploadedBy: text('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
