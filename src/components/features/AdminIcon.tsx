@@ -1,0 +1,39 @@
+import {
+  BookOpen,
+  Circle,
+  FileText,
+  Image as ImageIcon,
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  ListTree,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+
+const ICON_MAP: Readonly<Record<string, LucideIcon>> = {
+  'layout-dashboard': LayoutDashboard,
+  'shield-check': ShieldCheck,
+  'file-text': FileText,
+  layers: Layers,
+  image: ImageIcon,
+  'book-open': BookOpen,
+  users: Users,
+  'scroll-text': ScrollText,
+  'shopping-bag': ShoppingBag,
+  'key-round': KeyRound,
+  'list-tree': ListTree,
+  settings: Settings,
+  sparkles: Sparkles,
+  circle: Circle,
+};
+
+export function AdminIcon({ name, className }: { name: string; className?: string }) {
+  const Icon = ICON_MAP[name] ?? Circle;
+  return <Icon className={className} />;
+}
