@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -28,8 +29,21 @@ import {
 } from '@/lib/maktabah/info-parser';
 import { toArabicIndicNumber } from '@/lib/maktabah/parser';
 import type { BookReaderPayload, ReaderPageData, ReaderTocItem } from '@/lib/maktabah/reader-service';
+import {
+  buildCleanPageCopyText,
+  parseKitabPageBlocks,
+  tokenizeKitabInline,
+  type KitabInlineSegment,
+  type TypesetterTocHint,
+} from '@/lib/maktabah/typesetter';
 import { BookCover } from './BookCover';
 import { FihrisTreePanel } from './FihrisTreePanel';
+import {
+  BasmalahHeader,
+  ChapterCartouche,
+  ChapterDividerPage,
+  SectionHeading,
+} from './ZukhrufHeading';
 
 type ReaderTheme = 'white' | 'cream' | 'dark';
 type ViewMode = '2up' | '1up' | 'scroll';
@@ -98,17 +112,48 @@ const THEME_PALETTES: Readonly<Record<ReaderTheme, ThemePalette>> = {
   },
 };
 
-function renderWithSuperscriptMarkers(text: string): React.ReactNode {
-  const tokens = text.split(/(\([٠-٩0-9]+\))/g);
-  return tokens.map((token, idx) => {
-    if (/^\([٠-٩0-9]+\)$/.test(token)) {
+function renderInlineSegments(
+  segments: readonly KitabInlineSegment[],
+  palette: ThemePalette,
+  theme: ReaderTheme,
+): React.ReactNode {
+  const quranClass =
+    theme === 'dark'
+      ? 'font-semibold text-[#e6c884]'
+      : theme === 'cream'
+        ? 'font-semibold text-[#0d503c]'
+        : 'font-semibold text-[#0f543f]';
+
+  return segments.map((seg, idx) => {
+    if (seg.type === 'footnote_ref') {
       return (
         <sup key={idx} className="mx-0.5 text-[0.62em] font-semibold opacity-80">
-          {token}
+          {seg.content}
         </sup>
       );
     }
-    return <Fragment key={idx}>{token}</Fragment>;
+    if (seg.type === 'quran') {
+      return (
+        <span key={idx} className={quranClass}>
+          {seg.content}
+        </span>
+      );
+    }
+    if (seg.type === 'mamzuj') {
+      return (
+        <strong key={idx} className={`font-bold ${palette.matanText}`}>
+          {seg.content}
+        </strong>
+      );
+    }
+    if (seg.type === 'hadith_quote') {
+      return (
+        <span key={idx} className={`font-medium ${palette.matanText}`}>
+          {seg.content}
+        </span>
+      );
+    }
+    return <Fragment key={idx}>{seg.content}</Fragment>;
   });
 }
 
@@ -118,10 +163,14 @@ interface PrintedKitabSheetProps {
   pageData: ReaderPageData;
   side: 'right' | 'left' | 'single';
   palette: ThemePalette;
+  theme: ReaderTheme;
+  tocForPage?: readonly TypesetterTocHint[];
   showHarakat: boolean;
   diacritizedOverride?: string | null;
   fontSize: number;
   fitViewport: boolean;
+  isPageCopied?: boolean;
+  onCopyPageText?: (pageData: ReaderPageData) => void;
 }
 
 function PrintedKitabSheet({
@@ -130,10 +179,14 @@ function PrintedKitabSheet({
   pageData,
   side,
   palette,
+  theme,
+  tocForPage = [],
   showHarakat,
   diacritizedOverride,
   fontSize,
   fitViewport,
+  isPageCopied = false,
+  onCopyPageText,
 }: PrintedKitabSheetProps) {
   const isLeftPage = side === 'left';
   const matanRaw = pageData.matanAr;
@@ -148,10 +201,12 @@ function PrintedKitabSheet({
       : stripArabicDiacritics(footnotesRaw)
     : null;
 
-  const syarahParagraphs = syarah
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const blocks = useMemo(
+    () => parseKitabPageBlocks(syarah, tocForPage),
+    [syarah, tocForPage],
+  );
+
+  const isDividerOnly = !matan && blocks.length === 1 && blocks[0]?.type === 'chapter_divider_page';
 
   const footnoteLines = footnotes
     ? footnotes
@@ -159,6 +214,13 @@ function PrintedKitabSheet({
         .map((line) => line.trim())
         .filter(Boolean)
     : [];
+
+  const quranVerseColor =
+    theme === 'dark'
+      ? 'text-[#e8ca85]'
+      : theme === 'cream'
+        ? 'text-[#0d503c]'
+        : 'text-[#0f543f]';
 
   const spineShadow =
     side === 'right'
@@ -179,7 +241,7 @@ function PrintedKitabSheet({
       aria-label={`Halaman ${pageData.pageNumber}`}
       dir="rtl"
       lang="ar"
-      className={`relative flex w-full flex-col overflow-y-auto rounded-[2px] px-6 py-5 sm:px-9 sm:py-6 md:px-10 md:py-7 ${palette.paper} ${palette.paperText} ${spineShadow} ${sideBorder} ${
+      className={`group/sheet relative flex w-full flex-col overflow-y-auto rounded-[2px] px-6 py-5 sm:px-9 sm:py-6 md:px-10 md:py-7 ${palette.paper} ${palette.paperText} ${spineShadow} ${sideBorder} ${
         fitViewport ? 'h-full max-h-[calc(100dvh-132px)]' : 'h-full min-h-[540px]'
       }`}
     >
@@ -195,9 +257,26 @@ function PrintedKitabSheet({
           {isLeftPage ? authorNameAr : `﴿ ${bookTitleAr} ﴾`}
         </span>
 
-        <span className="w-6 text-left text-[11px] opacity-0" aria-hidden="true">
-          {toArabicIndicNumber(pageData.pageNumber)}
-        </span>
+        {onCopyPageText ? (
+          <button
+            type="button"
+            dir="ltr"
+            onClick={() => onCopyPageText(pageData)}
+            title="Salin teks halaman bersih"
+            aria-label={`Salin teks halaman ${pageData.pageNumber}`}
+            className={`inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium transition hover:bg-black/5 ${palette.paperMuted} opacity-75 hover:opacity-100`}
+          >
+            {isPageCopied ? (
+              <Check className="h-3 w-3 text-emerald-700" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+          </button>
+        ) : (
+          <span className="w-6 text-left text-[11px] opacity-0" aria-hidden="true">
+            {toArabicIndicNumber(pageData.pageNumber)}
+          </span>
+        )}
       </header>
 
       {/* Main Typeset Column */}
@@ -208,32 +287,85 @@ function PrintedKitabSheet({
               style={{ fontSize: `${Math.round(fontSize * 1.1)}px` }}
               className={`font-arab text-justify leading-[1.95] font-semibold ${palette.matanText}`}
             >
-              {renderWithSuperscriptMarkers(matan)}
+              {renderInlineSegments(tokenizeKitabInline(matan), palette, theme)}
             </p>
             <div className={`mx-auto my-3.5 w-[44%] border-t ${palette.rule}`} />
           </section>
         ) : null}
 
-        <section aria-label="Syarah" className="space-y-2.5">
-          {syarahParagraphs.map((para, idx) => {
-            if (/^﴿[\s\S]+﴾$/.test(para)) {
+        <section
+          aria-label="Syarah"
+          className={isDividerOnly ? 'flex flex-1 flex-col justify-center' : 'space-y-2.5'}
+        >
+          {blocks.map((block, idx) => {
+            if (block.type === 'chapter_divider_page') {
               return (
-                <h2
+                <ChapterDividerPage
                   key={idx}
-                  style={{ fontSize: `${Math.round(fontSize * 1.15)}px` }}
-                  className={`font-arab my-3 text-center font-bold leading-[1.8] ${palette.matanText}`}
+                  title={block.title}
+                  subtitle={block.subtitle}
+                  fontSize={fontSize}
+                  colors={palette}
+                />
+              );
+            }
+            if (block.type === 'basmalah') {
+              return (
+                <BasmalahHeader
+                  key={idx}
+                  text={block.text}
+                  fontSize={fontSize}
+                  colors={palette}
+                />
+              );
+            }
+            if (block.type === 'chapter_title') {
+              return (
+                <ChapterCartouche
+                  key={idx}
+                  title={block.title}
+                  fontSize={fontSize}
+                  colors={palette}
+                />
+              );
+            }
+            if (block.type === 'section_title') {
+              return (
+                <SectionHeading
+                  key={idx}
+                  title={block.title}
+                  fontSize={fontSize}
+                  colors={palette}
+                />
+              );
+            }
+            if (block.type === 'quran_verse') {
+              return (
+                <blockquote
+                  key={idx}
+                  className="my-3 rounded-sm border-y border-[#b89242]/30 bg-[#b89242]/[0.04] px-4 py-2.5 text-center"
                 >
-                  {para}
-                </h2>
+                  <p
+                    style={{ fontSize: `${Math.round(fontSize * 1.08)}px` }}
+                    className={`font-arab font-semibold leading-[2.05] ${quranVerseColor}`}
+                  >
+                    {block.text}
+                  </p>
+                  {block.reference ? (
+                    <cite className={`font-arab mt-0.5 block text-[12px] not-italic ${palette.paperMuted}`}>
+                      {block.reference}
+                    </cite>
+                  ) : null}
+                </blockquote>
               );
             }
             return (
               <p
                 key={idx}
                 style={{ fontSize: `${fontSize}px`, textIndent: '1.5em' }}
-                className="font-arab text-justify leading-[2.02]"
+                className="font-arab text-justify leading-[2.04]"
               >
-                {renderWithSuperscriptMarkers(para)}
+                {renderInlineSegments(block.segments, palette, theme)}
               </p>
             );
           })}
@@ -510,6 +642,16 @@ export function WhitePaperReaderClient({
 }: WhitePaperReaderClientProps) {
   const { book, toc } = payload;
 
+  const tocByPage = useMemo(() => {
+    const map = new Map<number, TypesetterTocHint[]>();
+    for (const item of toc) {
+      const list = map.get(item.pageNumber) ?? [];
+      list.push({ titleAr: item.titleAr, level: item.level });
+      map.set(item.pageNumber, list);
+    }
+    return map;
+  }, [toc]);
+
   const [livePages, setLivePages] = useState<Map<number, ReaderPageData>>(() => {
     const map = new Map<number, ReaderPageData>();
     for (const p of payload.allPages) {
@@ -551,6 +693,7 @@ export function WhitePaperReaderClient({
   const [translateOpen, setTranslateOpen] = useState(false);
   const [transMode, setTransMode] = useState<TranslationMode>('modern_id');
   const [copied, setCopied] = useState(false);
+  const [copiedTextKey, setCopiedTextKey] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const scrollStripRef = useRef<HTMLDivElement | null>(null);
@@ -958,6 +1101,22 @@ export function WhitePaperReaderClient({
     setTimeout(() => setCopied(false), 1800);
   }
 
+  function handleCopyCleanPageText(targetPage: ReaderPageData): void {
+    const cleanText = buildCleanPageCopyText({
+      matanAr: targetPage.matanAr,
+      syarahAr: aiHarakat[targetPage.id] ?? targetPage.bodyDiacritizedAr ?? targetPage.syarahAr,
+      footnotesAr: targetPage.footnotesAr,
+      citationText: targetPage.citationText,
+      showHarakat,
+      tocEntriesForPage: tocByPage.get(targetPage.pageNumber) ?? [],
+    });
+    void navigator.clipboard.writeText(cleanText);
+    setCopiedTextKey(targetPage.id);
+    setTimeout(() => {
+      setCopiedTextKey((prev) => (prev === targetPage.id ? null : prev));
+    }, 1800);
+  }
+
   async function handleGenerateTranslation(): Promise<void> {
     if (!activePage) return;
     setAiBusy(true);
@@ -1117,6 +1276,24 @@ export function WhitePaperReaderClient({
             <List className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Fihris</span>
           </button>
+
+          {activePage && cursor >= 2 ? (
+            <button
+              type="button"
+              onClick={() => handleCopyCleanPageText(activePage)}
+              title="Salin teks halaman bersih beserta sitasi"
+              className="hidden h-8 items-center gap-1 rounded-md border border-white/15 px-2.5 transition hover:bg-white/10 active:scale-95 lg:inline-flex"
+            >
+              {copiedTextKey === activePage.id ? (
+                <Check className="h-3.5 w-3.5 text-gold-300" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              <span className="text-[11px]">
+                {copiedTextKey === activePage.id ? 'Tersalin' : 'Salin Teks'}
+              </span>
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -1290,10 +1467,14 @@ export function WhitePaperReaderClient({
                             pageData={baseLeftPage}
                             side="left"
                             palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(baseLeftPage.pageNumber)}
                             showHarakat={showHarakat}
                             diacritizedOverride={aiHarakat[baseLeftPage.id]}
                             fontSize={fontSize}
                             fitViewport
+                            isPageCopied={copiedTextKey === baseLeftPage.id}
+                            onCopyPageText={handleCopyCleanPageText}
                           />
                         ) : (
                           <div
@@ -1327,10 +1508,14 @@ export function WhitePaperReaderClient({
                             pageData={baseRightPage}
                             side="right"
                             palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(baseRightPage.pageNumber)}
                             showHarakat={showHarakat}
                             diacritizedOverride={aiHarakat[baseRightPage.id]}
                             fontSize={fontSize}
                             fitViewport
+                            isPageCopied={copiedTextKey === baseRightPage.id}
+                            onCopyPageText={handleCopyCleanPageText}
                           />
                         ) : (
                           <div
@@ -1363,6 +1548,8 @@ export function WhitePaperReaderClient({
                             pageData={pageMap.get(fromSpread.left)!}
                             side="left"
                             palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(fromSpread.left)}
                             showHarakat={showHarakat}
                             diacritizedOverride={aiHarakat[pageMap.get(fromSpread.left)!.id]}
                             fontSize={fontSize}
@@ -1383,6 +1570,8 @@ export function WhitePaperReaderClient({
                             pageData={pageMap.get(toSpread.right)!}
                             side="right"
                             palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(toSpread.right)}
                             showHarakat={showHarakat}
                             diacritizedOverride={aiHarakat[pageMap.get(toSpread.right)!.id]}
                             fontSize={fontSize}
@@ -1410,6 +1599,8 @@ export function WhitePaperReaderClient({
                             pageData={pageMap.get(fromSpread.right)!}
                             side="right"
                             palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(fromSpread.right)}
                             showHarakat={showHarakat}
                             diacritizedOverride={aiHarakat[pageMap.get(fromSpread.right)!.id]}
                             fontSize={fontSize}
@@ -1430,6 +1621,8 @@ export function WhitePaperReaderClient({
                             pageData={pageMap.get(toSpread.left)!}
                             side="left"
                             palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(toSpread.left)}
                             showHarakat={showHarakat}
                             diacritizedOverride={aiHarakat[pageMap.get(toSpread.left)!.id]}
                             fontSize={fontSize}
@@ -1469,10 +1662,14 @@ export function WhitePaperReaderClient({
                         pageData={targetPage}
                         side="single"
                         palette={palette}
+                        theme={theme}
+                        tocForPage={tocByPage.get(targetPage.pageNumber)}
                         showHarakat={showHarakat}
                         diacritizedOverride={aiHarakat[targetPage.id]}
                         fontSize={fontSize}
                         fitViewport
+                        isPageCopied={copiedTextKey === targetPage.id}
+                        onCopyPageText={handleCopyCleanPageText}
                       />
                     ) : null;
                   })()}
@@ -1496,6 +1693,8 @@ export function WhitePaperReaderClient({
                           pageData={pageMap.get(turnAnim.fromCursor - 1)!}
                           side="single"
                           palette={palette}
+                          theme={theme}
+                          tocForPage={tocByPage.get(turnAnim.fromCursor - 1)}
                           showHarakat={showHarakat}
                           diacritizedOverride={aiHarakat[pageMap.get(turnAnim.fromCursor - 1)!.id]}
                           fontSize={fontSize}
@@ -1559,10 +1758,14 @@ export function WhitePaperReaderClient({
                     pageData={pg}
                     side="single"
                     palette={palette}
+                    theme={theme}
+                    tocForPage={tocByPage.get(pg.pageNumber)}
                     showHarakat={showHarakat}
                     diacritizedOverride={aiHarakat[pg.id]}
                     fontSize={fontSize}
                     fitViewport={false}
+                    isPageCopied={copiedTextKey === pg.id}
+                    onCopyPageText={handleCopyCleanPageText}
                   />
                 </div>
               ))}
