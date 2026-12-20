@@ -3,6 +3,7 @@
 import { MotionConfig } from 'motion/react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { Toaster } from 'sonner';
+import { TypographyProvider } from './TypographyProvider';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   return (
@@ -12,17 +13,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       enableSystem
       disableTransitionOnChange={false}
     >
-      <MotionConfig reducedMotion="user">
-        {children}
-        <Toaster
-          richColors
-          closeButton
-          position="top-right"
-          toastOptions={{
-            className: 'font-sans text-xs',
-          }}
-        />
-      </MotionConfig>
+      <TypographyProvider>
+        <MotionConfig reducedMotion="user">
+          {children}
+          <Toaster
+            richColors
+            closeButton
+            position="top-right"
+            toastOptions={{
+              className: 'font-sans text-xs',
+            }}
+          />
+        </MotionConfig>
+      </TypographyProvider>
     </NextThemesProvider>
   );
 }

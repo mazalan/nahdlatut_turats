@@ -76,6 +76,18 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
+  // Sync initial ?q= from public CommandPalette navigation (without Suspense requirement)
+  useEffect(() => {
+    const paramQ = new URLSearchParams(window.location.search).get('q')?.trim();
+    if (!paramQ) return;
+    const id = window.requestAnimationFrame(() => {
+      setQuery(paramQ);
+      setDebouncedQuery(paramQ);
+      setPage(1);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+
   useEffect(() => {
     const id = window.setTimeout(() => {
       const next = query.trim();

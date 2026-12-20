@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_COMMAND_ITEMS } from '@/components/ui/CommandPalette';
+import {
+  ADMIN_COMMAND_ITEMS,
+  DEFAULT_COMMAND_ITEMS,
+} from '@/components/ui/CommandPalette';
 import { cn } from '@/lib/ui/cn';
 import { buildSafeCsvString, escapeCsvCell } from '@/lib/ui/csv';
 
@@ -35,11 +38,22 @@ describe('UI system utilities & security helpers', () => {
     expect(cn('px-2 py-1 text-xs', 'px-4 text-sm')).toBe('py-1 px-4 text-sm');
   });
 
-  it('includes /showcase and core admin destinations in CommandPalette defaults', () => {
-    const hrefs = new Set(DEFAULT_COMMAND_ITEMS.map((i) => i.href));
-    expect(hrefs.has('/showcase')).toBe(true);
-    expect(hrefs.has('/admin')).toBe(true);
-    expect(hrefs.has('/admin/digitize')).toBe(true);
-    expect(hrefs.has('/kitab')).toBe(true);
+  it('keeps public CommandPalette free of admin menus and exposes full admin palette separately', () => {
+    const publicHrefs = new Set(DEFAULT_COMMAND_ITEMS.map((i) => i.href));
+    expect(publicHrefs.has('/kitab')).toBe(true);
+    expect(publicHrefs.has('/wacana')).toBe(true);
+    expect(publicHrefs.has('/ulama')).toBe(true);
+    expect(publicHrefs.has('/admin')).toBe(false);
+    expect(publicHrefs.has('/admin/users')).toBe(false);
+    expect(publicHrefs.has('/admin/roles')).toBe(false);
+
+    const adminHrefs = new Set(ADMIN_COMMAND_ITEMS.map((i) => i.href));
+    expect(adminHrefs.has('/showcase')).toBe(true);
+    expect(adminHrefs.has('/admin')).toBe(true);
+    expect(adminHrefs.has('/admin/digitize')).toBe(true);
+    expect(adminHrefs.has('/admin/inventaris')).toBe(true);
+    expect(adminHrefs.has('/admin/store')).toBe(true);
+    expect(adminHrefs.has('/admin/orders')).toBe(true);
+    expect(adminHrefs.has('/kitab')).toBe(true);
   });
 });

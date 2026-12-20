@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, Search, X } from 'lucide-react';
 import { useState } from 'react';
+import { AppearanceControl } from '@/components/ui/AppearanceControl';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
@@ -78,6 +79,7 @@ export function SiteHeader() {
                 ⌘K
               </kbd>
             </button>
+            <AppearanceControl />
             <ThemeToggle />
             <Link
               href="/admin"
@@ -129,7 +131,7 @@ export function SiteHeader() {
         </nav>
       </header>
 
-      <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+      <CommandPalette mode="public" open={cmdOpen} onOpenChange={setCmdOpen} />
 
       {drawerOpen ? (
         <div

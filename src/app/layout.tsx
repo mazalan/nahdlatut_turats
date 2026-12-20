@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Amiri, Cormorant_Garamond, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
+import { Amiri, Cormorant_Garamond, Inter, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
@@ -29,12 +29,22 @@ const jakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
 const amiri = Amiri({
   subsets: ['arabic', 'latin'],
   weight: ['400', '700'],
   variable: '--font-amiri',
   display: 'swap',
 });
+
+const TYPOGRAPHY_BOOT_SCRIPT =
+  "try{var f=localStorage.getItem('nt-font-preset');if(f==='modern'||f==='classic'){document.documentElement.setAttribute('data-font',f);}var s=localStorage.getItem('nt-font-size');if(s==='normal'||s==='comfortable'||s==='large'){document.documentElement.setAttribute('data-font-size',s);}}catch(e){}";
 
 export const viewport: Viewport = {
   themeColor: '#0C3B2E',
@@ -72,9 +82,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="id"
+      data-font="classic"
+      data-font-size="comfortable"
       suppressHydrationWarning
-      className={`${newsreader.variable} ${cormorant.variable} ${jakarta.variable} ${amiri.variable}`}
+      className={`${newsreader.variable} ${cormorant.variable} ${jakarta.variable} ${inter.variable} ${amiri.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: TYPOGRAPHY_BOOT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased transition-colors duration-200">
         <ThemeProvider>
           <QueryProvider>
