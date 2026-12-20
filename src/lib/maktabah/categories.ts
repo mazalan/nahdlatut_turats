@@ -51,6 +51,7 @@ export const MAKTABAH_CATEGORIES: readonly MaktabahCategorySeed[] = [
   { id: 'mcat-38', shamelaCategoryId: 38, nameAr: 'الطب', nameId: 'Thibbun Nabawi', slug: 'thib', coverTheme: 'emerald', sortOrder: 38 },
   { id: 'mcat-39', shamelaCategoryId: 39, nameAr: 'كتب عامة', nameId: 'Khazanah Umum', slug: 'umum', coverTheme: 'leather', sortOrder: 39 },
   { id: 'mcat-40', shamelaCategoryId: 40, nameAr: 'علوم أخرى', nameId: 'Disiplin Lainnya', slug: 'lainnya', coverTheme: 'navy', sortOrder: 40 },
+  { id: 'mcat-41', shamelaCategoryId: 41, nameAr: 'التراث الإندونيسي', nameId: 'Kitab Nusantara', slug: 'kitab-nusantara', coverTheme: 'emerald', sortOrder: 0 },
 ];
 
 export interface MaktabahRumpun {
@@ -61,6 +62,12 @@ export interface MaktabahRumpun {
 }
 
 export const MAKTABAH_RUMPUN: readonly MaktabahRumpun[] = [
+  {
+    id: 'nusantara',
+    label: 'Kitab Nusantara',
+    labelAr: 'التراث الإندونيسي',
+    categoryIds: [41],
+  },
   {
     id: 'quran',
     label: 'Al-Qur’an & Tafsir',

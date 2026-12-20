@@ -61,12 +61,13 @@ describe('Maktabah Parser & Helpers', () => {
 });
 
 describe('Maktabah Catalog Integrity', () => {
-  it('covers all 40 classical discipline categories with unique slugs', () => {
-    expect(MAKTABAH_CATEGORIES).toHaveLength(40);
+  it('covers all 41 discipline categories (40 classical + Kitab Nusantara) with unique slugs', () => {
+    expect(MAKTABAH_CATEGORIES).toHaveLength(41);
     const ids = new Set(MAKTABAH_CATEGORIES.map((c) => c.shamelaCategoryId));
     const slugs = new Set(MAKTABAH_CATEGORIES.map((c) => c.slug));
-    expect(ids.size).toBe(40);
-    expect(slugs.size).toBe(40);
+    expect(ids.size).toBe(41);
+    expect(slugs.size).toBe(41);
+    expect(slugs.has('kitab-nusantara')).toBe(true);
   });
 
   it('sample pages strip harakat deterministically without losing text', () => {

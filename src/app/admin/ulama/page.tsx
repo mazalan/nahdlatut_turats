@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Plus } from 'lucide-react';
+import { GitBranch, Plus } from 'lucide-react';
 import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { AdminUlamaTableClient } from '@/components/features/AdminUlamaTableClient';
 import { checkMenuPageAccess } from '@/lib/dal/rbac';
@@ -32,13 +32,22 @@ export default async function AdminUlamaPage() {
           </p>
         </div>
 
-        <Link
-          href="/admin/ulama/new"
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Tambah Tokoh Ulama
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/ulama/sanad"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-fg shadow-xs transition hover:border-brand hover:text-brand"
+          >
+            <GitBranch className="h-4 w-4" />
+            Kelola Sanad
+          </Link>
+          <Link
+            href="/admin/ulama/new"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Tokoh Ulama
+          </Link>
+        </div>
       </div>
 
       {source === 'fallback' ? (

@@ -177,13 +177,21 @@ export function LoginClient({
               </div>
             ) : null}
 
-            <div className="mt-5 flex justify-between text-xs">
-              <Link href="/kontributor/daftar" className="font-semibold text-brand hover:underline">
-                Daftar Kontributor
+            <div className="mt-5 border-t border-line pt-4">
+              <p className="mb-2.5 text-center text-[11.5px] text-fg-muted">
+                Belum memiliki akun kontributor?
+              </p>
+              <Link
+                href="/kontributor/daftar"
+                className="inline-flex h-10 w-full items-center justify-center rounded-full border border-brand/35 bg-brand-soft/60 text-xs font-semibold text-brand transition hover:border-brand hover:bg-brand-soft"
+              >
+                Daftar Sebagai Kontributor →
               </Link>
-              <Link href="/" className="text-fg-muted hover:text-fg">
-                ← Beranda
-              </Link>
+              <div className="mt-3 text-center">
+                <Link href="/" className="text-[11.5px] text-fg-muted hover:text-fg">
+                  ← Kembali ke Beranda
+                </Link>
+              </div>
             </div>
           </motion.div>
         ) : (

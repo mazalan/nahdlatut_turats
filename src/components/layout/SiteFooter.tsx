@@ -23,6 +23,7 @@ const FALLBACK_GENERAL: GeneralSettings = {
 
 const EXPLORE_LINKS = [
   { label: 'Maktabah Kitab Klasik', href: '/kitab' },
+  { label: 'Kitab Nusantara', href: '/kitab-nusantara' },
   { label: 'Pustaka Digital & Manuskrip', href: '/pustaka' },
   { label: 'Inventarisasi Kodikologi', href: '/inventaris' },
   { label: 'Direktori Ulama Nusantara', href: '/ulama' },
@@ -31,6 +32,7 @@ const EXPLORE_LINKS = [
 
 const PROGRAM_LINKS = [
   { label: 'Wacana, Berita & Resensi', href: '/wacana' },
+  { label: 'Peta Ulama Nusantara', href: '/peta-ulama' },
   { label: 'Peta Jaringan Sanad', href: '/peta-sanad' },
   { label: 'Turats Center', href: '/turats-center' },
   { label: 'Agenda & Workshop', href: '/agenda' },
@@ -50,6 +52,9 @@ export function SiteFooter({ settings }: { settings?: GeneralSettings }) {
     pathname.startsWith('/admin') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/setup') ||
+    pathname.startsWith('/kontributor/daftar') ||
+    pathname.startsWith('/peta-ulama') ||
+    pathname.startsWith('/peta-sanad') ||
     /^\/kitab\/.+/.test(pathname)
   ) {
     return null;
