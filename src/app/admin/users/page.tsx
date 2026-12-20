@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { UsersManagerClient } from '@/components/features/UsersManagerClient';
-import { getAdminUsers, getRbacWorkspaceData } from '@/lib/dal/rbac';
+import { checkMenuPageAccess, getAdminUsers, getRbacWorkspaceData } from '@/lib/dal/rbac';
 
 export const metadata: Metadata = {
   title: 'Manajemen Pengguna',
@@ -8,6 +10,11 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminUsersPage() {
+  const access = await checkMenuPageAccess('users');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/users');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Manajemen User" roleName={access.ctx.roleName} />;
+  }
   const [rbac, usersResult] = await Promise.all([getRbacWorkspaceData(), getAdminUsers(50)]);
 
   return (

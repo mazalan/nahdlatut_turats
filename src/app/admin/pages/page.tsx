@@ -1,10 +1,18 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { PenSquare, Plus } from 'lucide-react';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { getAdminPages } from '@/lib/dal/cms';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPagesListPage() {
+  const access = await checkMenuPageAccess('pages');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/pages');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Laman Statis" roleName={access.ctx.roleName} />;
+  }
   const { source, pages } = await getAdminPages();
 
   return (

@@ -1,9 +1,17 @@
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { AiSettingsClient } from '@/components/features/AiSettingsClient';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 import { getMaskedAiConfig } from '@/lib/services/ai-provider';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminAiSettingsPage() {
+  const access = await checkMenuPageAccess('settings-ai');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/settings/ai');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Pengaturan AI" roleName={access.ctx.roleName} />;
+  }
   const config = await getMaskedAiConfig();
 
   return (

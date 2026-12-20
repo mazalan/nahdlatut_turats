@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
-import { getRecentAuditLogs } from '@/lib/dal/rbac';
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
+import { checkMenuPageAccess, getRecentAuditLogs } from '@/lib/dal/rbac';
 
 export const metadata: Metadata = {
   title: 'Audit Log Keamanan',
@@ -7,6 +9,11 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminAuditLogsPage() {
+  const access = await checkMenuPageAccess('audit-logs');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/audit-logs');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Audit Log Keamanan" roleName={access.ctx.roleName} />;
+  }
   const { source, logs } = await getRecentAuditLogs(100);
 
   return (

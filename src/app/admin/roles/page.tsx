@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { RoleMatrixClient } from '@/components/features/RoleMatrixClient';
-import { getRbacWorkspaceData } from '@/lib/dal/rbac';
+import { checkMenuPageAccess, getRbacWorkspaceData } from '@/lib/dal/rbac';
 
 export const metadata: Metadata = {
   title: 'Role, Level & Matriks Akses Menu',
@@ -8,6 +10,11 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminRolesPage() {
+  const access = await checkMenuPageAccess('roles');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/roles');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Role & Matriks Akses" roleName={access.ctx.roleName} />;
+  }
   const rbac = await getRbacWorkspaceData();
 
   return (

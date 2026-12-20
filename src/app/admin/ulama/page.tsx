@@ -1,10 +1,18 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { PenSquare, Plus } from 'lucide-react';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 import { getAdminUlamaList } from '@/lib/dal/ulama';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminUlamaPage() {
+  const access = await checkMenuPageAccess('ulama');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/ulama');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Direktori Ulama" roleName={access.ctx.roleName} />;
+  }
   const { source, items } = await getAdminUlamaList();
 
   return (

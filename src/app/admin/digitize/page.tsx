@@ -1,11 +1,19 @@
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { DigitizeProjectsClient } from '@/components/features/digitize/DigitizeProjectsClient';
 import { listDigitizationProjects } from '@/lib/dal/digitization';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 import { getMaskedAiConfig } from '@/lib/services/ai-provider';
 import { isR2Configured } from '@/lib/storage/r2';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminDigitizePage() {
+  const access = await checkMenuPageAccess('digitize');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/digitize');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Studio Digitalisasi" roleName={access.ctx.roleName} />;
+  }
   const [{ isDatabaseLive, projects }, aiConfig] = await Promise.all([
     listDigitizationProjects(),
     getMaskedAiConfig(),

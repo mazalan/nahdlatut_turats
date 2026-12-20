@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { adminMenus, auditLogs, roleMenuPermissions, roles, users } from '@/db/schema';
 import {
@@ -187,6 +187,38 @@ export async function requireMenuPermission(
   }
 
   return ctx;
+}
+
+/**
+ * Safely returns total registered user count (used to lock `/setup` permanently
+ * once the first Super Admin exists). Returns `null` if DB is unreachable.
+ */
+export async function countTotalUsers(): Promise<number | null> {
+  try {
+    const [row] = await db.select({ total: count() }).from(users);
+    return Number(row?.total ?? 0);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Non-throwing RBAC view check for Server Component admin pages.
+ */
+export async function checkMenuPageAccess(
+  menuSlug: string,
+): Promise<{ status: 'unauthenticated' } | { status: 'forbidden'; ctx: AuthenticatedAdminContext } | { status: 'allowed'; ctx: AuthenticatedAdminContext }> {
+  const ctx = await getAdminContextOrNull();
+  if (!ctx) return { status: 'unauthenticated' };
+  if (ctx.roleLevel >= 100 || ctx.role === 'super_admin') {
+    return { status: 'allowed', ctx };
+  }
+  try {
+    await requireMenuPermission(menuSlug, 'view');
+    return { status: 'allowed', ctx };
+  } catch {
+    return { status: 'forbidden', ctx };
+  }
 }
 
 export async function getRbacWorkspaceData(roleSlug?: string): Promise<RbacWorkspaceData> {

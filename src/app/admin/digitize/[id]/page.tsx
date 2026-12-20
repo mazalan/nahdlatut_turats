@@ -1,6 +1,8 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { DigitizeWorkspaceClient } from '@/components/features/digitize/DigitizeWorkspaceClient';
 import { getDigitizationProjectWithPages } from '@/lib/dal/digitization';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 import { getMaskedAiConfig } from '@/lib/services/ai-provider';
 import { isR2Configured } from '@/lib/storage/r2';
 
@@ -12,6 +14,11 @@ interface PageProps {
 
 export default async function AdminDigitizeProjectPage({ params }: PageProps) {
   const { id } = await params;
+  const access = await checkMenuPageAccess('digitize');
+  if (access.status === 'unauthenticated') redirect(`/login?next=/admin/digitize/${id}`);
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Studio Digitalisasi" roleName={access.ctx.roleName} />;
+  }
   const [data, aiConfig] = await Promise.all([
     getDigitizationProjectWithPages(id),
     getMaskedAiConfig(),

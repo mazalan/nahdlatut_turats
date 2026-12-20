@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { MenuManagerClient } from '@/components/features/MenuManagerClient';
-import { getRbacWorkspaceData } from '@/lib/dal/rbac';
+import { checkMenuPageAccess, getRbacWorkspaceData } from '@/lib/dal/rbac';
 
 export const metadata: Metadata = {
   title: 'Manajemen Menu Admin (Parent / Child)',
@@ -8,6 +10,11 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminMenusPage() {
+  const access = await checkMenuPageAccess('menus');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/menus');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Manajemen Menu" roleName={access.ctx.roleName} />;
+  }
   const rbac = await getRbacWorkspaceData();
 
   return (

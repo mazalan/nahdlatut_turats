@@ -1,6 +1,9 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { PenSquare, Plus } from 'lucide-react';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { getAdminPosts } from '@/lib/dal/cms';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +16,11 @@ const STATUS_BADGE: Readonly<Record<string, { label: string; cls: string }>> = {
 };
 
 export default async function AdminPostsPage() {
+  const access = await checkMenuPageAccess('posts');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/posts');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Artikel & Wacana" roleName={access.ctx.roleName} />;
+  }
   const { source, posts } = await getAdminPosts();
 
   return (

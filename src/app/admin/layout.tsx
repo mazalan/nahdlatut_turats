@@ -1,20 +1,30 @@
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { AdminShellClient } from '@/components/features/AdminShellClient';
 import { getAdminContextOrNull, getRbacWorkspaceData } from '@/lib/dal/rbac';
+import { sanitizeNextPath } from '@/lib/security/redirect';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getAdminContextOrNull();
-  const rbac = await getRbacWorkspaceData(ctx?.role ?? 'super_admin');
+
+  if (!ctx) {
+    const hdrs = await headers();
+    const attempted = sanitizeNextPath(hdrs.get('x-nt-pathname'), '/admin');
+    redirect(`/login?next=${encodeURIComponent(attempted)}`);
+  }
+
+  const rbac = await getRbacWorkspaceData(ctx.role);
 
   return (
     <AdminShellClient
       menuTree={rbac.menuTree}
       dataSource={rbac.source}
-      userName={ctx?.name ?? 'Super Admin (Preview)'}
-      roleName={ctx?.roleName ?? 'Super Admin'}
-      roleLevel={ctx?.roleLevel ?? 100}
-      twoFactorEnabled={ctx?.twoFactorEnabled ?? true}
+      userName={ctx.name}
+      roleName={ctx.roleName}
+      roleLevel={ctx.roleLevel}
+      twoFactorEnabled={ctx.twoFactorEnabled}
     >
       {children}
     </AdminShellClient>

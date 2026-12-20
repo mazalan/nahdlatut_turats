@@ -1,9 +1,17 @@
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { MediaLibraryClient } from '@/components/features/MediaLibraryClient';
 import { getAdminMediaAssets } from '@/lib/dal/cms';
+import { checkMenuPageAccess } from '@/lib/dal/rbac';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminMediaPage() {
+  const access = await checkMenuPageAccess('media');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin/media');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Media Library" roleName={access.ctx.roleName} />;
+  }
   const { source, r2Configured, assets } = await getAdminMediaAssets();
 
   return (
