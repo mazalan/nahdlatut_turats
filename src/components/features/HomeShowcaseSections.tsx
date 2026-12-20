@@ -89,7 +89,7 @@ export function HomeExplorationBento() {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.32 }}
-            className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-gold-400/70 hover:shadow-md"
+            className="group rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-gold-400/70 hover:shadow-md"
           >
             <div className="mb-3.5 flex items-center gap-2.5">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
@@ -105,7 +105,7 @@ export function HomeExplorationBento() {
                 alt="Kitab Siraj ath-Thalibin"
                 fill
                 sizes="(max-width: 1024px) 100vw, 400px"
-                className="object-cover transition-transform duration-500 hover:scale-105"
+                className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
               />
             </div>
             <p
@@ -138,7 +138,7 @@ export function HomeExplorationBento() {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.34 }}
-                className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-gold-400/70 hover:shadow-md"
+                className="group rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-gold-400/70 hover:shadow-md"
               >
                 <div className="mb-3.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -200,7 +200,7 @@ export function HomeExplorationBento() {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.36 }}
-                className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-gold-400/70 hover:shadow-md"
+                className="group rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-gold-400/70 hover:shadow-md"
               >
                 <div className="mb-3 flex items-center gap-2.5">
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
@@ -232,7 +232,7 @@ export function HomeExplorationBento() {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35 }}
-                className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-gold-400/70 hover:shadow-md"
+                className="group rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-gold-400/70 hover:shadow-md"
               >
                 <div className="mb-3 flex items-center gap-2.5">
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
@@ -263,7 +263,7 @@ export function HomeExplorationBento() {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.38 }}
-                className="rounded-2xl border border-line bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-gold-400/70 hover:shadow-md"
+                className="group rounded-2xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-gold-400/70 hover:shadow-md"
               >
                 <div className="mb-3 flex items-center gap-2.5">
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-soft text-accent-gold">
@@ -405,7 +405,7 @@ export function HomeGalleryLightbox() {
         </Link>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3 md:auto-rows-[255px]">
+      <div className="grid gap-4 md:grid-cols-3 md:auto-rows-[265px]">
         {GALLERY_ITEMS.map((item, idx) => (
           <motion.button
             key={item.id}
@@ -415,7 +415,10 @@ export function HomeGalleryLightbox() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.45, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
-            className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-line bg-surface-soft text-left shadow-xs transition hover:border-gold-400/80 hover:shadow-lg ${item.spanClass}`}
+            className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-line bg-surface-soft text-left shadow-xs transition-colors hover:border-gold-400/80 hover:shadow-lg ${item.spanClass
+              .replace(/\bh-64\s+sm:h-72\b/g, 'h-60 sm:h-64 md:h-full')
+              .replace(/\bh-60\s+sm:h-64\b/g, 'h-56 sm:h-64 md:h-full')
+              .replace(/\bh-72\s+md:h-auto\b/g, 'h-72 md:h-full')}`}
           >
             <Image
               src={item.src}

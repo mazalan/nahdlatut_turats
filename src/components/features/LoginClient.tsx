@@ -96,9 +96,9 @@ export function LoginClient({
   }
 
   return (
-    <div className="w-full max-w-[440px] rounded-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-3xl sm:p-8">
+    <div className="w-full max-w-[356px] rounded-2xl border border-line bg-surface p-4 shadow-md sm:max-w-[420px] sm:rounded-3xl sm:p-7 sm:shadow-lg">
       {error ? (
-        <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+        <div className="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-[11.5px] font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
           {error}
         </div>
       ) : null}
@@ -107,26 +107,26 @@ export function LoginClient({
         {step === 'credentials' ? (
           <motion.div
             key="step-credentials"
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.22 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
           >
-            <div className="mb-5 flex items-center gap-3">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                <KeyRound className="h-5 w-5" />
+            <div className="mb-4 flex items-center gap-2.5 sm:mb-5 sm:gap-3">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand sm:h-10 sm:w-10 sm:rounded-xl">
+                <KeyRound className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>
               <div>
-                <p className="text-[10.5px] font-bold tracking-wider text-accent-gold uppercase">
-                  Autentikasi Akun · Better Auth
+                <p className="text-[9.5px] font-bold tracking-wider text-accent-gold uppercase sm:text-[10.5px]">
+                  Autentikasi Akun
                 </p>
-                <h2 className="font-serif text-2xl font-semibold text-fg">
+                <h2 className="font-serif text-lg leading-tight font-semibold text-fg sm:text-2xl">
                   Masuk ke Workspace
                 </h2>
               </div>
             </div>
 
-            <form onSubmit={(e) => void handleSignIn(e)} className="space-y-4">
+            <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3 sm:space-y-4">
               <FormField label="Email" htmlFor="login-email" required>
                 <input
                   id="login-email"
@@ -136,7 +136,7 @@ export function LoginClient({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@nahdlatutturats.id"
-                  className="h-11 w-full rounded-xl border border-line bg-surface-soft px-3.5 text-base text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 sm:text-sm"
+                  className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-[15px] text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 sm:h-11 sm:px-3.5 sm:text-sm"
                 />
               </FormField>
 
@@ -150,7 +150,7 @@ export function LoginClient({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimal 10 karakter"
-                    className="h-11 w-full rounded-xl border border-line bg-surface-soft pr-11 pl-3.5 text-base text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 sm:text-sm"
+                    className="h-10 w-full rounded-xl border border-line bg-surface-soft pr-10 pl-3 text-[15px] text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 sm:h-11 sm:pr-11 sm:pl-3.5 sm:text-sm"
                   />
                   <button
                     type="button"

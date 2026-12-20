@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { UlamaDirectoryClient } from '@/components/features/UlamaDirectoryClient';
-import { ULAMA_PROFILES } from '@/lib/data/seed-content';
+import { getPublicUlamaList } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Direktori & Biografi Ulama Nusantara',
@@ -11,7 +13,8 @@ export const metadata: Metadata = {
   alternates: { canonical: '/ulama' },
 };
 
-export default function UlamaPage() {
+export default async function UlamaPage() {
+  const profiles = await getPublicUlamaList();
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Direktori Ulama', path: '/ulama' },
@@ -56,7 +59,7 @@ export default function UlamaPage() {
       </section>
 
       <main className="mx-auto max-w-[1320px] px-5 pb-12">
-        <UlamaDirectoryClient profiles={ULAMA_PROFILES} />
+        <UlamaDirectoryClient profiles={profiles} />
       </main>
     </>
   );

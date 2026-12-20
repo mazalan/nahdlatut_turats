@@ -328,6 +328,17 @@ export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [
     isActive: true,
   },
   {
+    id: 'menu-settings-general',
+    parentId: 'menu-group-settings',
+    slug: 'site-settings',
+    label: 'Pengaturan Situs',
+    icon: 'settings',
+    routePath: '/admin/settings',
+    sortOrder: 60,
+    isVisible: true,
+    isActive: true,
+  },
+  {
     id: 'menu-settings-ai',
     parentId: 'menu-group-settings',
     slug: 'settings-ai',
@@ -373,8 +384,11 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
     // Super Admin: full everywhere
     rows.push({ roleId: 'role-super-admin', menuId: menu.id, flags: full });
 
-    // Admin: full except menu structure & AI settings
-    const isSuperOnly = menu.id === 'menu-menus' || menu.id === 'menu-settings-ai';
+    // Admin: full except menu structure, site settings & AI settings
+    const isSuperOnly =
+      menu.id === 'menu-menus' ||
+      menu.id === 'menu-settings-general' ||
+      menu.id === 'menu-settings-ai';
     if (!isSuperOnly) {
       rows.push({ roleId: 'role-admin', menuId: menu.id, flags: full });
     }

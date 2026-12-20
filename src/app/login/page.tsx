@@ -30,7 +30,7 @@ export default async function LoginPage({
       </div>
 
       {/* Mobile compact brand crest header + Desktop editorial side panel */}
-      <section className="hero-pattern relative flex flex-col justify-between px-6 pt-[max(24px,env(safe-area-inset-top))] pb-14 text-parchment-50 lg:border-r-2 lg:border-gold-500/45 lg:p-12">
+      <section className="hero-pattern relative flex flex-col justify-between px-5 pt-[max(18px,env(safe-area-inset-top))] pb-11 text-parchment-50 lg:border-r-2 lg:border-gold-500/45 lg:p-12">
         <Link
           href="/"
           className="inline-flex w-fit items-center gap-2.5 text-gold-300 transition hover:opacity-90"
@@ -84,7 +84,7 @@ export default async function LoginPage({
       </section>
 
       {/* Mobile bottom-sheet style overlap card / Desktop centered card */}
-      <section className="relative z-10 -mt-8 flex flex-1 flex-col items-center justify-start rounded-t-3xl bg-canvas px-4 pt-6 pb-[max(28px,env(safe-area-inset-bottom))] sm:px-6 lg:mt-0 lg:justify-center lg:rounded-none lg:p-8">
+      <section className="relative z-10 -mt-6 flex flex-1 flex-col items-center justify-start rounded-t-3xl bg-canvas px-4 pt-5 pb-[max(24px,env(safe-area-inset-bottom))] sm:px-6 lg:mt-0 lg:justify-center lg:rounded-none lg:p-8">
         <LoginClient nextPath={safeNext} showSetupHint={totalUsers === 0} />
 
         {/* Subtle security badges below card on mobile */}

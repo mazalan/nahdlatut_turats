@@ -2,14 +2,14 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { PutObjectCommand } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import {
   computeSavedPercent,
   detectSupportedImageMagic,
   resolveSafeLocalUploadPath,
 } from '@/lib/media/image-utils';
-import { isR2Configured } from '@/lib/storage/r2';
+import { createR2ClientFromConfig, getEffectiveStorageConfig } from '@/lib/storage/config';
 
 export { computeSavedPercent, detectSupportedImageMagic, resolveSafeLocalUploadPath };
 
@@ -55,11 +55,14 @@ export async function optimizeAndStoreImage(params: {
   preset: ImageUploadPreset;
   reportedOriginalBytes?: number;
 }): Promise<OptimizedImageResult> {
+  const storageCfg = await getEffectiveStorageConfig();
+  const maxBytes = Math.min(MAX_RAW_UPLOAD_BYTES, storageCfg.maxUploadMb * 1024 * 1024);
+
   if (params.buffer.byteLength === 0) {
     throw new Error('Berkas gambar kosong.');
   }
-  if (params.buffer.byteLength > MAX_RAW_UPLOAD_BYTES) {
-    throw new Error('Ukuran berkas melebihi batas maksimum 15 MB.');
+  if (params.buffer.byteLength > maxBytes) {
+    throw new Error(`Ukuran berkas melebihi batas maksimum ${storageCfg.maxUploadMb} MB.`);
   }
 
   const detectedMime = detectSupportedImageMagic(new Uint8Array(params.buffer.subarray(0, 16)));
@@ -71,7 +74,7 @@ export async function optimizeAndStoreImage(params: {
 
   const bounds = PRESET_MAX_BOUNDS[params.preset];
 
-  // 1. Rotate by EXIF, resize within bounds, convert to crisp WebP q84, strip ALL EXIF/GPS by default
+  // 1. Rotate by EXIF, resize within bounds, convert to crisp WebP, strip ALL EXIF/GPS by default
   const pipeline = sharp(params.buffer, { limitInputPixels: 50_000_000 })
     .rotate()
     .resize({
@@ -82,7 +85,7 @@ export async function optimizeAndStoreImage(params: {
     });
 
   const { data: webpBuffer, info } = await pipeline
-    .webp({ quality: 84, effort: 5, smartSubsample: true })
+    .webp({ quality: storageCfg.webpQuality, effort: 5, smartSubsample: true })
     .toBuffer({ resolveWithObject: true });
 
   // 2. Tiny 16px LQIP blur placeholder
@@ -103,46 +106,40 @@ export async function optimizeAndStoreImage(params: {
   );
   const savedPercent = computeSavedPercent(originalBytes, webpBuffer.byteLength);
 
-  // 3. Upload to Cloudflare R2 if configured; otherwise store in safe local storage
-  if (isR2Configured()) {
-    const accountId = process.env.R2_ACCOUNT_ID!;
-    const accessKeyId = process.env.R2_ACCESS_KEY_ID!;
-    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY!;
-    const bucket = process.env.R2_BUCKET_NAME!;
-    const publicBaseUrl = (
-      process.env.R2_PUBLIC_BASE_URL ?? `https://pub-${accountId}.r2.dev`
-    ).replace(/\/+$/, '');
+  // 3. Upload to Cloudflare R2 if selected & configured; otherwise store in safe local storage
+  if (storageCfg.activeDriver === 'r2' && storageCfg.hasR2Credentials) {
+    try {
+      const { client, bucket, publicBaseUrl } = createR2ClientFromConfig(storageCfg);
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: objectKey,
+          Body: webpBuffer,
+          ContentType: 'image/webp',
+          ContentLength: webpBuffer.byteLength,
+          CacheControl: 'public, max-age=31536000, immutable',
+        }),
+      );
 
-    const client = new S3Client({
-      region: 'auto',
-      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-      credentials: { accessKeyId, secretAccessKey },
-    });
-
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: objectKey,
-        Body: webpBuffer,
-        ContentType: 'image/webp',
-        ContentLength: webpBuffer.byteLength,
-        CacheControl: 'public, max-age=31536000, immutable',
-      }),
-    );
-
-    return {
-      r2Key: objectKey,
-      url: `${publicBaseUrl}/${objectKey}`,
-      fileName: cleanFileName,
-      mimeType: 'image/webp',
-      originalBytes,
-      sizeBytes: webpBuffer.byteLength,
-      savedPercent,
-      width: info.width,
-      height: info.height,
-      blurDataUrl,
-      storageDriver: 'r2',
-    };
+      return {
+        r2Key: objectKey,
+        url: `${publicBaseUrl}/${objectKey}`,
+        fileName: cleanFileName,
+        mimeType: 'image/webp',
+        originalBytes,
+        sizeBytes: webpBuffer.byteLength,
+        savedPercent,
+        width: info.width,
+        height: info.height,
+        blurDataUrl,
+        storageDriver: 'r2',
+      };
+    } catch (err) {
+      if (!storageCfg.autoFallbackLocal) {
+        throw err;
+      }
+      // Fall through cleanly to local storage when fallback is enabled
+    }
   }
 
   // Local safe fallback

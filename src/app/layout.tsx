@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { Amiri, Cormorant_Garamond, Inter, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
@@ -8,6 +9,7 @@ import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { NavigationLoader } from '@/components/layout/NavigationLoader';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
+import { getSiteSettings } from '@/lib/dal/settings';
 import { buildCanonicalUrl } from '@/lib/format';
 
 const newsreader = Newsreader({
@@ -80,12 +82,18 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  const siteSettings = await getSiteSettings();
+  const defaultFont = siteSettings.appearance.defaultFontPreset;
+  const defaultFontSize = siteSettings.appearance.defaultFontSize;
+
   return (
     <html
       lang="id"
-      data-font="classic"
-      data-font-size="comfortable"
+      data-font={defaultFont}
+      data-font-size={defaultFontSize}
       suppressHydrationWarning
       className={`${newsreader.variable} ${cormorant.variable} ${jakarta.variable} ${inter.variable} ${amiri.variable}`}
     >
@@ -93,17 +101,19 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: TYPOGRAPHY_BOOT_SCRIPT }} />
       </head>
       <body className="font-sans antialiased transition-colors duration-200">
-        <ThemeProvider>
-          <QueryProvider>
-            <Suspense fallback={null}>
-              <NavigationLoader />
-            </Suspense>
-            <SiteHeader />
-            {children}
-            <SiteFooter />
-            <MobileBottomNav />
-          </QueryProvider>
-        </ThemeProvider>
+        <NuqsAdapter>
+          <ThemeProvider>
+            <QueryProvider>
+              <Suspense fallback={null}>
+                <NavigationLoader />
+              </Suspense>
+              <SiteHeader />
+              {children}
+              <SiteFooter settings={siteSettings.general} />
+              <MobileBottomNav />
+            </QueryProvider>
+          </ThemeProvider>
+        </NuqsAdapter>
       </body>
     </html>
   );

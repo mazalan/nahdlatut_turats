@@ -78,6 +78,13 @@
       "when": 1797776173860,
       "tag": "0010_cms_pro_and_author_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797784798691,
+      "tag": "0011_site_settings_and_storage",
+      "breakpoints": true
     }
   ]
 }

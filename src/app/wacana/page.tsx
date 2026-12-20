@@ -1,11 +1,13 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { WacanaFilterClient } from '@/components/features/WacanaFilterClient';
 import { getPublicWacanaArticles } from '@/lib/dal/cms';
+import { getSiteSettings } from '@/lib/dal/settings';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 
-export const revalidate = 120;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Wacana, Berita & Resensi Kitab Nusantara',
@@ -15,7 +17,11 @@ export const metadata: Metadata = {
 };
 
 export default async function WacanaPage() {
-  const articles = await getPublicWacanaArticles();
+  const [articles, siteSettings] = await Promise.all([
+    getPublicWacanaArticles(),
+    getSiteSettings(),
+  ]);
+  const wSettings = siteSettings.wacana;
   const featured = articles.find((a) => a.featured) ?? articles[0];
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
@@ -38,18 +44,17 @@ export default async function WacanaPage() {
             › <span>Wacana &amp; Khazanah</span>
           </div>
           <h1 className="font-serif text-[30px] font-semibold tracking-tight sm:text-[40px]">
-            Wacana, Berita &amp; Resensi Kitab Nusantara
+            {wSettings.heroTitle}
           </h1>
           <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-parchment-50/80">
-            Kajian filologi, laporan konservasi manuskrip, ulasan kitab klasik, dan catatan sanad
-            dari para peneliti Nahdlatut Turats.
+            {wSettings.heroDescription}
           </p>
         </div>
       </section>
 
       <main className="mx-auto max-w-[1320px] px-5 py-9">
-        {featured ? (
-          <article className="mb-8 grid overflow-hidden rounded-2xl border border-gold-400/70 bg-surface shadow-sm lg:grid-cols-2">
+        {wSettings.showFeaturedHero && featured ? (
+          <article className="group mb-8 grid overflow-hidden rounded-2xl border border-gold-400/70 bg-surface shadow-sm lg:grid-cols-2">
             <div className="flex flex-col justify-center gap-3 p-7 lg:p-9">
               <span className="w-fit rounded-full bg-accent-gold-soft px-3 py-1 text-[11px] font-bold text-accent-gold">
                 Sorotan Utama · {featured.categoryLabel}
@@ -71,20 +76,22 @@ export default async function WacanaPage() {
                 </Link>
               </div>
             </div>
-            <div className="relative min-h-[240px] bg-emerald-950">
+            <div className="relative min-h-[240px] overflow-hidden bg-emerald-950">
               <Image
                 src={featured.imagePath}
                 alt={featured.title}
                 width={900}
                 height={600}
                 priority
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
               />
             </div>
           </article>
         ) : null}
 
-        <WacanaFilterClient articles={articles} />
+        <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-surface-soft" />}>
+          <WacanaFilterClient articles={articles} settings={wSettings} />
+        </Suspense>
       </main>
     </>
   );

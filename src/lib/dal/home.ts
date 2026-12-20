@@ -4,10 +4,12 @@ import { db } from '@/db';
 import { maktabahBooks, maktabahCategories, manuscripts, posts, ulama } from '@/db/schema';
 import { getPublicWacanaArticles } from '@/lib/dal/cms';
 import { getPublicEvents, getPublicStoreProducts } from '@/lib/dal/public-modules';
+import { getSiteSettings } from '@/lib/dal/settings';
 import type { WacanaArticle } from '@/lib/data/seed-content';
 import type { StoreProduct } from '@/lib/data/store-data';
 import type { TuratsEvent } from '@/lib/data/turats-data';
 import type { CoverTheme } from '@/lib/maktabah/categories';
+import type { HomeSettings } from '@/lib/validators/settings';
 
 export interface HomeBookCard {
   slug: string;
@@ -34,6 +36,7 @@ export interface HomeTimelineEra {
 }
 
 export interface HomePageData {
+  settings: HomeSettings;
   stats: {
     manuscripts: number;
     ulama: number;
@@ -197,6 +200,9 @@ interface BookQueryRow {
 }
 
 export async function getHomePageData(): Promise<HomePageData> {
+  const siteSettings = await getSiteSettings();
+  const bookLimit = Math.min(20, Math.max(4, siteSettings.home.bookSliderLimit));
+
   const [articles, events, products, countsResult, booksResult] = await Promise.all([
     getPublicWacanaArticles(),
     getPublicEvents(),
@@ -222,7 +228,7 @@ export async function getHomePageData(): Promise<HomePageData> {
       .leftJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
       .where(eq(maktabahBooks.isPublished, true))
       .orderBy(desc(maktabahBooks.isCuratedLocal), desc(maktabahBooks.totalPages))
-      .limit(8)
+      .limit(bookLimit)
       .catch((): BookQueryRow[] => []),
   ]);
 
@@ -245,11 +251,12 @@ export async function getHomePageData(): Promise<HomePageData> {
       : [...FALLBACK_HOME_BOOKS];
 
   return {
+    settings: siteSettings.home,
     stats: {
-      manuscripts: dbManuscriptsCount > 100 ? dbManuscriptsCount : 12450,
-      ulama: dbUlamaCount > 100 ? dbUlamaCount : 1820,
+      manuscripts: dbManuscriptsCount > 0 ? dbManuscriptsCount : 12450,
+      ulama: dbUlamaCount > 0 ? dbUlamaCount : 1820,
       provinces: 38,
-      books: dbBooksCount > 100 ? dbBooksCount : 7939,
+      books: dbBooksCount > 0 ? dbBooksCount : 7939,
     },
     featuredBooks,
     articles: articles.slice(0, 4),

@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { NextResponse } from 'next/server';
+import { eq } from 'drizzle-orm';
+import { db } from '@/db';
+import { mediaAssets } from '@/db/schema';
 import { resolveSafeLocalUploadPath } from '@/lib/media/image-pipeline';
 
 export const runtime = 'nodejs';
@@ -35,6 +38,22 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       },
     });
   } catch {
+    // If file was migrated from local disk to Cloudflare R2, redirect seamlessly so no article link breaks!
+    try {
+      const objectKey = key.join('/');
+      const [asset] = await db
+        .select({ url: mediaAssets.url, storageDriver: mediaAssets.storageDriver })
+        .from(mediaAssets)
+        .where(eq(mediaAssets.r2Key, objectKey))
+        .limit(1);
+
+      if (asset && asset.storageDriver === 'r2' && asset.url.startsWith('https://')) {
+        return NextResponse.redirect(asset.url, { status: 308 });
+      }
+    } catch {
+      // Fall through to 404
+    }
+
     return new NextResponse('Not found', { status: 404 });
   }
 }
