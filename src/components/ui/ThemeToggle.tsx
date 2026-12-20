@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sparkles, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/ui/cn';
 
@@ -19,6 +19,8 @@ export function ThemeToggle({ className }: { className?: string }) {
   const activeIcon =
     !mounted ? (
       <Sun className="h-4 w-4" />
+    ) : theme === 'white' ? (
+      <Sparkles className="h-4 w-4 text-slate-700" />
     ) : resolvedTheme === 'dark' ? (
       <Moon className="h-4 w-4 text-accent-gold" />
     ) : (
@@ -48,7 +50,8 @@ export function ThemeToggle({ className }: { className?: string }) {
           className="z-[90] min-w-[164px] rounded-xl border border-line bg-surface p-1.5 text-xs shadow-xl"
         >
           {[
-            { id: 'light', label: 'Terang (Parchment)', icon: Sun },
+            { id: 'light', label: 'Krem (Parchment)', icon: Sun },
+            { id: 'white', label: 'Putih Bersih (Studio)', icon: Sparkles },
             { id: 'dark', label: 'Gelap (Obsidian)', icon: Moon },
             { id: 'system', label: 'Ikuti Sistem', icon: Monitor },
           ].map((opt) => {

@@ -68,7 +68,7 @@ export const wacanaSettingsSchema = z.object({
 });
 
 export const appearanceSettingsSchema = z.object({
-  defaultTheme: z.enum(['light', 'dark', 'system']),
+  defaultTheme: z.enum(['light', 'white', 'dark', 'system']),
   defaultFontPreset: z.enum(['classic', 'modern']),
   defaultFontSize: z.enum(['normal', 'comfortable', 'large']),
 });

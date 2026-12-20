@@ -63,7 +63,7 @@ import {
   type SelectedMediaOutput,
 } from '@/components/features/media/ImageCropUploaderModal';
 import { ArabicRtlBlock } from './arabic-rtl-extension';
-import { CalloutBox, type CalloutVariant } from './callout-extension';
+import { CalloutBox } from './callout-extension';
 import { ColumnItem, ColumnsBlock } from './columns-extension';
 import { TuratsEmbedCard } from './embed-entity-extension';
 import { FootnoteBox } from './footnote-extension';
@@ -381,9 +381,13 @@ export function TiptapEditor({
 }: TiptapEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [headingDropdown, setHeadingDropdown] = useState(false);
-  const [colorDropdown, setColorDropdown] = useState(false);
-  const [highlightDropdown, setHighlightDropdown] = useState(false);
-  const [calloutDropdown, setCalloutDropdown] = useState(false);
+  const [insertDropdown, setInsertDropdown] = useState(false);
+  const [moreDropdown, setMoreDropdown] = useState(false);
+  const closeMenus = (): void => {
+    setHeadingDropdown(false);
+    setInsertDropdown(false);
+    setMoreDropdown(false);
+  };
 
   // Modals
   const [linkModal, setLinkModal] = useState(false);
@@ -738,19 +742,18 @@ export function TiptapEditor({
       ref={containerRef}
       className="relative overflow-visible rounded-2xl border border-line bg-surface shadow-xs"
     >
-      {/* Pro Formatting & Block Toolbar */}
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1 rounded-t-2xl border-b border-line bg-surface-soft/95 px-2.5 py-2 backdrop-blur-sm">
+      {/* Calm Single-Row Editorial Toolbar */}
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1 rounded-t-2xl border-b border-line bg-surface-soft/95 px-2.5 py-1.5 backdrop-blur-sm">
         {/* Heading H1-H6 Dropdown */}
         <div className="relative">
           <button
             type="button"
             onClick={() => {
-              setHeadingDropdown((v) => !v);
-              setColorDropdown(false);
-              setHighlightDropdown(false);
-              setCalloutDropdown(false);
+              const next = !headingDropdown;
+              closeMenus();
+              setHeadingDropdown(next);
             }}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-fg hover:bg-surface-elevated"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-fg hover:bg-surface-elevated"
           >
             <span>{activeHeadingLabel}</span>
             <ChevronDown className="h-3.5 w-3.5 text-fg-muted" />
@@ -761,7 +764,7 @@ export function TiptapEditor({
                 type="button"
                 onClick={() => {
                   executeBlockInsert('paragraph');
-                  setHeadingDropdown(false);
+                  closeMenus();
                 }}
                 className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-fg hover:bg-surface-soft"
               >
@@ -774,7 +777,7 @@ export function TiptapEditor({
                   type="button"
                   onClick={() => {
                     executeBlockInsert(`h${lv}`);
-                    setHeadingDropdown(false);
+                    closeMenus();
                   }}
                   className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-surface-soft ${
                     editor?.isActive('heading', { level: lv })
@@ -802,9 +805,9 @@ export function TiptapEditor({
           ) : null}
         </div>
 
-        <span className="mx-0.5 h-5 w-px bg-line" />
+        <span className="mx-0.5 h-4 w-px bg-line" />
 
-        {/* Text formatting */}
+        {/* Core Inline Formatting */}
         <ToolbarButton
           label="Tebal (Ctrl+B)"
           active={editor?.isActive('bold')}
@@ -827,132 +830,19 @@ export function TiptapEditor({
           <Underline className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
-          label="Coret"
-          active={editor?.isActive('strike')}
-          onClick={() => editor?.chain().focus().toggleStrike().run()}
+          label="Tautan (Link)"
+          active={editor?.isActive('link')}
+          onClick={() => {
+            setLinkUrlInput((editor?.getAttributes('link').href as string | undefined) ?? '');
+            setLinkModal(true);
+            closeMenus();
+          }}
         >
-          <Strikethrough className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Superscript (Catatan kaki / angka)"
-          active={editor?.isActive('superscript')}
-          onClick={() => editor?.chain().focus().toggleSuperscript().run()}
-        >
-          <SuperscriptIcon className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Subscript"
-          active={editor?.isActive('subscript')}
-          onClick={() => editor?.chain().focus().toggleSubscript().run()}
-        >
-          <SubscriptIcon className="h-3.5 w-3.5" />
+          <Link2 className="h-3.5 w-3.5" />
         </ToolbarButton>
 
-        {/* Text Color */}
-        <div className="relative">
-          <ToolbarButton
-            label="Warna Teks"
-            active={colorDropdown}
-            onClick={() => {
-              setColorDropdown((v) => !v);
-              setHighlightDropdown(false);
-              setHeadingDropdown(false);
-              setCalloutDropdown(false);
-            }}
-          >
-            <Palette className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          {colorDropdown ? (
-            <div className="absolute top-9 left-0 z-30 flex gap-1.5 rounded-xl border border-line bg-surface p-2 shadow-xl">
-              {TEXT_COLORS.map((c) => (
-                <button
-                  key={c.label}
-                  type="button"
-                  title={c.label}
-                  onClick={() => {
-                    if (c.value) editor?.chain().focus().setColor(c.value).run();
-                    else editor?.chain().focus().unsetColor().run();
-                    setColorDropdown(false);
-                  }}
-                  className="h-6 w-6 cursor-pointer rounded-full border border-line transition hover:scale-110"
-                  style={{ backgroundColor: c.value || 'var(--fg)' }}
-                />
-              ))}
-            </div>
-          ) : null}
-        </div>
+        <span className="mx-0.5 h-4 w-px bg-line" />
 
-        {/* Highlight */}
-        <div className="relative">
-          <ToolbarButton
-            label="Stabilo / Highlight"
-            active={editor?.isActive('highlight') || highlightDropdown}
-            onClick={() => {
-              setHighlightDropdown((v) => !v);
-              setColorDropdown(false);
-              setHeadingDropdown(false);
-              setCalloutDropdown(false);
-            }}
-          >
-            <Highlighter className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          {highlightDropdown ? (
-            <div className="absolute top-9 left-0 z-30 flex gap-1.5 rounded-xl border border-line bg-surface p-2 shadow-xl">
-              {HIGHLIGHT_COLORS.map((c) => (
-                <button
-                  key={c.label}
-                  type="button"
-                  title={c.label}
-                  onClick={() => {
-                    if (c.value) editor?.chain().focus().toggleHighlight({ color: c.value }).run();
-                    else editor?.chain().focus().unsetHighlight().run();
-                    setHighlightDropdown(false);
-                  }}
-                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-line text-[9px] font-bold transition hover:scale-110"
-                  style={{ backgroundColor: c.value || 'transparent' }}
-                >
-                  {!c.value ? '×' : ''}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-
-        <span className="mx-0.5 h-5 w-px bg-line" />
-
-        {/* Alignment */}
-        <ToolbarButton
-          label="Rata Kiri"
-          active={editor?.isActive({ textAlign: 'left' })}
-          onClick={() => editor?.chain().focus().setTextAlign('left').run()}
-        >
-          <AlignLeft className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Rata Tengah"
-          active={editor?.isActive({ textAlign: 'center' })}
-          onClick={() => editor?.chain().focus().setTextAlign('center').run()}
-        >
-          <AlignCenter className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Rata Kanan"
-          active={editor?.isActive({ textAlign: 'right' })}
-          onClick={() => editor?.chain().focus().setTextAlign('right').run()}
-        >
-          <AlignRight className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Rata Kanan-Kiri"
-          active={editor?.isActive({ textAlign: 'justify' })}
-          onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
-        >
-          <AlignJustify className="h-3.5 w-3.5" />
-        </ToolbarButton>
-
-        <span className="mx-0.5 h-5 w-px bg-line" />
-
-        {/* Lists & Quote */}
         <ToolbarButton
           label="Daftar Poin"
           active={editor?.isActive('bulletList')}
@@ -968,30 +858,26 @@ export function TiptapEditor({
           <ListOrdered className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
-          label="Checklist / Tugas"
-          active={editor?.isActive('taskList')}
-          onClick={() => editor?.chain().focus().toggleTaskList().run()}
-        >
-          <CheckSquare className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Kutipan"
+          label="Kutipan Editorial"
           active={editor?.isActive('blockquote')}
           onClick={() => editor?.chain().focus().toggleBlockquote().run()}
         >
           <Quote className="h-3.5 w-3.5" />
         </ToolbarButton>
+
+        <span className="mx-0.5 h-4 w-px bg-line" />
+
+        {/* Direct Turats Essentials */}
         <ToolbarButton
-          label="Blok Kode"
-          active={editor?.isActive('codeBlock')}
-          onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+          label="Upload / Crop / Pilih Gambar"
+          onClick={() => {
+            setImageModalOpen(true);
+            closeMenus();
+          }}
         >
-          <Code2 className="h-3.5 w-3.5" />
+          <ImagePlus className="mr-1 h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Gambar</span>
         </ToolbarButton>
-
-        <span className="mx-0.5 h-5 w-px bg-line" />
-
-        {/* Turats & Pro Blocks */}
         <ToolbarButton
           label="Sisipkan Blok Arab / Pegon RTL"
           active={editor?.isActive('arabicBlock')}
@@ -1001,110 +887,218 @@ export function TiptapEditor({
           <span className="hidden sm:inline">Arab</span>
         </ToolbarButton>
 
+        {/* Grouped "+ Sisipkan ▾" Dropdown */}
         <div className="relative">
-          <ToolbarButton
-            label="Kotak Callout / Tahqiq"
-            active={editor?.isActive('calloutBox') || calloutDropdown}
+          <button
+            type="button"
             onClick={() => {
-              setCalloutDropdown((v) => !v);
-              setHeadingDropdown(false);
-              setColorDropdown(false);
-              setHighlightDropdown(false);
+              const next = !insertDropdown;
+              closeMenus();
+              setInsertDropdown(next);
             }}
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-fg hover:bg-surface-elevated"
           >
-            <BookMarked className="mr-1 h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Callout</span>
-          </ToolbarButton>
-          {calloutDropdown ? (
-            <div className="absolute top-9 left-0 z-30 w-44 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+            <Plus className="h-3.5 w-3.5 text-accent-gold" />
+            <span>Sisipkan</span>
+            <ChevronDown className="h-3 w-3 text-fg-muted" />
+          </button>
+          {insertDropdown ? (
+            <div className="absolute top-10 left-0 z-30 w-60 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
+              <p className="px-2 pb-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
+                Blok Turats &amp; Tata Letak
+              </p>
               {(
                 [
-                  { id: 'tahqiq', label: 'Catatan Tahqiq (Emas)' },
-                  { id: 'info', label: 'Info Konteks (Hijau)' },
-                  { id: 'warning', label: 'Peringatan (Amber)' },
-                  { id: 'summary', label: 'Ringkasan / Khulasah' },
-                ] as { id: CalloutVariant; label: string }[]
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    editor?.chain().focus().insertCalloutBox(v.id).run();
-                    setCalloutDropdown(false);
-                  }}
-                  className="block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs text-fg hover:bg-surface-soft"
-                >
-                  {v.label}
-                </button>
-              ))}
+                  { id: 'calloutTahqiq', label: 'Kotak Tahqiq (Emas)', icon: BookMarked },
+                  { id: 'calloutInfo', label: 'Kotak Info (Hijau)', icon: Sparkles },
+                  { id: 'calloutWarning', label: 'Kotak Peringatan', icon: BookMarked },
+                  { id: 'calloutSummary', label: 'Kotak Ringkasan', icon: FileText },
+                  { id: 'embedKitab', label: 'Kartu Kitab Maktabah', icon: BookOpen },
+                  { id: 'embedUlama', label: 'Kartu Ulama Nusantara', icon: Users },
+                  { id: 'columns2', label: 'Tata Letak 2 Kolom', icon: Columns2 },
+                  { id: 'columns3', label: 'Tata Letak 3 Kolom', icon: Columns3 },
+                  { id: 'table', label: 'Tabel Data 3×3', icon: Table2 },
+                  { id: 'youtube', label: 'Embed Video YouTube', icon: Video },
+                  { id: 'taskList', label: 'Checklist / Tugas', icon: CheckSquare },
+                  { id: 'codeBlock', label: 'Blok Kode / Transliterasi', icon: Code2 },
+                  { id: 'footnote', label: 'Catatan Kaki Ilmiah', icon: FileText },
+                  { id: 'ornamentDivider', label: 'Ornamen Zukhruf (۞)', icon: Minus },
+                ] as { id: BlockInsertId; label: string; icon: React.ComponentType<{ className?: string }> }[]
+              ).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      executeBlockInsert(item.id);
+                      closeMenus();
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-fg hover:bg-surface-soft"
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-accent-gold" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           ) : null}
         </div>
 
-        <ToolbarButton
-          label="Tautan (Link)"
-          active={editor?.isActive('link')}
-          onClick={() => {
-            setLinkUrlInput((editor?.getAttributes('link').href as string | undefined) ?? '');
-            setLinkModal(true);
-          }}
-        >
-          <Link2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Upload / Crop / Pilih Gambar Cerdas"
-          onClick={() => setImageModalOpen(true)}
-        >
-          <ImagePlus className="mr-1 h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Gambar</span>
-        </ToolbarButton>
-        <ToolbarButton label="Tata Letak 2 Kolom" onClick={() => executeBlockInsert('columns2')}>
-          <Columns2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Tata Letak 3 Kolom" onClick={() => executeBlockInsert('columns3')}>
-          <Columns3 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Sisipkan Tabel 3×3" onClick={() => executeBlockInsert('table')}>
-          <Table2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Embed Video YouTube" onClick={() => setYoutubeModal(true)}>
-          <Video className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Sisipkan Kartu Kitab Maktabah" onClick={() => executeBlockInsert('embedKitab')}>
-          <BookOpen className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Sisipkan Kartu Ulama Nusantara" onClick={() => executeBlockInsert('embedUlama')}>
-          <Users className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Catatan Kaki Ilmiah" onClick={() => executeBlockInsert('footnote')}>
-          <FileText className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Pembatas Zukhruf (۞)" onClick={() => executeBlockInsert('ornamentDivider')}>
-          <Minus className="h-3.5 w-3.5" />
-        </ToolbarButton>
+        {/* Grouped "Lainnya ▾" Formatting Popover */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !moreDropdown;
+              closeMenus();
+              setMoreDropdown(next);
+            }}
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-fg-secondary hover:bg-surface-elevated hover:text-fg"
+            title="Perataan, Warna, Stabilo, Sub/Superscript"
+          >
+            <Palette className="h-3.5 w-3.5" />
+            <ChevronDown className="h-3 w-3 text-fg-muted" />
+          </button>
+          {moreDropdown ? (
+            <div className="absolute top-10 right-0 z-30 w-60 space-y-2.5 rounded-2xl border border-line bg-surface p-3 shadow-2xl">
+              <div>
+                <p className="mb-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
+                  Perataan Teks
+                </p>
+                <div className="flex gap-1">
+                  <ToolbarButton
+                    label="Rata Kiri"
+                    active={editor?.isActive({ textAlign: 'left' })}
+                    onClick={() => editor?.chain().focus().setTextAlign('left').run()}
+                  >
+                    <AlignLeft className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    label="Rata Tengah"
+                    active={editor?.isActive({ textAlign: 'center' })}
+                    onClick={() => editor?.chain().focus().setTextAlign('center').run()}
+                  >
+                    <AlignCenter className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    label="Rata Kanan"
+                    active={editor?.isActive({ textAlign: 'right' })}
+                    onClick={() => editor?.chain().focus().setTextAlign('right').run()}
+                  >
+                    <AlignRight className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    label="Rata Kanan-Kiri"
+                    active={editor?.isActive({ textAlign: 'justify' })}
+                    onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
+                  >
+                    <AlignJustify className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                </div>
+              </div>
 
-        <span className="mx-0.5 h-5 w-px bg-line" />
+              <div>
+                <p className="mb-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
+                  Gaya Lanjutan
+                </p>
+                <div className="flex gap-1">
+                  <ToolbarButton
+                    label="Coret"
+                    active={editor?.isActive('strike')}
+                    onClick={() => editor?.chain().focus().toggleStrike().run()}
+                  >
+                    <Strikethrough className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    label="Superscript"
+                    active={editor?.isActive('superscript')}
+                    onClick={() => editor?.chain().focus().toggleSuperscript().run()}
+                  >
+                    <SuperscriptIcon className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    label="Subscript"
+                    active={editor?.isActive('subscript')}
+                    onClick={() => editor?.chain().focus().toggleSubscript().run()}
+                  >
+                    <SubscriptIcon className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    label="Bersihkan Format"
+                    onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()}
+                  >
+                    <RemoveFormatting className="h-3.5 w-3.5" />
+                  </ToolbarButton>
+                </div>
+              </div>
 
-        <ToolbarButton
-          label="Bersihkan Format"
-          onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()}
-        >
-          <RemoveFormatting className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Undo"
-          disabled={!editor?.can().undo()}
-          onClick={() => editor?.chain().focus().undo().run()}
-        >
-          <Undo2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Redo"
-          disabled={!editor?.can().redo()}
-          onClick={() => editor?.chain().focus().redo().run()}
-        >
-          <Redo2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
+              <div>
+                <p className="mb-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
+                  Warna Teks
+                </p>
+                <div className="flex gap-1.5">
+                  {TEXT_COLORS.map((c) => (
+                    <button
+                      key={c.label}
+                      type="button"
+                      title={c.label}
+                      onClick={() => {
+                        if (c.value) editor?.chain().focus().setColor(c.value).run();
+                        else editor?.chain().focus().unsetColor().run();
+                        closeMenus();
+                      }}
+                      className="h-6 w-6 cursor-pointer rounded-full border border-line transition hover:scale-110"
+                      style={{ backgroundColor: c.value || 'var(--fg)' }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
+                  Stabilo / Highlight
+                </p>
+                <div className="flex gap-1.5">
+                  {HIGHLIGHT_COLORS.map((c) => (
+                    <button
+                      key={c.label}
+                      type="button"
+                      title={c.label}
+                      onClick={() => {
+                        if (c.value) editor?.chain().focus().toggleHighlight({ color: c.value }).run();
+                        else editor?.chain().focus().unsetHighlight().run();
+                        closeMenus();
+                      }}
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-line text-[9px] font-bold transition hover:scale-110"
+                      style={{ backgroundColor: c.value || 'transparent' }}
+                    >
+                      {!c.value ? '×' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Undo / Redo pinned right */}
+        <div className="ml-auto flex items-center gap-0.5">
+          <ToolbarButton
+            label="Undo"
+            disabled={!editor?.can().undo()}
+            onClick={() => editor?.chain().focus().undo().run()}
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </ToolbarButton>
+          <ToolbarButton
+            label="Redo"
+            disabled={!editor?.can().redo()}
+            onClick={() => editor?.chain().focus().redo().run()}
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </ToolbarButton>
+        </div>
       </div>
 
       {/* Inline Link Bar */}

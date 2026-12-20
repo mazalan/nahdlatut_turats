@@ -522,7 +522,8 @@ export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSett
             <div>
               <label className={labelClass}>Tema Warna Default</label>
               <select {...appearanceForm.register('defaultTheme')} className={inputClass}>
-                <option value="light">Parchment Light (Terang)</option>
+                <option value="light">Krem Parchment (Hangat Klasik)</option>
+                <option value="white">Putih Bersih (Studio White)</option>
                 <option value="dark">Emerald Obsidian (Gelap)</option>
                 <option value="system">Ikuti Sistem Perangkat</option>
               </select>

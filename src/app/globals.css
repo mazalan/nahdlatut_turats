@@ -21,6 +21,26 @@
   --chart-axis: #596760;
 }
 
+.white {
+  --surface-canvas: #ffffff;
+  --surface-card: #ffffff;
+  --surface-soft: #f8fafc;
+  --surface-elevated: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-strong: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --accent-primary: #0c3b2e;
+  --accent-primary-hover: #134e3d;
+  --accent-primary-fg: #ffffff;
+  --accent-gold: #b5892e;
+  --accent-emerald-soft: #e6f4ee;
+  --accent-gold-soft: #fef3d6;
+  --chart-grid: #e2e8f0;
+  --chart-axis: #64748b;
+}
+
 .dark {
   --surface-canvas: #0a1210;
   --surface-card: #101c18;

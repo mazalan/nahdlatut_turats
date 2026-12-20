@@ -5,11 +5,18 @@ import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import { TypographyProvider } from './TypographyProvider';
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({
+  children,
+  defaultTheme = 'light',
+}: {
+  children: React.ReactNode;
+  defaultTheme?: 'light' | 'white' | 'dark' | 'system';
+}) {
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme="light"
+      themes={['light', 'white', 'dark', 'system']}
+      defaultTheme={defaultTheme}
       enableSystem
       disableTransitionOnChange={false}
     >

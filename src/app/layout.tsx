@@ -102,7 +102,7 @@ export default async function RootLayout({
       </head>
       <body className="font-sans antialiased transition-colors duration-200">
         <NuqsAdapter>
-          <ThemeProvider>
+          <ThemeProvider defaultTheme={siteSettings.appearance.defaultTheme}>
             <QueryProvider>
               <Suspense fallback={null}>
                 <NavigationLoader />

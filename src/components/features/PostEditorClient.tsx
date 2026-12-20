@@ -505,107 +505,126 @@ export function PostEditorClient({
         </div>
       </header>
 
-      {/* 3-Panel Gutenberg Workspace */}
+      {/* Calm 2-Column Studio Workspace (Blocks & Outline opens as clean slide-over drawer!) */}
       <div
-        className={`grid items-start gap-4 ${
-          focusMode ? 'min-h-0 flex-1 overflow-y-auto p-4' : ''
+        className={`grid items-start gap-5 ${
+          focusMode ? 'min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8' : ''
         } ${
-          leftOpen && rightOpen
-            ? 'xl:grid-cols-[260px_minmax(0,1fr)_320px]'
-            : leftOpen
-              ? 'xl:grid-cols-[260px_minmax(0,1fr)]'
-              : rightOpen
-                ? 'lg:grid-cols-[minmax(0,1fr)_320px]'
-                : 'grid-cols-1'
+          rightOpen ? 'lg:grid-cols-[minmax(0,1fr)_310px]' : 'grid-cols-1'
         }`}
       >
-        {/* LEFT PANEL: Visual Block Inserter + Document Outline */}
+        {/* SLIDE-OVER DRAWER: Visual Block Inserter + Document Outline */}
         {leftOpen ? (
-          <aside className="rounded-2xl border border-line bg-surface p-3.5 shadow-xs lg:sticky lg:top-20">
-            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-soft p-1">
-              <button
-                type="button"
-                onClick={() => setLeftTab('blocks')}
-                className={`cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition ${
-                  leftTab === 'blocks' ? 'bg-surface text-fg shadow-xs' : 'text-fg-muted'
-                }`}
-              >
-                + Sisipkan Blok
-              </button>
-              <button
-                type="button"
-                onClick={() => setLeftTab('outline')}
-                className={`cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition ${
-                  leftTab === 'outline' ? 'bg-surface text-fg shadow-xs' : 'text-fg-muted'
-                }`}
-              >
-                Outline ({outline.length})
-              </button>
-            </div>
+          <div
+            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs"
+            onClick={() => setLeftOpen(false)}
+          >
+            <aside
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-y-0 left-0 flex w-[min(310px,88vw)] flex-col border-r border-line bg-surface p-4 shadow-2xl"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-serif text-lg font-semibold text-fg">Blok &amp; Struktur</h2>
+                <button
+                  type="button"
+                  onClick={() => setLeftOpen(false)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface-soft text-fg-secondary hover:text-fg"
+                  aria-label="Tutup panel blok"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-soft p-1">
+                <button
+                  type="button"
+                  onClick={() => setLeftTab('blocks')}
+                  className={`cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition ${
+                    leftTab === 'blocks' ? 'bg-surface text-fg shadow-xs' : 'text-fg-muted'
+                  }`}
+                >
+                  + Sisipkan Blok
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftTab('outline')}
+                  className={`cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition ${
+                    leftTab === 'outline' ? 'bg-surface text-fg shadow-xs' : 'text-fg-muted'
+                  }`}
+                >
+                  Outline ({outline.length})
+                </button>
+              </div>
 
-            {leftTab === 'blocks' ? (
-              <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
-                {QUICK_BLOCKS.map((group) => (
-                  <div key={group.group}>
-                    <p className="mb-1.5 px-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
-                      {group.group}
-                    </p>
-                    <div className="space-y-1">
-                      {group.items.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => studioRef.current?.insertBlock(item.id)}
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2.5 py-2 text-left text-xs font-medium text-fg-secondary transition hover:border-line hover:bg-surface-soft hover:text-fg"
-                          >
-                            <Icon className="h-3.5 w-3.5 shrink-0 text-accent-gold" />
-                            <span className="truncate">{item.label}</span>
-                          </button>
-                        );
-                      })}
+              {leftTab === 'blocks' ? (
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+                  {QUICK_BLOCKS.map((group) => (
+                    <div key={group.group}>
+                      <p className="mb-1.5 px-1 text-[10px] font-bold tracking-wider text-fg-muted uppercase">
+                        {group.group}
+                      </p>
+                      <div className="space-y-1">
+                        {group.items.map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                studioRef.current?.insertBlock(item.id);
+                                setLeftOpen(false);
+                              }}
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left text-xs font-medium text-fg-secondary transition hover:border-line hover:bg-surface-soft hover:text-fg"
+                            >
+                              <Icon className="h-4 w-4 shrink-0 text-accent-gold" />
+                              <span className="truncate">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
-                {outline.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-fg-muted">
-                    Tambahkan Heading 2 atau 3 agar struktur artikel &amp; Daftar Isi muncul di sini.
-                  </p>
-                ) : (
-                  outline.map((h, i) => (
-                    <button
-                      key={`${h.pos}-${i}`}
-                      type="button"
-                      onClick={() => studioRef.current?.focusHeadingAt(h.pos)}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-soft hover:text-brand"
-                      style={{ paddingLeft: `${(h.level - 1) * 10 + 8}px` }}
-                    >
-                      <span className="rounded bg-surface-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-fg-muted">
-                        H{h.level}
-                      </span>
-                      <span className="truncate">{h.text}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </aside>
+                  ))}
+                </div>
+              ) : (
+                <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                  {outline.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-fg-muted">
+                      Tambahkan Heading 2 atau 3 agar struktur artikel &amp; Daftar Isi muncul di sini.
+                    </p>
+                  ) : (
+                    outline.map((h, i) => (
+                      <button
+                        key={`${h.pos}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          studioRef.current?.focusHeadingAt(h.pos);
+                          setLeftOpen(false);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-fg-secondary hover:bg-surface-soft hover:text-brand"
+                        style={{ paddingLeft: `${(h.level - 1) * 10 + 8}px` }}
+                      >
+                        <span className="rounded bg-surface-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-fg-muted">
+                          H{h.level}
+                        </span>
+                        <span className="truncate">{h.text}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </aside>
+          </div>
         ) : null}
 
-        {/* CENTER CANVAS (+ OPTIONAL SPLIT LIVE PREVIEW) */}
+        {/* CENTER WRITING CANVAS (+ OPTIONAL SPLIT LIVE PREVIEW) */}
         <section
-          className={`min-w-0 ${splitPreview ? 'grid gap-4 2xl:grid-cols-2' : 'space-y-4'}`}
+          className={`min-w-0 ${splitPreview ? 'grid gap-5 xl:grid-cols-2' : 'mx-auto w-full max-w-[820px] space-y-4'}`}
         >
           <div className="min-w-0 space-y-4">
-            {/* Title, Permalink, Format & Excerpt Card */}
-            <div className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
+            {/* Title, Permalink, Format & Excerpt Card (Generous, Never Clipped!) */}
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-7">
               {/* Post Format Selector */}
               <div className="mb-4 flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] font-bold tracking-wider text-fg-muted uppercase">
+                <span className="mr-1 text-[10.5px] font-bold tracking-wider text-fg-muted uppercase">
                   Format:
                 </span>
                 {POST_FORMATS.map((fmt) => (
@@ -624,12 +643,22 @@ export function PostEditorClient({
                 ))}
               </div>
 
-              <input
-                type="text"
+              <textarea
+                rows={2}
                 value={title}
-                onChange={(e) => handleTitleChange(e.target.value)}
+                onChange={(e) => {
+                  handleTitleChange(e.target.value);
+                  e.currentTarget.style.height = 'auto';
+                  e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                }}
+                ref={(el) => {
+                  if (el) {
+                    el.style.height = 'auto';
+                    el.style.height = `${el.scrollHeight}px`;
+                  }
+                }}
                 placeholder="Tulis judul artikel, kajian, berita, atau resensi kitab…"
-                className="font-serif w-full border-none bg-transparent text-2xl leading-tight font-semibold text-fg outline-none placeholder:text-fg-muted/60 sm:text-3xl"
+                className="font-serif w-full resize-none overflow-hidden border-none bg-transparent text-[26px] leading-[1.28] font-semibold text-fg outline-none placeholder:text-fg-muted/55 sm:text-[32px]"
               />
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-y border-dashed border-line py-2.5 text-xs">
@@ -650,9 +679,19 @@ export function PostEditorClient({
               <textarea
                 rows={2}
                 value={excerpt}
-                onChange={(e) => setExcerpt(e.target.value)}
+                onChange={(e) => {
+                  setExcerpt(e.target.value);
+                  e.currentTarget.style.height = 'auto';
+                  e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+                }}
+                ref={(el) => {
+                  if (el) {
+                    el.style.height = 'auto';
+                    el.style.height = `${el.scrollHeight}px`;
+                  }
+                }}
                 placeholder="Ringkasan pengantar / lead paragraph (tampil di kartu daftar Wacana dan pratinjau Google)…"
-                className="mt-3 w-full resize-none rounded-xl border border-line bg-surface-soft px-3.5 py-2.5 text-sm leading-relaxed text-fg outline-none focus:border-brand"
+                className="mt-3 w-full resize-none overflow-hidden rounded-xl border border-line bg-surface-soft px-3.5 py-2.5 text-sm leading-relaxed text-fg outline-none focus:border-brand"
               />
 
               {/* Conditional Resensi Kitab Metadata Panel */}

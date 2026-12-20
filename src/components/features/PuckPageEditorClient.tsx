@@ -17,7 +17,7 @@ export default function PuckPageEditorClient({
   const safeInitial: Data = isValidPuckData(initialData) ? initialData : INITIAL_PUCK_DATA;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+    <div className="h-full w-full">
       <Puck
         config={turatsPuckConfig}
         data={safeInitial}

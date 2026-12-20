@@ -16,7 +16,9 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  MoreVertical,
   Plus,
+  RotateCcw,
   ScrollText,
   Sparkles,
   X,
@@ -663,7 +665,11 @@ export function WhitePaperReaderClient({
     return map;
   });
   const [loadingPageNums, setLoadingPageNums] = useState<number[]>([]);
+  const [failedPageNums, setFailedPageNums] = useState<number[]>([]);
   const fetchedRef = useRef<Set<number>>(new Set(livePages.keys()));
+  const inFlightRef = useRef<Set<number>>(new Set());
+  const failedRef = useRef<Set<number>>(new Set());
+  const [retryTick, setRetryTick] = useState(0);
 
   const pageMap = livePages;
 
@@ -695,21 +701,60 @@ export function WhitePaperReaderClient({
   const [copied, setCopied] = useState(false);
   const [copiedTextKey, setCopiedTextKey] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [dragPreviewDir, setDragPreviewDir] = useState<'next' | 'prev' | null>(null);
 
+  const deskRef = useRef<HTMLElement | null>(null);
+  const activeLeafRef = useRef<HTMLDivElement | null>(null);
+  const zoomStageRef = useRef<HTMLDivElement | null>(null);
+  const baseStageSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [zoomStageDims, setZoomStageDims] = useState<{ width: number; height: number } | null>(null);
   const scrollStripRef = useRef<HTMLDivElement | null>(null);
   const userPickedModeRef = useRef(false);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
+  const canvasZoomRef = useRef<number>(1);
   const zoomHudTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<number>(0);
+  const dragFinishTimerRef = useRef<number | null>(null);
+  const mobileSwipeRef = useRef<{
+    active: boolean;
+    axis: 'none' | 'x' | 'y';
+    startX: number;
+    startY: number;
+    lastX: number;
+    startTime: number;
+    previewDir: 'next' | 'prev' | null;
+  }>({
+    active: false,
+    axis: 'none',
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    startTime: 0,
+    previewDir: null,
+  });
 
   const clampZoom = (val: number): number => Math.round(Math.max(0.7, Math.min(2.2, val)) * 100) / 100;
 
   const updateCanvasZoom = useCallback((next: number | ((prev: number) => number)) => {
-    setCanvasZoom((prev) => {
-      const raw = typeof next === 'function' ? next(prev) : next;
-      return clampZoom(raw);
-    });
+    const prev = canvasZoomRef.current;
+    const raw = typeof next === 'function' ? next(prev) : next;
+    const clamped = clampZoom(raw);
+    canvasZoomRef.current = clamped;
+
+    if (clamped > 1.01 && prev <= 1.01 && zoomStageRef.current) {
+      const w = zoomStageRef.current.offsetWidth;
+      const h = zoomStageRef.current.offsetHeight;
+      if (w > 0 && h > 0) {
+        baseStageSizeRef.current = { width: w, height: h };
+        setZoomStageDims({ width: w, height: h });
+      }
+    } else if (clamped <= 1.01 && prev > 1.01) {
+      setZoomStageDims(null);
+    }
+
+    setCanvasZoom(clamped);
     setZoomHudVisible(true);
     if (zoomHudTimerRef.current !== null) {
       window.clearTimeout(zoomHudTimerRef.current);
@@ -720,51 +765,23 @@ export function WhitePaperReaderClient({
     }, 950);
   }, []);
 
-  const handleTouchStartZoom = (e: React.TouchEvent<HTMLElement>): void => {
-    if (e.touches.length === 2) {
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      if (!t0 || !t1) return;
-      pinchStartDistRef.current = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-      pinchStartZoomRef.current = canvasZoom;
-      return;
-    }
-    if (e.touches.length === 1) {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('button, a, input')) return;
-      const now = Date.now();
-      if (now - lastTapRef.current < 280) {
-        updateCanvasZoom((prev) => (prev > 1.15 ? 1 : 1.45));
-        lastTapRef.current = 0;
-      } else {
-        lastTapRef.current = now;
+  // Measure unscaled book stage whenever viewport resizes while at 100%
+  useEffect(() => {
+    const el = zoomStageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      if (canvasZoomRef.current > 1.01) return;
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.round(entry.contentRect.width);
+      const h = Math.round(entry.contentRect.height);
+      if (w > 0 && h > 0) {
+        baseStageSizeRef.current = { width: w, height: h };
       }
-    }
-  };
-
-  const handleTouchMoveZoom = (e: React.TouchEvent<HTMLElement>): void => {
-    if (e.touches.length !== 2 || pinchStartDistRef.current === null) return;
-    const t0 = e.touches[0];
-    const t1 = e.touches[1];
-    if (!t0 || !t1) return;
-    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-    if (pinchStartDistRef.current > 0) {
-      const ratio = dist / pinchStartDistRef.current;
-      updateCanvasZoom(pinchStartZoomRef.current * ratio);
-    }
-  };
-
-  const handleTouchEndZoom = (): void => {
-    pinchStartDistRef.current = null;
-  };
-
-  const handleWheelZoom = (e: React.WheelEvent<HTMLElement>): void => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.08 : -0.08;
-      updateCanvasZoom((prev) => prev + delta);
-    }
-  };
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewMode, cursor]);
 
   const [aiTranslations, setAiTranslations] = useState<Record<string, string>>({});
   const [aiHarakat, setAiHarakat] = useState<Record<string, string>>({});
@@ -807,9 +824,28 @@ export function WhitePaperReaderClient({
   const currentContentPageNum = cursor >= 2 ? cursor - 1 : minPage;
   const queryClient = useQueryClient();
 
-  // Invisible TanStack Query Sliding-Window Background Hydration:
-  // Even while user admires Cover/Info (cursor 0..1), silently downloads pages 1..6!
-  // While reading page N, keeps N..N+5 warm in browser memory & PostgreSQL (0ms flips!).
+  const retryPage = useCallback((pageNum: number) => {
+    failedRef.current.delete(pageNum);
+    inFlightRef.current.delete(pageNum);
+    fetchedRef.current.delete(pageNum);
+    setFailedPageNums((prev) => prev.filter((n) => n !== pageNum));
+    queryClient.removeQueries({
+      queryKey: ['maktabah-page', book.slug, payload.page?.volumeNumber ?? 1, pageNum],
+    });
+    setRetryTick((t) => t + 1);
+  }, [book.slug, payload.page?.volumeNumber, queryClient]);
+
+  // Clear failure marker when user flips directly onto a previously failed page so it auto-retries cleanly.
+  useEffect(() => {
+    if (cursor < 2) return;
+    if (failedRef.current.has(currentContentPageNum)) {
+      failedRef.current.delete(currentContentPageNum);
+      setFailedPageNums((prev) => prev.filter((n) => n !== currentContentPageNum));
+    }
+  }, [cursor, currentContentPageNum]);
+
+  // Resilient Sliding-Window Hydration (NEVER permanently marks failed pages as fetched,
+  // NEVER caches null in TanStack Query, retries once with gentle backoff, gentle background pacing).
   useEffect(() => {
     if (payload.source !== 'database') return;
     const volumeNum = payload.page?.volumeNumber ?? 1;
@@ -829,57 +865,99 @@ export function WhitePaperReaderClient({
       lookAheadBase,
       lookAheadBase + 1,
       lookAheadBase + 2,
-      lookAheadBase + 3,
     ].filter((p) => p >= 1 && p <= maxPage);
 
-    const missingPriority = priorityPages.filter(
-      (p) => p >= 1 && p <= maxPage && !fetchedRef.current.has(p),
-    );
-    const missingBg = backgroundWindow.filter((p) => !fetchedRef.current.has(p));
+    const needsFetch = (p: number): boolean =>
+      p >= 1 &&
+      p <= maxPage &&
+      !fetchedRef.current.has(p) &&
+      !inFlightRef.current.has(p) &&
+      !failedRef.current.has(p);
 
-    const fetchViaQuery = async (pageNum: number): Promise<ReaderPageData | null> => {
-      try {
-        return await queryClient.fetchQuery({
-          queryKey: ['maktabah-page', book.slug, volumeNum, pageNum],
-          staleTime: Infinity,
-          queryFn: async () => {
-            const qs = new URLSearchParams({
-              slug: book.slug,
-              p: String(pageNum),
-              v: String(volumeNum),
-            });
-            const res = await fetch(`/api/maktabah/page?${qs.toString()}`);
-            if (!res.ok) return null;
-            const json = (await res.json()) as { page?: ReaderPageData };
-            return json.page ?? null;
-          },
-        });
-      } catch {
-        return null;
+    const missingPriority = priorityPages.filter(needsFetch);
+    const missingBg = backgroundWindow.filter(needsFetch);
+
+    const fetchPageWithRetry = async (pageNum: number): Promise<ReaderPageData | null> => {
+      const qKey = ['maktabah-page', book.slug, volumeNum, pageNum] as const;
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (attempt > 0) {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 650);
+          });
+        }
+        try {
+          const data = await queryClient.fetchQuery({
+            queryKey: qKey,
+            staleTime: Infinity,
+            gcTime: 1000 * 60 * 30,
+            retry: false,
+            queryFn: async () => {
+              const qs = new URLSearchParams({
+                slug: book.slug,
+                p: String(pageNum),
+                v: String(volumeNum),
+              });
+              const res = await fetch(`/api/maktabah/page?${qs.toString()}`);
+              if (!res.ok) {
+                throw new Error(`HTTP_${res.status}`);
+              }
+              const json = (await res.json()) as { page?: ReaderPageData };
+              if (!json.page) {
+                throw new Error('EMPTY_PAGE');
+              }
+              return json.page;
+            },
+          });
+          if (data) return data;
+        } catch {
+          queryClient.removeQueries({ queryKey: qKey });
+        }
       }
+      return null;
     };
 
     let cancelled = false;
 
+    const handlePageOutcome = (pageNum: number, loaded: ReaderPageData | null): void => {
+      inFlightRef.current.delete(pageNum);
+      if (loaded) {
+        fetchedRef.current.add(pageNum);
+        failedRef.current.delete(pageNum);
+        if (!cancelled) {
+          setLivePages((prev) => {
+            if (prev.has(loaded.pageNumber)) return prev;
+            const next = new Map(prev);
+            next.set(loaded.pageNumber, loaded);
+            return next;
+          });
+          setFailedPageNums((prev) => (prev.includes(pageNum) ? prev.filter((n) => n !== pageNum) : prev));
+        }
+      } else {
+        failedRef.current.add(pageNum);
+        if (!cancelled) {
+          setFailedPageNums((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum]));
+        }
+      }
+    };
+
     if (missingPriority.length > 0) {
-      for (const p of missingPriority) fetchedRef.current.add(p);
+      for (const p of missingPriority) inFlightRef.current.add(p);
       const raf = window.requestAnimationFrame(() => {
         if (!cancelled) {
           setLoadingPageNums((prev) => Array.from(new Set([...prev, ...missingPriority])));
         }
       });
 
-      void Promise.all(missingPriority.map((p) => fetchViaQuery(p))).then((loaded) => {
-        if (cancelled) return;
-        const valid = loaded.filter((x): x is ReaderPageData => x !== null);
-        if (valid.length > 0) {
-          setLivePages((prev) => {
-            const next = new Map(prev);
-            for (const item of valid) next.set(item.pageNumber, item);
-            return next;
-          });
+      void Promise.all(
+        missingPriority.map(async (p) => {
+          const loaded = await fetchPageWithRetry(p);
+          handlePageOutcome(p, loaded);
+        }),
+      ).finally(() => {
+        if (!cancelled) {
+          setLoadingPageNums((prev) => prev.filter((n) => !missingPriority.includes(n)));
         }
-        setLoadingPageNums((prev) => prev.filter((n) => !missingPriority.includes(n)));
       });
 
       return () => {
@@ -888,37 +966,37 @@ export function WhitePaperReaderClient({
       };
     }
 
-    // Silent background look-ahead (zero loading spinners shown to user!)
+    // Gentle sequential background look-ahead (1 page at a time with 140ms pause to avoid Turath throttling!)
     if (missingBg.length > 0) {
-      for (const p of missingBg) fetchedRef.current.add(p);
-      void Promise.all(missingBg.map((p) => fetchViaQuery(p))).then((loaded) => {
-        if (cancelled) return;
-        const valid = loaded.filter((x): x is ReaderPageData => x !== null);
-        if (valid.length > 0) {
-          setLivePages((prev) => {
-            const next = new Map(prev);
-            for (const item of valid) next.set(item.pageNumber, item);
-            return next;
-          });
+      void (async () => {
+        for (const p of missingBg) {
+          if (cancelled || !needsFetch(p)) continue;
+          inFlightRef.current.add(p);
+          const loaded = await fetchPageWithRetry(p);
+          handlePageOutcome(p, loaded);
+          if (!cancelled) {
+            await new Promise<void>((resolve) => {
+              window.setTimeout(resolve, 140);
+            });
+          }
         }
-      });
+      })();
     }
 
     return () => {
       cancelled = true;
     };
-  }, [book.slug, cursor, currentContentPageNum, maxPage, payload.page?.volumeNumber, payload.source, queryClient, viewMode]);
-
-  // Silent background prefetch for next pages in DB mode.
-  useEffect(() => {
-    if (payload.source !== 'database' || cursor < 2) return;
-    const qs = new URLSearchParams({
-      slug: book.slug,
-      page: String(currentContentPageNum),
-      volume: String(payload.page?.volumeNumber ?? 1),
-    });
-    void fetch(`/api/maktabah/prefetch?${qs.toString()}`).catch(() => undefined);
-  }, [book.slug, cursor, currentContentPageNum, payload.page?.volumeNumber, payload.source]);
+  }, [
+    book.slug,
+    cursor,
+    currentContentPageNum,
+    maxPage,
+    payload.page?.volumeNumber,
+    payload.source,
+    queryClient,
+    retryTick,
+    viewMode,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -927,6 +1005,9 @@ export function WhitePaperReaderClient({
       }
       if (zoomHudTimerRef.current !== null) {
         window.clearTimeout(zoomHudTimerRef.current);
+      }
+      if (dragFinishTimerRef.current !== null) {
+        window.clearTimeout(dragFinishTimerRef.current);
       }
     };
   }, []);
@@ -1072,6 +1153,238 @@ export function WhitePaperReaderClient({
     cursor === 1 ||
     (viewMode === '2up' && leftPageNum !== null ? leftPageNum < maxPage : currentContentPageNum < maxPage);
 
+  // Live refs so native non-passive gesture listeners always read fresh values without rebinding
+  const gestureStateRef = useRef({
+    cursor,
+    maxCursor,
+    canGoNext,
+    canGoPrev,
+    viewMode,
+  });
+  useEffect(() => {
+    gestureStateRef.current = {
+      cursor,
+      maxCursor,
+      canGoNext,
+      canGoPrev,
+      viewMode,
+    };
+  }, [cursor, maxCursor, canGoNext, canGoPrev, viewMode]);
+
+  // Native non-passive DOM listeners for pinch-to-zoom, Ctrl/Cmd wheel zoom,
+  // double-tap zoom, and silky finger-following RTL book page turn (zero passive warnings!)
+  useEffect(() => {
+    const desk = deskRef.current;
+    if (!desk) return;
+
+    const resetLeafTransform = (el: HTMLDivElement | null, animate: boolean): void => {
+      if (!el) return;
+      el.style.transition = animate ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      el.style.transform = '';
+      el.style.boxShadow = '';
+    };
+
+    const onWheel = (e: WheelEvent): void => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        updateCanvasZoom((prev) => prev + delta);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, input, select, textarea, [data-no-swipe]')) return;
+
+      if (dragFinishTimerRef.current !== null) {
+        window.clearTimeout(dragFinishTimerRef.current);
+        dragFinishTimerRef.current = null;
+      }
+
+      if (e.touches.length === 2) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        if (!t0 || !t1) return;
+        // Cancel any single-finger swipe if user starts pinching
+        if (mobileSwipeRef.current.active) {
+          mobileSwipeRef.current.active = false;
+          mobileSwipeRef.current.axis = 'none';
+          mobileSwipeRef.current.previewDir = null;
+          setDragPreviewDir(null);
+          resetLeafTransform(activeLeafRef.current, false);
+        }
+        pinchStartDistRef.current = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        pinchStartZoomRef.current = canvasZoomRef.current;
+        return;
+      }
+
+      if (e.touches.length === 1) {
+        const t0 = e.touches[0];
+        if (!t0) return;
+
+        // Double-tap zoom (1.0 <-> 1.5)
+        const now = Date.now();
+        if (now - lastTapRef.current < 280) {
+          updateCanvasZoom((prev) => (prev > 1.15 ? 1 : 1.5));
+          lastTapRef.current = 0;
+          return;
+        }
+        lastTapRef.current = now;
+
+        // Enable finger-following RTL page turn only in 1up mode & unzoomed canvas
+        const st = gestureStateRef.current;
+        if (st.viewMode === '1up' && canvasZoomRef.current <= 1.05) {
+          mobileSwipeRef.current = {
+            active: true,
+            axis: 'none',
+            startX: t0.clientX,
+            startY: t0.clientY,
+            lastX: t0.clientX,
+            startTime: now,
+            previewDir: null,
+          };
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent): void => {
+      // 2-finger pinch-to-zoom (non-passive -> e.preventDefault() works cleanly!)
+      if (e.touches.length === 2 && pinchStartDistRef.current !== null) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        if (!t0 || !t1) return;
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        if (pinchStartDistRef.current > 0) {
+          const ratio = dist / pinchStartDistRef.current;
+          updateCanvasZoom(pinchStartZoomRef.current * ratio);
+        }
+        return;
+      }
+
+      // 1-finger RTL finger-following page turn
+      const sw = mobileSwipeRef.current;
+      if (!sw.active || e.touches.length !== 1) return;
+      const t0 = e.touches[0];
+      if (!t0) return;
+
+      const dx = t0.clientX - sw.startX;
+      const dy = t0.clientY - sw.startY;
+      sw.lastX = t0.clientX;
+
+      if (sw.axis === 'none') {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+          sw.axis = 'x';
+        } else {
+          sw.axis = 'y';
+          sw.active = false;
+          return;
+        }
+      }
+
+      if (sw.axis !== 'x') return;
+      e.preventDefault();
+
+      const st = gestureStateRef.current;
+      // Authentic Arabic RTL direction: drag right->left (dx < 0) = next page; left->right (dx > 0) = prev page
+      const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
+      const allowed = dir === 'next' ? st.canGoNext : st.canGoPrev;
+
+      if (allowed && sw.previewDir !== dir) {
+        sw.previewDir = dir;
+        setDragPreviewDir(dir);
+      }
+
+      const leaf = activeLeafRef.current;
+      if (!leaf) return;
+
+      const width = Math.max(240, leaf.offsetWidth);
+      const effectiveDx = allowed ? dx : dx * 0.2;
+      const progress = Math.min(1, Math.abs(effectiveDx) / width);
+      const tilt = allowed ? Math.max(-14, Math.min(14, (effectiveDx / width) * 14)) : 0;
+
+      leaf.style.transition = 'none';
+      leaf.style.transform = `translate3d(${effectiveDx.toFixed(1)}px, 0, 0) rotateY(${tilt.toFixed(2)}deg)`;
+      if (allowed && progress > 0.01) {
+        leaf.style.boxShadow =
+          dir === 'next'
+            ? `${Math.round(14 + progress * 18)}px 0 36px -8px rgba(0,0,0,${(0.24 + progress * 0.22).toFixed(2)})`
+            : `-${Math.round(14 + progress * 18)}px 0 36px -8px rgba(0,0,0,${(0.24 + progress * 0.22).toFixed(2)})`;
+      }
+    };
+
+    const finishSwipe = (cancelled: boolean): void => {
+      pinchStartDistRef.current = null;
+      const sw = mobileSwipeRef.current;
+      if (!sw.active) return;
+
+      const wasHorizontal = sw.axis === 'x';
+      const dx = sw.lastX - sw.startX;
+      const elapsed = Math.max(1, Date.now() - sw.startTime);
+      const vx = Math.abs(dx) / elapsed;
+      sw.active = false;
+      sw.axis = 'none';
+      sw.previewDir = null;
+
+      if (!wasHorizontal) return;
+
+      const leaf = activeLeafRef.current;
+      const st = gestureStateRef.current;
+      const width = Math.max(240, leaf?.offsetWidth ?? window.innerWidth);
+      const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
+      const allowed = dir === 'next' ? st.canGoNext : st.canGoPrev;
+      const passedThreshold =
+        !cancelled &&
+        allowed &&
+        (Math.abs(dx) >= width * 0.22 || (Math.abs(dx) >= 44 && vx >= 0.45));
+
+      if (!passedThreshold || !leaf) {
+        // Gentle spring-back cancel (short drag doesn't flip page!)
+        resetLeafTransform(leaf, true);
+        dragFinishTimerRef.current = window.setTimeout(() => {
+          setDragPreviewDir(null);
+          resetLeafTransform(leaf, false);
+          dragFinishTimerRef.current = null;
+        }, 260);
+        return;
+      }
+
+      // Commit smooth slide-out following the swipe direction
+      const exitX = dir === 'next' ? -(width + 24) : width + 24;
+      const exitTilt = dir === 'next' ? -16 : 16;
+      leaf.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+      leaf.style.transform = `translate3d(${exitX}px, 0, 0) rotateY(${exitTilt}deg)`;
+
+      dragFinishTimerRef.current = window.setTimeout(() => {
+        const target = Math.max(0, Math.min(st.maxCursor, st.cursor + (dir === 'next' ? 1 : -1)));
+        setCursor(target);
+        setDragPreviewDir(null);
+        if (activeLeafRef.current) {
+          resetLeafTransform(activeLeafRef.current, false);
+        }
+        dragFinishTimerRef.current = null;
+      }, 220);
+    };
+
+    const onTouchEnd = (): void => finishSwipe(false);
+    const onTouchCancel = (): void => finishSwipe(true);
+
+    desk.addEventListener('wheel', onWheel, { passive: false });
+    desk.addEventListener('touchstart', onTouchStart, { passive: true });
+    desk.addEventListener('touchmove', onTouchMove, { passive: false });
+    desk.addEventListener('touchend', onTouchEnd, { passive: true });
+    desk.addEventListener('touchcancel', onTouchCancel, { passive: true });
+
+    return () => {
+      desk.removeEventListener('wheel', onWheel);
+      desk.removeEventListener('touchstart', onTouchStart);
+      desk.removeEventListener('touchmove', onTouchMove);
+      desk.removeEventListener('touchend', onTouchEnd);
+      desk.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [updateCanvasZoom]);
+
   // Active 3D turning leaf page pairs (for realistic front/back hinged flip!)
   const fromSpread = turnAnim ? spreadForCursor(turnAnim.fromCursor) : null;
   const toSpread = turnAnim ? spreadForCursor(turnAnim.toCursor) : null;
@@ -1204,9 +1517,9 @@ export function WhitePaperReaderClient({
 
   return (
     <div className={`fixed inset-0 flex flex-col overflow-hidden transition-colors duration-300 ${palette.desk}`}>
-      {/* Slim Top Chrome (48px) */}
-      <header className={`z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}>
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* Slim Top Chrome (48px) — Mobile-first compact w/ overflow menu */}
+      <header className={`relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5 sm:gap-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}>
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
           <Link
             href="/kitab"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 transition hover:bg-white/10 active:scale-95"
@@ -1220,8 +1533,8 @@ export function WhitePaperReaderClient({
               dir={isArabicDominant(book.titleAr) ? 'rtl' : undefined}
               className={`truncate font-semibold ${
                 hasDistinctLatinTitle(book.titleAr, book.titleLatin)
-                  ? 'font-serif text-sm'
-                  : 'font-arab text-[16px] leading-none'
+                  ? 'font-serif text-[13.5px] sm:text-sm'
+                  : 'font-arab text-[15px] leading-none sm:text-[16px]'
               }`}
             >
               {hasDistinctLatinTitle(book.titleAr, book.titleLatin) ? book.titleLatin : book.titleAr}
@@ -1238,42 +1551,51 @@ export function WhitePaperReaderClient({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 text-xs">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 text-xs">
           <button
             type="button"
             onClick={() => setShowHarakat((v) => !v)}
-            className={`h-8 rounded-md border px-2.5 font-semibold transition active:scale-95 ${
+            aria-label={showHarakat ? 'Matikan harakat' : 'Aktifkan harakat'}
+            title={showHarakat ? 'Mode Berharakat (ketuk untuk Gundul)' : 'Mode Gundul (ketuk untuk Berharakat)'}
+            className={`inline-flex h-8 items-center justify-center rounded-md border px-2 font-semibold transition active:scale-95 sm:px-2.5 ${
               showHarakat
                 ? 'border-gold-400/70 bg-gold-500/20 text-gold-300'
                 : 'border-white/15 hover:bg-white/10'
             }`}
           >
-            {showHarakat ? 'Berharakat' : 'Gundul'}
+            <span className="font-arab text-[15px] leading-none sm:hidden">
+              {showHarakat ? 'أَ' : 'ا'}
+            </span>
+            <span className="hidden sm:inline">
+              {showHarakat ? 'Berharakat' : 'Gundul'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setTranslateOpen((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-semibold transition active:scale-95 ${
+            aria-label="Terjemah"
+            className={`hidden h-8 items-center gap-1.5 rounded-md border px-2.5 font-semibold transition active:scale-95 sm:inline-flex ${
               translateOpen
                 ? 'border-gold-400 bg-gold-500 text-emerald-950'
                 : 'border-white/15 hover:bg-white/10'
             }`}
           >
             <Languages className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Terjemah</span>
+            <span>Terjemah</span>
           </button>
 
           <button
             type="button"
             onClick={() => setFihrisOpen((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-semibold transition active:scale-95 ${
+            aria-label="Buka Fihris (Daftar Isi)"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2 font-semibold transition active:scale-95 sm:px-2.5 ${
               fihrisOpen
                 ? 'border-gold-400 bg-gold-500 text-emerald-950'
                 : 'border-white/15 hover:bg-white/10'
             }`}
           >
-            <List className="h-3.5 w-3.5" />
+            <List className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Fihris</span>
           </button>
 
@@ -1314,26 +1636,196 @@ export function WhitePaperReaderClient({
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
+
+          {/* Mobile overflow menu button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Opsi baca lainnya"
+            aria-expanded={mobileMenuOpen}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition active:scale-95 sm:hidden ${
+              mobileMenuOpen
+                ? 'border-gold-400 bg-gold-500 text-emerald-950'
+                : 'border-white/15 hover:bg-white/10'
+            }`}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
         </div>
+
+        {/* Mobile Overflow Popover Menu */}
+        {mobileMenuOpen ? (
+          <>
+            <button
+              type="button"
+              aria-label="Tutup menu opsi"
+              className="fixed inset-0 z-40 cursor-default bg-black/25 sm:hidden"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <div
+              className={`absolute top-12 right-2.5 z-50 w-64 rounded-xl border p-3 shadow-2xl sm:hidden ${palette.bar} ${palette.barBorder}`}
+            >
+              <div className="space-y-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setTranslateOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
+                >
+                  <Languages className="h-4 w-4 text-gold-300" />
+                  <span className="font-medium">Terjemah AI & Tasykil</span>
+                </button>
+
+                {activePage && cursor >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCopyCleanPageText(activePage);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
+                  >
+                    <Copy className="h-4 w-4 text-gold-300" />
+                    <span className="font-medium">
+                      {copiedTextKey === activePage.id ? 'Teks Tersalin' : 'Salin Teks Halaman'}
+                    </span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopyCitation();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
+                >
+                  <BookOpen className="h-4 w-4 text-gold-300" />
+                  <span className="font-medium">{copied ? 'Sitasi Tersalin' : 'Salin Sitasi Akademis'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    toggleFullscreen();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="h-4 w-4 text-gold-300" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4 text-gold-300" />
+                  )}
+                  <span className="font-medium">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}</span>
+                </button>
+
+                <div className="border-t border-white/10 pt-2.5">
+                  <p className={`mb-1.5 text-[10px] font-semibold uppercase tracking-wider ${palette.barMuted}`}>
+                    Ukuran Huruf
+                  </p>
+                  <div className="flex items-center justify-between rounded-lg border border-white/15 px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={() => setFontSize((s) => Math.max(13, s - 1))}
+                      className="inline-flex h-8 w-10 items-center justify-center rounded-md hover:bg-white/10"
+                      aria-label="Perkecil huruf"
+                    >
+                      A-
+                    </button>
+                    <span className="font-mono text-xs font-semibold">{fontSize}px</span>
+                    <button
+                      type="button"
+                      onClick={() => setFontSize((s) => Math.min(28, s + 1))}
+                      className="inline-flex h-8 w-10 items-center justify-center rounded-md hover:bg-white/10"
+                      aria-label="Perbesar huruf"
+                    >
+                      A+
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border-t border-white/10 pt-2.5">
+                  <p className={`mb-1.5 text-[10px] font-semibold uppercase tracking-wider ${palette.barMuted}`}>
+                    Zoom Kanvas
+                  </p>
+                  <div className="flex items-center justify-between rounded-lg border border-white/15 px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={() => updateCanvasZoom((z) => z - 0.15)}
+                      className="inline-flex h-8 w-9 items-center justify-center rounded-md hover:bg-white/10"
+                      aria-label="Perkecil kanvas"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCanvasZoom(1)}
+                      className="font-mono text-xs font-semibold text-gold-300"
+                    >
+                      {Math.round(canvasZoom * 100)}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCanvasZoom((z) => z + 0.15)}
+                      className="inline-flex h-8 w-9 items-center justify-center rounded-md hover:bg-white/10"
+                      aria-label="Perbesar kanvas"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border-t border-white/10 pt-2.5">
+                  <p className={`mb-1.5 text-[10px] font-semibold uppercase tracking-wider ${palette.barMuted}`}>
+                    Tema Kertas
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'white', label: 'Putih', cls: 'bg-white text-neutral-900' },
+                        { id: 'cream', label: 'Krem', cls: 'bg-[#f4e8ca] text-[#241e15]' },
+                        { id: 'dark', label: 'Malam', cls: 'bg-[#1a2420] text-[#e8e2d5]' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTheme(t.id)}
+                        className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition ${t.cls} ${
+                          theme === t.id
+                            ? 'border-gold-400 ring-2 ring-gold-400/50'
+                            : 'border-white/20 opacity-80'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
       </header>
 
       {/* Main Split Workspace: [Book Desk (flex-1)] + [Docked Fihris Panel on RIGHT (Desktop)] */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Book Desk (Pinch-to-Zoom 2 jari + Double-Tap + Ctrl/Cmd Wheel Zoom!) */}
+        {/* Book Desk (Native non-passive Pinch-to-Zoom + Finger-follow RTL Swipe + Ctrl/Cmd Wheel Zoom!) */}
         <main
-          onTouchStart={handleTouchStartZoom}
-          onTouchMove={handleTouchMoveZoom}
-          onTouchEnd={handleTouchEndZoom}
-          onTouchCancel={handleTouchEndZoom}
-          onWheel={handleWheelZoom}
-          className={`kitab-perspective relative flex min-h-0 min-w-0 flex-1 items-center justify-center p-3 sm:p-4 ${
-            canvasZoom > 1.01 ? 'overflow-auto' : 'overflow-hidden'
+          ref={deskRef}
+          className={`kitab-perspective relative flex min-h-0 min-w-0 flex-1 p-2.5 sm:p-4 ${
+            canvasZoom > 1.01
+              ? 'overflow-auto touch-pan-x touch-pan-y'
+              : 'items-center justify-center overflow-hidden'
           }`}
         >
           {/* Floating Zoom Indicator HUD */}
           {zoomHudVisible ? (
-            <div className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-black/75 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-xs">
-              Kanvas {Math.round(canvasZoom * 100)}%
+            <div className="pointer-events-none fixed top-14 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-xs">
+              <span>Kanvas {Math.round(canvasZoom * 100)}%</span>
             </div>
           ) : null}
 
@@ -1363,80 +1855,151 @@ export function WhitePaperReaderClient({
             </>
           ) : null}
 
-          {/* MODE: 2-UP & 1-UP (True Physical 3D Hinged Leaf Flip + Scalable Canvas Zoom) */}
+          {/* MODE: 2-UP & 1-UP (True Physical 3D Hinged Leaf Flip + Real Scrollable Pinch-Zoom Stage!) */}
           {viewMode !== 'scroll' ? (
             <div
-              style={{
-                transform: `scale(${canvasZoom})`,
-                transformOrigin: canvasZoom > 1.01 ? 'top center' : 'center center',
-              }}
-              className="kitab-perspective flex h-full w-full items-center justify-center transition-transform duration-150 ease-out"
+              style={
+                canvasZoom > 1.01 && zoomStageDims
+                  ? {
+                      width: `${Math.round(zoomStageDims.width * canvasZoom)}px`,
+                      height: `${Math.round(zoomStageDims.height * canvasZoom)}px`,
+                      margin: 'auto',
+                      position: 'relative',
+                      flexShrink: 0,
+                    }
+                  : {
+                      width: '100%',
+                      height: '100%',
+                      position: 'relative',
+                    }
+              }
             >
-              {/* SLOT 0: CLOSED HARDCOVER FRONT COVER (with realistic swing-open 3D hinge!) */}
-              {cursor === 0 ? (
-                <div className="flex h-full max-h-[calc(100dvh-132px)] flex-col items-center justify-center gap-3">
-                  <div className="kitab-perspective relative w-[min(390px,82vw,calc((100dvh-190px)*0.722))]">
-                    {/* Inner Info Page revealed beneath as hardcover swings open */}
-                    {turnAnim?.dir === 'cover-open' ? (
-                      <div className="absolute inset-0 overflow-hidden rounded-[2px] shadow-lg">
-                        <BookInfoSheet
-                          book={book}
-                          toc={toc}
+              <div
+                ref={zoomStageRef}
+                style={
+                  canvasZoom > 1.01 && zoomStageDims
+                    ? {
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: `${zoomStageDims.width}px`,
+                        height: `${zoomStageDims.height}px`,
+                        transform: `scale(${canvasZoom})`,
+                        transformOrigin: 'top left',
+                      }
+                    : canvasZoom < 0.99
+                      ? {
+                          transform: `scale(${canvasZoom})`,
+                          transformOrigin: 'center center',
+                        }
+                      : undefined
+                }
+                className="kitab-perspective flex h-full w-full items-center justify-center"
+              >
+                {/* SLOT 0: CLOSED HARDCOVER FRONT COVER (with realistic swing-open 3D hinge & swipe-to-open!) */}
+                {cursor === 0 ? (
+                  <div
+                    ref={activeLeafRef}
+                    className="flex h-full max-h-[calc(100dvh-138px)] flex-col items-center justify-center gap-3 will-change-transform"
+                  >
+                    <div className="kitab-perspective relative w-[min(390px,82vw,calc((100dvh-198px)*0.722))]">
+                      {/* Inner Info Page revealed beneath as hardcover swings open or swiped */}
+                      {turnAnim?.dir === 'cover-open' || dragPreviewDir === 'next' ? (
+                        <div className="absolute inset-0 overflow-hidden rounded-[2px] shadow-lg">
+                          <BookInfoSheet
+                            book={book}
+                            toc={toc}
+                            palette={palette}
+                            onStartReading={() => navigateToCursor(2)}
+                            onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
+                            fitViewport
+                          />
+                        </div>
+                      ) : null}
+
+                      {/* Hardcover hinged on its right spine */}
+                      <button
+                        key={turnAnim?.id ?? 'cover-static'}
+                        type="button"
+                        onClick={() => navigateToCursor(1)}
+                        className={`group relative block w-full cursor-pointer transition duration-300 hover:scale-[1.015] active:scale-[0.985] ${
+                          turnAnim?.dir === 'cover-open'
+                            ? 'kitab-leaf-3d animate-cover-swing-open pointer-events-none'
+                            : ''
+                        }`}
+                        aria-label="Buka sampul kitab"
+                      >
+                        <BookCover
+                          titleAr={book.titleAr}
+                          titleLatin={book.titleLatin}
+                          authorNameAr={book.authorNameAr}
+                          authorNameLatin={book.authorNameLatin}
+                          categoryLabel={book.categoryNameId}
+                          theme={book.coverTheme}
+                        />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigateToCursor(1)}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-emerald-900 px-5 text-xs font-semibold text-parchment-50 shadow-md transition hover:bg-emerald-800 active:scale-95"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Buka Kitab (←)
+                    </button>
+                  </div>
+                ) : null}
+
+                {/* SLOT 1: BOOK IDENTITY & BIBLIOGRAPHIC INFO PAGE */}
+                {cursor === 1 ? (
+                  <div className="kitab-perspective relative h-full max-h-[calc(100dvh-138px)] w-full max-w-[650px]">
+                    {dragPreviewDir === 'prev' ? (
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-[2px]">
+                        <div className="w-[min(360px,80vw)]">
+                          <BookCover
+                            titleAr={book.titleAr}
+                            titleLatin={book.titleLatin}
+                            authorNameAr={book.authorNameAr}
+                            authorNameLatin={book.authorNameLatin}
+                            categoryLabel={book.categoryNameId}
+                            theme={book.coverTheme}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                    {dragPreviewDir === 'next' && pageMap.get(1) ? (
+                      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2px]">
+                        <PrintedKitabSheet
+                          bookTitleAr={book.titleAr}
+                          authorNameAr={book.authorNameAr}
+                          pageData={pageMap.get(1)!}
+                          side="single"
                           palette={palette}
-                          onStartReading={() => navigateToCursor(2)}
-                          onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
+                          theme={theme}
+                          tocForPage={tocByPage.get(1)}
+                          showHarakat={showHarakat}
+                          diacritizedOverride={aiHarakat[pageMap.get(1)!.id]}
+                          fontSize={fontSize}
                           fitViewport
                         />
                       </div>
                     ) : null}
-
-                    {/* Hardcover hinged on its right spine */}
-                    <button
-                      key={turnAnim?.id ?? 'cover-static'}
-                      type="button"
-                      onClick={() => navigateToCursor(1)}
-                      className={`group relative block w-full cursor-pointer transition duration-300 hover:scale-[1.015] active:scale-[0.985] ${
-                        turnAnim?.dir === 'cover-open'
-                          ? 'kitab-leaf-3d animate-cover-swing-open pointer-events-none'
-                          : ''
-                      }`}
-                      aria-label="Buka sampul kitab"
+                    <div
+                      ref={activeLeafRef}
+                      className="relative h-full w-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)] will-change-transform"
                     >
-                      <BookCover
-                        titleAr={book.titleAr}
-                        titleLatin={book.titleLatin}
-                        authorNameAr={book.authorNameAr}
-                        authorNameLatin={book.authorNameLatin}
-                        categoryLabel={book.categoryNameId}
-                        theme={book.coverTheme}
+                      <BookInfoSheet
+                        book={book}
+                        toc={toc}
+                        palette={palette}
+                        onStartReading={() => navigateToCursor(2)}
+                        onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
+                        fitViewport
                       />
-                    </button>
+                    </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => navigateToCursor(1)}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-emerald-900 px-5 text-xs font-semibold text-parchment-50 shadow-md transition hover:bg-emerald-800 active:scale-95"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Buka Kitab (←)
-                  </button>
-                </div>
-              ) : null}
-
-              {/* SLOT 1: BOOK IDENTITY & BIBLIOGRAPHIC INFO PAGE */}
-              {cursor === 1 ? (
-                <div className="h-full max-h-[calc(100dvh-132px)] w-full max-w-[650px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)]">
-                  <BookInfoSheet
-                    book={book}
-                    toc={toc}
-                    palette={palette}
-                    onStartReading={() => navigateToCursor(2)}
-                    onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
-                    fitViewport
-                  />
-                </div>
-              ) : null}
+                ) : null}
 
               {/* SLOT 2+: 2-UP RTL OPEN BOOK SPREAD WITH TRUE 2-SIDED 3D TURNING LEAF */}
               {cursor >= 2 && viewMode === '2up' ? (
@@ -1480,12 +2043,34 @@ export function WhitePaperReaderClient({
                           <div
                             className={`flex h-full flex-col items-center justify-center rounded-l-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}
                           >
-                            <BookOpen className="mb-3 h-10 w-10 opacity-25" />
+                            <BookOpen
+                              className={`mb-3 h-10 w-10 ${
+                                baseLeftNum &&
+                                baseLeftNum <= maxPage &&
+                                !failedPageNums.includes(baseLeftNum)
+                                  ? 'animate-pulse opacity-35'
+                                  : 'opacity-25'
+                              }`}
+                            />
                             <p className="font-arab text-lg" lang="ar" dir="rtl">
-                              {baseLeftNum && loadingPageNums.includes(baseLeftNum)
-                                ? 'جاري تحميل الصفحة…'
-                                : 'نهاية الجزء المتاح'}
+                              {!baseLeftNum || baseLeftNum > maxPage
+                                ? 'نهاية الجزء المتاح'
+                                : failedPageNums.includes(baseLeftNum)
+                                  ? 'تعذر تحميل هذه الصفحة مؤقتاً'
+                                  : 'جاري تحميل الصفحة…'}
                             </p>
+                            {baseLeftNum &&
+                            baseLeftNum <= maxPage &&
+                            failedPageNums.includes(baseLeftNum) ? (
+                              <button
+                                type="button"
+                                onClick={() => retryPage(baseLeftNum)}
+                                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-800 px-4 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-900 hover:text-white"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Muat Ulang Halaman
+                              </button>
+                            ) : null}
                           </div>
                         )}
                       </div>
@@ -1521,12 +2106,34 @@ export function WhitePaperReaderClient({
                           <div
                             className={`flex h-full flex-col items-center justify-center rounded-r-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}
                           >
-                            <BookOpen className="mb-3 h-10 w-10 animate-pulse opacity-35" />
+                            <BookOpen
+                              className={`mb-3 h-10 w-10 ${
+                                baseRightNum &&
+                                baseRightNum <= maxPage &&
+                                !failedPageNums.includes(baseRightNum)
+                                  ? 'animate-pulse opacity-35'
+                                  : 'opacity-25'
+                              }`}
+                            />
                             <p className="font-arab text-lg" lang="ar" dir="rtl">
-                              {baseRightNum && loadingPageNums.includes(baseRightNum)
-                                ? 'جاري تحميل الصفحة…'
-                                : 'لم تتوفر هذه الصفحة بعد'}
+                              {!baseRightNum || baseRightNum > maxPage
+                                ? 'نهاية الجزء المتاح'
+                                : failedPageNums.includes(baseRightNum)
+                                  ? 'تعذر تحميل هذه الصفحة مؤقتاً'
+                                  : 'جاري تحميل الصفحة…'}
                             </p>
+                            {baseRightNum &&
+                            baseRightNum <= maxPage &&
+                            failedPageNums.includes(baseRightNum) ? (
+                              <button
+                                type="button"
+                                onClick={() => retryPage(baseRightNum)}
+                                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-800 px-4 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-900 hover:text-white"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Muat Ulang Halaman
+                              </button>
+                            ) : null}
                           </div>
                         )}
                       </div>
@@ -1646,35 +2253,124 @@ export function WhitePaperReaderClient({
                 </div>
               ) : null}
 
-              {/* SLOT 2+: 1-UP SINGLE BOOK PAGE (with realistic spine-hinged turn!) */}
+              {/* SLOT 2+: 1-UP SINGLE BOOK PAGE (with finger-following swipe + 3D turn + loading/retry!) */}
               {cursor >= 2 && viewMode === '1up' ? (
-                <div className="kitab-perspective relative h-full max-h-[calc(100dvh-132px)] w-full max-w-[620px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)]">
-                  {/* Target/current underlying page */}
-                  {(() => {
-                    const targetPage =
-                      turnAnim && pageMap.get(turnAnim.toCursor - 1)
-                        ? pageMap.get(turnAnim.toCursor - 1)!
-                        : activePage;
-                    return targetPage ? (
-                      <PrintedKitabSheet
-                        bookTitleAr={book.titleAr}
-                        authorNameAr={book.authorNameAr}
-                        pageData={targetPage}
-                        side="single"
-                        palette={palette}
-                        theme={theme}
-                        tocForPage={tocByPage.get(targetPage.pageNumber)}
-                        showHarakat={showHarakat}
-                        diacritizedOverride={aiHarakat[targetPage.id]}
-                        fontSize={fontSize}
-                        fitViewport
-                        isPageCopied={copiedTextKey === targetPage.id}
-                        onCopyPageText={handleCopyCleanPageText}
-                      />
-                    ) : null;
-                  })()}
+                <div className="kitab-perspective relative h-full max-h-[calc(100dvh-138px)] w-full max-w-[620px]">
+                  {/* Underlying Peek Sheet revealed live while dragging with finger */}
+                  {dragPreviewDir ? (() => {
+                    const peekCursor = dragPreviewDir === 'next' ? cursor + 1 : cursor - 1;
+                    if (peekCursor === 1) {
+                      return (
+                        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2px] shadow-md">
+                          <BookInfoSheet
+                            book={book}
+                            toc={toc}
+                            palette={palette}
+                            onStartReading={() => navigateToCursor(2)}
+                            onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
+                            fitViewport
+                          />
+                        </div>
+                      );
+                    }
+                    const peekPageNum = peekCursor - 1;
+                    const peekPage = peekPageNum >= 1 ? (pageMap.get(peekPageNum) ?? null) : null;
+                    return (
+                      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2px] shadow-md">
+                        {peekPage ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={peekPage}
+                            side="single"
+                            palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(peekPage.pageNumber)}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[peekPage.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : (
+                          <div className={`flex h-full flex-col items-center justify-center p-8 text-center ${palette.paper} ${palette.paperMuted}`}>
+                            <BookOpen className="mb-3 h-10 w-10 animate-pulse opacity-30" />
+                            <p className="font-arab text-lg" lang="ar" dir="rtl">
+                              {peekPageNum > maxPage ? 'نهاية الجزء المتاح' : 'جاري تحميل الصفحة…'}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })() : null}
 
-                  {/* Turning single leaf peeling off */}
+                  {/* Active Finger-Draggable Leaf */}
+                  <div
+                    ref={activeLeafRef}
+                    className="relative h-full w-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)] will-change-transform"
+                  >
+                    {(() => {
+                      const targetNum = turnAnim ? turnAnim.toCursor - 1 : currentContentPageNum;
+                      const targetPage = pageMap.get(targetNum) ?? null;
+                      if (targetPage) {
+                        return (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={targetPage}
+                            side="single"
+                            palette={palette}
+                            theme={theme}
+                            tocForPage={tocByPage.get(targetPage.pageNumber)}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[targetPage.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                            isPageCopied={copiedTextKey === targetPage.id}
+                            onCopyPageText={handleCopyCleanPageText}
+                          />
+                        );
+                      }
+                      const isFailed = failedPageNums.includes(targetNum);
+                      const isPastEnd = targetNum > maxPage;
+                      return (
+                        <div className={`flex h-full flex-col items-center justify-center rounded-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}>
+                          <BookOpen
+                            className={`mb-3 h-10 w-10 ${
+                              isPastEnd || isFailed ? 'opacity-25' : 'animate-pulse opacity-35'
+                            }`}
+                          />
+                          <p className="font-arab text-lg" lang="ar" dir="rtl">
+                            {isPastEnd
+                              ? 'نهاية الجزء المتاح'
+                              : isFailed
+                                ? 'تعذر تحميل هذه الصفحة مؤقتاً'
+                                : 'جاري تحميل الصفحة…'}
+                          </p>
+                          <p className="mt-1.5 text-xs opacity-75">
+                            {isPastEnd
+                              ? `Total halaman kitab ini: ${maxPage}`
+                              : isFailed
+                                ? `Halaman ${targetNum} gagal dimuat dari server.`
+                                : loadingPageNums.includes(targetNum)
+                                  ? `Mengunduh halaman ${targetNum}…`
+                                  : `Menyiapkan halaman ${targetNum}…`}
+                          </p>
+                          {isFailed && !isPastEnd ? (
+                            <button
+                              type="button"
+                              onClick={() => retryPage(targetNum)}
+                              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-800 px-5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-900 hover:text-white"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Muat Ulang Halaman
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Turning single leaf peeling off (button/keyboard nav) */}
                   {turnAnim &&
                   turnAnim.dir !== 'cover-open' &&
                   pageMap.get(turnAnim.fromCursor - 1) ? (
@@ -1706,6 +2402,7 @@ export function WhitePaperReaderClient({
                   ) : null}
                 </div>
               ) : null}
+              </div>
             </div>
           ) : (
             /* MODE: VERTICAL DOWNWARD CONTINUOUS SCROLL (Responsive Phone/Tablet/Desktop) */
@@ -1784,23 +2481,24 @@ export function WhitePaperReaderClient({
         ) : null}
       </div>
 
-      {/* Bottom Archive.org-Style Scrubber & View Mode Bar (52px, TRUE RTL Right -> Left!) */}
+      {/* Bottom Archive.org-Style Scrubber & View Mode Bar — Mobile safe-area optimized */}
       <footer
-        className={`z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-t px-3 text-xs sm:gap-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}
+        className={`z-30 flex shrink-0 flex-col gap-1 border-t px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] text-xs sm:h-[52px] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-0 ${palette.bar} ${palette.barBorder}`}
       >
-        <div className="shrink-0 font-mono text-[11px] font-semibold text-white">
+        {/* Desktop status label */}
+        <div className="hidden shrink-0 font-mono text-[11px] font-semibold text-white sm:block">
           {statusLabel}
         </div>
 
         {/* RTL Scrubber: Right (0 = Sampul) -> Left (maxCursor = Halaman Akhir) */}
-        <div className="flex min-w-[110px] flex-1 items-center gap-2 sm:max-w-[440px]">
+        <div className="flex w-full items-center gap-2 sm:min-w-[110px] sm:max-w-[440px] sm:flex-1">
           <button
             type="button"
             disabled={!canGoNext}
             onClick={() => stepCursor(1)}
             aria-label="Lanjut ke kiri (halaman berikutnya)"
             title="Berikutnya (←)"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 transition hover:bg-white/10 active:scale-90 disabled:opacity-30"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 transition hover:bg-white/10 active:scale-90 disabled:opacity-30 sm:h-7 sm:w-7 sm:rounded"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -1813,7 +2511,7 @@ export function WhitePaperReaderClient({
             value={cursor}
             onChange={(e) => navigateToCursor(Number(e.target.value))}
             aria-label="Geser halaman kitab dari kanan ke kiri"
-            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-white/25 accent-[#d4b062]"
+            className="h-2 flex-1 cursor-pointer appearance-none rounded-full bg-white/25 accent-[#d4b062] sm:h-1.5"
           />
 
           <button
@@ -1822,13 +2520,52 @@ export function WhitePaperReaderClient({
             onClick={() => stepCursor(-1)}
             aria-label="Kembali ke kanan (halaman sebelumnya)"
             title="Sebelumnya (→)"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 transition hover:bg-white/10 active:scale-90 disabled:opacity-30"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 transition hover:bg-white/10 active:scale-90 disabled:opacity-30 sm:h-7 sm:w-7 sm:rounded"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
+
+          {/* Compact mobile mode toggle (1 Hal <-> Scroll) */}
+          <button
+            type="button"
+            onClick={() => {
+              userPickedModeRef.current = true;
+              setViewMode((prev) => (prev === 'scroll' ? '1up' : 'scroll'));
+            }}
+            aria-label={viewMode === 'scroll' ? 'Kembali ke mode buku' : 'Mode scroll vertikal'}
+            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2.5 text-[10.5px] font-semibold transition active:scale-95 sm:hidden ${
+              viewMode === 'scroll'
+                ? 'border-gold-400 bg-gold-500 text-emerald-950'
+                : 'border-white/15 bg-white/5 text-white'
+            }`}
+          >
+            {viewMode === 'scroll' ? (
+              <BookOpen className="h-3.5 w-3.5" />
+            ) : (
+              <ScrollText className="h-3.5 w-3.5" />
+            )}
+            <span>{viewMode === 'scroll' ? 'Buku' : 'Scroll'}</span>
+          </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Mobile compact status + Reset Zoom line */}
+        <div className="flex items-center justify-center gap-2 text-[10.5px] font-medium text-white/80 sm:hidden">
+          <span className="font-mono">{statusLabel}</span>
+          {canvasZoom > 1.05 ? (
+            <button
+              type="button"
+              onClick={() => updateCanvasZoom(1)}
+              className="rounded-full bg-gold-500/25 px-2 py-0.5 text-[10px] font-semibold text-gold-300"
+            >
+              {Math.round(canvasZoom * 100)}% · Reset
+            </button>
+          ) : (
+            <span className="opacity-55">• Geser jari untuk balik halaman</span>
+          )}
+        </div>
+
+        {/* Desktop controls */}
+        <div className="hidden shrink-0 items-center gap-2 sm:flex">
           {/* 1 Hal / 2 Hal / Scroll */}
           <div className="flex items-center rounded-md border border-white/15 p-0.5">
             {(
@@ -1860,7 +2597,7 @@ export function WhitePaperReaderClient({
           </div>
 
           {/* Canvas Zoom Control (70% - 220%, reset 100%) */}
-          <div className="hidden items-center rounded-md border border-white/15 px-1 sm:flex">
+          <div className="flex items-center rounded-md border border-white/15 px-1">
             <button
               type="button"
               onClick={() => updateCanvasZoom((z) => z - 0.1)}
