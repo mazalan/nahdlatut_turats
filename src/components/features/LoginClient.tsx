@@ -96,7 +96,7 @@ export function LoginClient({
   }
 
   return (
-    <div className="w-full max-w-[440px] rounded-3xl border border-line bg-surface p-8 shadow-lg">
+    <div className="w-full max-w-[440px] rounded-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-3xl sm:p-8">
       {error ? (
         <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
           {error}
@@ -136,7 +136,7 @@ export function LoginClient({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@nahdlatutturats.id"
-                  className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="h-11 w-full rounded-xl border border-line bg-surface-soft px-3.5 text-base text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 sm:text-sm"
                 />
               </FormField>
 
@@ -150,7 +150,7 @@ export function LoginClient({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimal 10 karakter"
-                    className="h-10 w-full rounded-xl border border-line bg-surface-soft pr-10 pl-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    className="h-11 w-full rounded-xl border border-line bg-surface-soft pr-11 pl-3.5 text-base text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 sm:text-sm"
                   />
                   <button
                     type="button"
