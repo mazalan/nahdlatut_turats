@@ -41,6 +41,7 @@ export const DEFAULT_COMMAND_ITEMS: readonly CommandItemDef[] = [
   { id: 'c-roles', label: 'Role & Matriks RBAC', hint: '/admin/roles', href: '/admin/roles', group: 'Admin Workspace', icon: <ShieldCheck className="h-4 w-4" /> },
   { id: 'c-menus', label: 'Manajemen Menu Dinamis', hint: '/admin/menus', href: '/admin/menus', group: 'Admin Workspace', icon: <ListTree className="h-4 w-4" /> },
   { id: 'c-audit', label: 'Audit Log Keamanan', hint: '/admin/audit-logs', href: '/admin/audit-logs', group: 'Admin Workspace', icon: <KeyRound className="h-4 w-4" /> },
+  { id: 'c-profile', label: 'Profil & Aktivasi MFA/2FA', hint: '/admin/profile', href: '/admin/profile', group: 'Admin Workspace', icon: <ShieldCheck className="h-4 w-4" /> },
   { id: 'c-ai', label: 'Pengaturan AI & Vision OCR', hint: '/admin/settings/ai', href: '/admin/settings/ai', group: 'Admin Workspace', icon: <Settings className="h-4 w-4" /> },
 
   { id: 'p-home', label: 'Beranda Utama', hint: '/', href: '/', group: 'Publik & Khazanah', icon: <BookOpen className="h-4 w-4" /> },

@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { ProfileSecurityClient } from '@/components/features/ProfileSecurityClient';
+import { getAdminContextOrNull } from '@/lib/dal/rbac';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Profil & Keamanan Akun (MFA/2FA)',
+  robots: { index: false, follow: false },
+};
+
+export default async function AdminProfilePage() {
+  const ctx = await getAdminContextOrNull();
+  if (!ctx) {
+    redirect('/login?next=/admin/profile');
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
+          Profil &amp; Keamanan Akun
+        </h1>
+        <p className="mt-1 text-xs text-fg-muted">
+          Kelola identitas tampilan, kata sandi, aktivasi MFA/2FA TOTP (QR Code lokal), dan sesi
+          perangkat aktif Anda.
+        </p>
+      </div>
+
+      <ProfileSecurityClient
+        user={{
+          id: ctx.userId,
+          name: ctx.name,
+          email: ctx.email,
+          roleName: ctx.roleName,
+          roleLevel: ctx.roleLevel,
+          twoFactorEnabled: ctx.twoFactorEnabled,
+        }}
+      />
+    </div>
+  );
+}
