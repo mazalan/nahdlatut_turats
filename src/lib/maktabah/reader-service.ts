@@ -64,6 +64,7 @@ export interface BookReaderPayload {
   book: CatalogBookCard;
   toc: ReaderTocItem[];
   page: ReaderPageData | null;
+  allPages: ReaderPageData[];
   availablePageNumbers: number[];
 }
 
@@ -284,44 +285,88 @@ export async function getBookWithReaderPage(
 
       const localPage = existingPageRows[0];
       if (localPage) {
-        const transRows = await db
-          .select({
-            style: maktabahTranslations.style,
-            translatedText: maktabahTranslations.translatedText,
-          })
-          .from(maktabahTranslations)
-          .where(eq(maktabahTranslations.pageId, localPage.id));
+        const [transRows, siblingRows] = await Promise.all([
+          db
+            .select({
+              style: maktabahTranslations.style,
+              translatedText: maktabahTranslations.translatedText,
+            })
+            .from(maktabahTranslations)
+            .where(eq(maktabahTranslations.pageId, localPage.id)),
+          db
+            .select({
+              id: maktabahPages.id,
+              bookId: maktabahPages.bookId,
+              volumeNumber: maktabahPages.volumeNumber,
+              pageNumber: maktabahPages.pageNumber,
+              bodyRawAr: maktabahPages.bodyRawAr,
+              matanAr: maktabahPages.matanAr,
+              syarahAr: maktabahPages.syarahAr,
+              footnotesAr: maktabahPages.footnotesAr,
+              bodyDiacritizedAr: maktabahPages.bodyDiacritizedAr,
+              isCuratedLocal: maktabahPages.isCuratedLocal,
+            })
+            .from(maktabahPages)
+            .where(and(eq(maktabahPages.bookId, dbBook.id), eq(maktabahPages.volumeNumber, safeVolume)))
+            .orderBy(asc(maktabahPages.pageNumber))
+            .limit(40),
+        ]);
 
         const modern = transRows.find((t) => t.style === 'modern_id')?.translatedText ?? null;
         const pesantren =
           transRows.find((t) => t.style === 'tahqiq_pesantren')?.translatedText ?? null;
+
+        const mappedSiblings: ReaderPageData[] = siblingRows.map((sp) => ({
+          id: sp.id,
+          bookId: sp.bookId,
+          volumeNumber: sp.volumeNumber,
+          pageNumber: sp.pageNumber,
+          bodyRawAr: sp.bodyRawAr,
+          matanAr: sp.matanAr,
+          syarahAr: sp.syarahAr ?? sp.bodyRawAr,
+          footnotesAr: sp.footnotesAr,
+          bodyDiacritizedAr: sp.bodyDiacritizedAr,
+          citationText: buildAcademicCitation({
+            authorNameLatin: dbBook.authorNameLatin,
+            titleLatin: dbBook.titleLatin,
+            volumeNumber: sp.volumeNumber,
+            pageNumber: sp.pageNumber,
+            editionInfo: dbBook.editionInfo,
+          }),
+          isCuratedLocal: sp.isCuratedLocal,
+          cachedTranslationModern: sp.id === localPage.id ? modern : null,
+          cachedTranslationPesantren: sp.id === localPage.id ? pesantren : null,
+        }));
+
+        const currentMapped = mappedSiblings.find((p) => p.id === localPage.id) ?? {
+          id: localPage.id,
+          bookId: localPage.bookId,
+          volumeNumber: localPage.volumeNumber,
+          pageNumber: localPage.pageNumber,
+          bodyRawAr: localPage.bodyRawAr,
+          matanAr: localPage.matanAr,
+          syarahAr: localPage.syarahAr ?? localPage.bodyRawAr,
+          footnotesAr: localPage.footnotesAr,
+          bodyDiacritizedAr: localPage.bodyDiacritizedAr,
+          citationText: buildAcademicCitation({
+            authorNameLatin: dbBook.authorNameLatin,
+            titleLatin: dbBook.titleLatin,
+            volumeNumber: localPage.volumeNumber,
+            pageNumber: localPage.pageNumber,
+            editionInfo: dbBook.editionInfo,
+          }),
+          isCuratedLocal: localPage.isCuratedLocal,
+          cachedTranslationModern: modern,
+          cachedTranslationPesantren: pesantren,
+        };
 
         return {
           source: 'database',
           book: dbBook,
           toc: tocRows,
           availablePageNumbers: pageNumRows.map((p) => p.pageNumber),
-          page: {
-            id: localPage.id,
-            bookId: localPage.bookId,
-            volumeNumber: localPage.volumeNumber,
-            pageNumber: localPage.pageNumber,
-            bodyRawAr: localPage.bodyRawAr,
-            matanAr: localPage.matanAr,
-            syarahAr: localPage.syarahAr ?? localPage.bodyRawAr,
-            footnotesAr: localPage.footnotesAr,
-            bodyDiacritizedAr: localPage.bodyDiacritizedAr,
-            citationText: buildAcademicCitation({
-              authorNameLatin: dbBook.authorNameLatin,
-              titleLatin: dbBook.titleLatin,
-              volumeNumber: localPage.volumeNumber,
-              pageNumber: localPage.pageNumber,
-              editionInfo: dbBook.editionInfo,
-            }),
-            isCuratedLocal: localPage.isCuratedLocal,
-            cachedTranslationModern: modern,
-            cachedTranslationPesantren: pesantren,
-          },
+          allPages: mappedSiblings,
+          page: currentMapped,
         };
       }
 
@@ -332,6 +377,7 @@ export async function getBookWithReaderPage(
         book: dbBook,
         toc: tocRows,
         availablePageNumbers: pageNumRows.map((p) => p.pageNumber),
+        allPages: fetched ? [fetched] : [],
         page: fetched,
       };
     }
@@ -343,9 +389,31 @@ export async function getBookWithReaderPage(
   if (!sample) return null;
 
   const cat = MAKTABAH_CATEGORIES.find((c) => c.id === sample.categoryId);
+  const mappedAllPages: ReaderPageData[] = sample.pages.map((sp) => ({
+    id: `${sample.id}-v${sp.volumeNumber}-p${sp.pageNumber}`,
+    bookId: sample.id,
+    volumeNumber: sp.volumeNumber,
+    pageNumber: sp.pageNumber,
+    bodyRawAr: sp.syarahAr,
+    matanAr: sp.matanAr,
+    syarahAr: sp.syarahAr,
+    footnotesAr: sp.footnotesAr,
+    bodyDiacritizedAr: sp.bodyDiacritizedAr,
+    citationText: buildAcademicCitation({
+      authorNameLatin: sample.authorNameLatin,
+      titleLatin: sample.titleLatin,
+      volumeNumber: sp.volumeNumber,
+      pageNumber: sp.pageNumber,
+      editionInfo: sample.editionInfo,
+    }),
+    isCuratedLocal: true,
+    cachedTranslationModern: sp.cachedTranslationModern,
+    cachedTranslationPesantren: sp.cachedTranslationPesantren,
+  }));
+
   const samplePage =
-    sample.pages.find((p) => p.volumeNumber === safeVolume && p.pageNumber === safePage) ??
-    sample.pages[0] ??
+    mappedAllPages.find((p) => p.volumeNumber === safeVolume && p.pageNumber === safePage) ??
+    mappedAllPages[0] ??
     null;
 
   return {
@@ -373,30 +441,9 @@ export async function getBookWithReaderPage(
       volumeNumber: t.volumeNumber,
       pageNumber: t.pageNumber,
     })),
-    availablePageNumbers: sample.pages.map((p) => p.pageNumber),
-    page: samplePage
-      ? {
-          id: `${sample.id}-v${samplePage.volumeNumber}-p${samplePage.pageNumber}`,
-          bookId: sample.id,
-          volumeNumber: samplePage.volumeNumber,
-          pageNumber: samplePage.pageNumber,
-          bodyRawAr: samplePage.syarahAr,
-          matanAr: samplePage.matanAr,
-          syarahAr: samplePage.syarahAr,
-          footnotesAr: samplePage.footnotesAr,
-          bodyDiacritizedAr: samplePage.bodyDiacritizedAr,
-          citationText: buildAcademicCitation({
-            authorNameLatin: sample.authorNameLatin,
-            titleLatin: sample.titleLatin,
-            volumeNumber: samplePage.volumeNumber,
-            pageNumber: samplePage.pageNumber,
-            editionInfo: sample.editionInfo,
-          }),
-          isCuratedLocal: true,
-          cachedTranslationModern: samplePage.cachedTranslationModern,
-          cachedTranslationPesantren: samplePage.cachedTranslationPesantren,
-        }
-      : null,
+    availablePageNumbers: mappedAllPages.map((p) => p.pageNumber),
+    allPages: mappedAllPages,
+    page: samplePage,
   };
 }
 

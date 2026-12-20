@@ -5,7 +5,11 @@ import { usePathname } from 'next/navigation';
 
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname.startsWith('/admin') || pathname.startsWith('/login')) {
+  if (
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/login') ||
+    /^\/kitab\/.+/.test(pathname)
+  ) {
     return null;
   }
   return (

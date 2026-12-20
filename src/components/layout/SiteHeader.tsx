@@ -25,7 +25,11 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  if (pathname.startsWith('/admin') || pathname.startsWith('/login')) {
+  if (
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/login') ||
+    /^\/kitab\/.+/.test(pathname)
+  ) {
     return null;
   }
 
