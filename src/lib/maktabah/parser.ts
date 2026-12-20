@@ -18,7 +18,10 @@ export function toArabicIndicNumber(value: number): string {
  */
 export function cleanUpstreamKitabText(rawText: string): string {
   return rawText
-    .replace(/<span[^>]*data-type=["']?title["']?[^>]*>([\s\S]*?)<\/span>/gi, '\n\n﴿ $1 ﴾\n\n')
+    .replace(
+      /[•·]?\s*<span[^>]*data-type=["']?title["']?[^>]*>([\s\S]*?)<\/span>/gi,
+      '\n\n﴿ $1 ﴾\n\n',
+    )
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<[^>]+>/g, '')
