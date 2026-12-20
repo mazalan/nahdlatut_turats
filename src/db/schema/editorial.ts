@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   jsonb,
   pgEnum,
@@ -20,6 +21,7 @@ export const postStatusEnum = pgEnum('post_status', [
   'draft',
   'review',
   'revision',
+  'scheduled',
   'published',
 ]);
 
@@ -55,10 +57,17 @@ export const posts = pgTable(
     reviewerId: text('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     excerpt: text('excerpt').notNull(),
+    bodyJson: jsonb('body_json').$type<Record<string, unknown>>(),
     bodyHtml: text('body_html').notNull(),
     coverKey: text('cover_key'),
+    seoTitle: text('seo_title'),
+    seoDescription: text('seo_description'),
+    ogImageKey: text('og_image_key'),
+    canonicalUrl: text('canonical_url'),
+    isFeatured: boolean('is_featured').notNull().default(false),
     status: postStatusEnum('status').notNull().default('draft'),
     meta: jsonb('meta').$type<PostReviewMeta>().notNull().default({}),
+    scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -68,5 +77,6 @@ export const posts = pgTable(
     index('posts_category_status_idx').on(t.categoryId, t.status),
     index('posts_author_id_idx').on(t.authorId),
     index('posts_published_at_idx').on(t.publishedAt),
+    index('posts_featured_idx').on(t.isFeatured, t.status),
   ],
 );
