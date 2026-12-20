@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronDown, LogOut, Menu, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { AdminIcon } from '@/components/features/AdminIcon';
+import { CommandPalette } from '@/components/ui/CommandPalette';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { authClient } from '@/lib/auth/client';
 import type { AdminMenuTreeNode } from '@/lib/rbac-tree';
 
@@ -31,6 +33,7 @@ export function AdminShellClient({
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set());
 
   function toggleGroup(id: string) {
@@ -48,7 +51,7 @@ export function AdminShellClient({
   }
 
   return (
-    <div className="flex min-h-screen bg-parchment-100">
+    <div className="flex min-h-screen bg-canvas text-fg">
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-40 bg-emerald-950/55 backdrop-blur-sm lg:hidden"
@@ -189,7 +192,7 @@ export function AdminShellClient({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-parchment-300 bg-parchment-50/95 px-4 py-3 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface-soft/95 px-4 py-3 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               type="button"
@@ -198,37 +201,48 @@ export function AdminShellClient({
                 if (window.innerWidth < 1024) setMobileOpen((v) => !v);
                 else setCollapsed((v) => !v);
               }}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-parchment-300 bg-parchment-100 text-emerald-900 hover:border-gold-500"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-fg hover:border-line-strong"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <input
-              type="search"
-              placeholder="Cari naskah, ulama, user, atau audit log..."
-              className="hidden h-9 w-full max-w-md rounded-lg border border-parchment-300 bg-parchment-100 px-3 text-xs sm:block"
-            />
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="hidden h-9 w-full max-w-md cursor-pointer items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 text-xs text-fg-muted transition hover:border-line-strong hover:text-fg sm:flex"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Cari menu, kitab, ulama, atau aksi…</span>
+              </span>
+              <kbd className="rounded border border-line bg-surface-elevated px-1.5 py-0.5 text-[10px] font-semibold">
+                ⌘K
+              </kbd>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-gold-400 bg-gold-soft px-3 py-1 text-[11px] font-bold text-[#6f490b] sm:inline-flex">
+            <ThemeToggle />
+            <span className="hidden rounded-full border border-line-strong/50 bg-accent-gold-soft px-3 py-1 text-[11px] font-bold text-[#6f490b] dark:text-gold-300 sm:inline-flex">
               {userName} · {roleName}
             </span>
             <span
               className={`hidden rounded-full px-2.5 py-1 text-[10.5px] font-bold md:inline-flex ${
                 twoFactorEnabled
-                  ? 'bg-emerald-soft text-[#0e5138]'
-                  : 'bg-parchment-200 text-ink-700'
+                  ? 'bg-brand-soft text-[#0e5138] dark:text-[#6fd9b6]'
+                  : 'bg-surface-elevated text-fg-muted'
               }`}
             >
               {twoFactorEnabled ? '● MFA Aktif' : 'MFA Belum Aktif'}
             </span>
             {dataSource === 'fallback' ? (
-              <span className="rounded-full border border-gold-400/70 bg-parchment-200 px-2.5 py-1 text-[10.5px] font-semibold text-ink-700">
+              <span className="rounded-full border border-line bg-surface-elevated px-2.5 py-1 text-[10.5px] font-semibold text-fg-secondary">
                 Preview Mode
               </span>
             ) : null}
           </div>
         </header>
+
+        <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
 
         <main className="flex-1 space-y-5 p-4 sm:p-6">{children}</main>
       </div>

@@ -25,7 +25,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Navigasi Mobile"
-      className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-parchment-300 bg-parchment-50/95 px-2 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+      className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-line bg-surface-soft/95 px-2 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
     >
       {TABS.map((tab) => {
         const Icon = tab.icon;
@@ -35,7 +35,7 @@ export function MobileBottomNav() {
             key={tab.href}
             href={tab.href}
             className={`relative flex min-h-[46px] flex-col items-center justify-center gap-0.5 text-[10.5px] ${
-              active ? 'font-bold text-emerald-900' : 'font-medium text-ink-500'
+              active ? 'font-bold text-brand' : 'font-medium text-fg-muted'
             }`}
           >
             {active ? (

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, Search, X } from 'lucide-react';
 import { useState } from 'react';
+import { CommandPalette } from '@/components/ui/CommandPalette';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 interface NavLinkItem {
   href: string;
@@ -24,6 +26,7 @@ const NAV_ITEMS: readonly NavLinkItem[] = [
 export function SiteHeader() {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
 
   if (
     pathname.startsWith('/admin') ||
@@ -35,7 +38,7 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-parchment-300 bg-parchment-50/95 backdrop-blur-md">
+      <header className="sticky top-0 z-50 border-b border-line bg-surface-soft/95 backdrop-blur-md">
         <div className="mx-auto flex h-[68px] max-w-[1340px] items-center justify-between gap-4 px-5">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <svg className="h-10 w-10 shrink-0" viewBox="0 0 48 48" fill="none" aria-hidden="true">
@@ -52,36 +55,38 @@ export function SiteHeader() {
               />
             </svg>
             <div className="leading-tight">
-              <span className="font-display block text-[17px] font-bold tracking-wide text-emerald-900 sm:text-[19px]">
+              <span className="font-display block text-[17px] font-bold tracking-wide text-brand sm:text-[19px]">
                 NAHDLATUT TURATS
               </span>
-              <span className="hidden text-[10px] text-ink-500 sm:block">
+              <span className="hidden text-[10px] text-fg-muted sm:block">
                 Pusat Khazanah &amp; Manuskrip Ulama Nusantara
               </span>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
-            <Link
-              href="/pustaka"
-              className="flex h-9 items-center gap-2 rounded-full border border-parchment-300 bg-parchment-100 px-3 text-xs text-ink-500 transition hover:border-gold-500 hover:text-emerald-900"
-              aria-label="Cari manuskrip dan ulama"
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface-elevated px-3 text-xs text-fg-muted transition hover:border-line-strong hover:text-fg"
+              aria-label="Cari cepat menu, kitab, dan ulama"
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Cari kitab, ulama, naskah...</span>
-              <kbd className="hidden rounded border border-parchment-300 bg-parchment-50 px-1.5 py-0.5 text-[10px] sm:inline">
+              <kbd className="hidden rounded border border-line bg-surface-soft px-1.5 py-0.5 text-[10px] sm:inline">
                 ⌘K
               </kbd>
-            </Link>
+            </button>
+            <ThemeToggle />
             <Link
               href="/admin"
-              className="hidden px-2 py-2 text-[13px] font-semibold text-emerald-900 transition hover:text-gold-600 sm:inline-block"
+              className="hidden px-2 py-2 text-[13px] font-semibold text-brand transition hover:text-accent-gold sm:inline-block"
             >
               Admin
             </Link>
             <Link
               href="/kontributor/daftar"
-              className="hidden h-9 items-center rounded-full bg-emerald-900 px-4 text-[12.5px] font-semibold text-parchment-50 transition hover:bg-emerald-800 sm:inline-flex"
+              className="hidden h-9 items-center rounded-full bg-brand px-4 text-[12.5px] font-semibold text-brand-fg transition hover:bg-brand-hover sm:inline-flex"
             >
               Gabung Kontributor
             </Link>
@@ -89,7 +94,7 @@ export function SiteHeader() {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-parchment-300 bg-parchment-50 text-emerald-900 xl:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-fg xl:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -98,9 +103,9 @@ export function SiteHeader() {
 
         <nav
           aria-label="Navigasi Utama"
-          className="hidden border-t border-parchment-200 bg-[#F6F0E1] xl:block"
+          className="hidden border-t border-line bg-surface-elevated xl:block"
         >
-          <div className="mx-auto flex h-11 max-w-[1340px] items-center justify-center gap-7 px-5 text-[13px] font-medium text-ink-700">
+          <div className="mx-auto flex h-11 max-w-[1340px] items-center justify-center gap-7 px-5 text-[13px] font-medium text-fg-secondary">
             {NAV_ITEMS.map((item) => {
               const isActive =
                 item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
@@ -108,8 +113,8 @@ export function SiteHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative py-2.5 whitespace-nowrap transition hover:text-emerald-900 ${
-                    isActive ? 'font-bold text-emerald-900' : ''
+                  className={`relative py-2.5 whitespace-nowrap transition hover:text-brand ${
+                    isActive ? 'font-bold text-brand' : ''
                   }`}
                 >
                   {item.label}
@@ -122,6 +127,8 @@ export function SiteHeader() {
           </div>
         </nav>
       </header>
+
+      <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
 
       {drawerOpen ? (
         <div
