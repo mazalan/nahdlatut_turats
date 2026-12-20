@@ -17,6 +17,33 @@ export interface ShamelaPagePayload {
   citationMarkdown: string | null;
 }
 
+export interface TurathPagePayload {
+  bookId: number;
+  pageId: number;
+  printedPage: number | null;
+  volumeNumber: number;
+  text: string;
+  headings: string[];
+  bookName: string | null;
+  authorName: string | null;
+}
+
+export interface TurathHeadingItem {
+  title: string;
+  level: number;
+  page: number;
+}
+
+export interface TurathBookMetadata {
+  bookId: number;
+  name: string | null;
+  info: string | null;
+  catId: number | null;
+  totalVolumes: number;
+  headings: TurathHeadingItem[];
+  maxHeadingPage: number;
+}
+
 export interface UpstreamBookDiscovery {
   provider: 'shamela' | 'turath';
   shamelaBookId: number | null;
@@ -34,7 +61,7 @@ async function callMcpTool<T>(
   endpoint: string,
   toolName: string,
   args: Record<string, unknown>,
-  timeoutMs = 10_000,
+  timeoutMs = 12_000,
 ): Promise<T | null> {
   try {
     const res = await fetch(endpoint, {
@@ -109,6 +136,42 @@ export async function fetchShamelaPageWithFootnotes(
     body: bodyRes.text,
     footnotes: footnoteRes?.text?.trim() || null,
     citationMarkdown: bodyRes.citation?.markdown ?? null,
+  };
+}
+
+export async function fetchTurathPage(
+  bookId: number,
+  pageId: number,
+): Promise<TurathPagePayload | null> {
+  const res = await callMcpTool<{
+    book_id?: number;
+    page_id?: number;
+    text?: string;
+    meta?: {
+      headings?: string[];
+      page?: number;
+      vol?: string | number;
+      book_name?: string;
+      author_name?: string;
+    };
+  }>(TURATH_MCP_URL, 'get_page', {
+    book_id: bookId,
+    page_id: pageId,
+  });
+
+  if (!res?.text || !res.text.trim()) return null;
+
+  const volNum = Number(res.meta?.vol ?? 1);
+
+  return {
+    bookId: res.book_id ?? bookId,
+    pageId: res.page_id ?? pageId,
+    printedPage: typeof res.meta?.page === 'number' ? res.meta.page : null,
+    volumeNumber: Number.isFinite(volNum) && volNum >= 1 ? Math.floor(volNum) : 1,
+    text: res.text,
+    headings: Array.isArray(res.meta?.headings) ? res.meta.headings : [],
+    bookName: res.meta?.book_name ?? null,
+    authorName: res.meta?.author_name ?? null,
   };
 }
 
@@ -219,13 +282,49 @@ export async function searchShamelaBooks(
     }));
 }
 
-export async function fetchTurathBookMetadata(bookId: number): Promise<{
-  title?: string;
-  author?: string;
-  indexes?: unknown;
-} | null> {
-  return callMcpTool(TURATH_MCP_URL, 'get_book', {
+export async function fetchTurathBookMetadata(
+  bookId: number,
+): Promise<TurathBookMetadata | null> {
+  const res = await callMcpTool<{
+    book_id?: number;
+    data?: {
+      meta?: {
+        name?: string;
+        info?: string;
+        cat_id?: number;
+      };
+      indexes?: {
+        volumes?: string[];
+        headings?: { title?: string; level?: number; page?: number }[];
+      };
+    };
+  }>(TURATH_MCP_URL, 'get_book', {
     book_id: bookId,
     include_indexes: true,
   });
+
+  const data = res?.data;
+  if (!data) return null;
+
+  const rawHeadings = Array.isArray(data.indexes?.headings) ? data.indexes.headings : [];
+  const headings: TurathHeadingItem[] = rawHeadings
+    .filter((h) => typeof h.title === 'string' && h.title.trim().length > 0)
+    .map((h) => ({
+      title: (h.title ?? '').trim(),
+      level: typeof h.level === 'number' ? h.level : 1,
+      page: Math.max(1, Number(h.page ?? 1) || 1),
+    }));
+
+  const maxHeadingPage = headings.reduce((max, h) => Math.max(max, h.page), 1);
+  const volCount = Array.isArray(data.indexes?.volumes) ? Math.max(1, data.indexes.volumes.length) : 1;
+
+  return {
+    bookId: res.book_id ?? bookId,
+    name: data.meta?.name ?? null,
+    info: data.meta?.info ?? null,
+    catId: typeof data.meta?.cat_id === 'number' ? data.meta.cat_id : null,
+    totalVolumes: volCount,
+    headings,
+    maxHeadingPage,
+  };
 }

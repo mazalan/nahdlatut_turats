@@ -1,0 +1,35 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { fetchAndCacheBookPage } from '@/lib/maktabah/reader-service';
+
+const pageQuerySchema = z.object({
+  slug: z.string().trim().min(1).max(160),
+  p: z.coerce.number().int().min(1).max(50_000),
+  v: z.coerce.number().int().min(1).max(100).default(1),
+});
+
+export async function GET(request: Request): Promise<NextResponse> {
+  const { searchParams } = new URL(request.url);
+  const parsed = pageQuerySchema.safeParse({
+    slug: searchParams.get('slug') ?? '',
+    p: searchParams.get('p') ?? 1,
+    v: searchParams.get('v') ?? 1,
+  });
+
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Parameter halaman tidak valid.' }, { status: 400 });
+  }
+
+  const page = await fetchAndCacheBookPage(parsed.data.slug, parsed.data.p, parsed.data.v);
+  if (!page) {
+    return NextResponse.json({ error: 'Halaman belum tersedia.' }, { status: 404 });
+  }
+
+  return NextResponse.json(
+    { page },
+    {
+      status: 200,
+      headers: { 'Cache-Control': 'private, max-age=300' },
+    },
+  );
+}

@@ -17,12 +17,6 @@ const importBookSchema = z.object({
   totalPages: z.number().int().min(1).max(50_000).optional(),
 });
 
-interface RawIndexEntry {
-  title?: string;
-  page?: number;
-  page_id?: number;
-}
-
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const body: unknown = await request.json();
@@ -34,7 +28,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    // 1. Check if book already registered locally (avoid duplicates).
+    // 1. Check if book already registered locally.
     const conditions = [];
     if (parsed.data.shamelaBookId) {
       conditions.push(eq(maktabahBooks.shamelaBookId, parsed.data.shamelaBookId));
@@ -55,9 +49,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       }
     }
 
-    // 2. Ensure target category exists in local DB.
+    // 2. Fetch full Turath metadata & Fihris/TOC BEFORE inserting so totalPages/edition are accurate!
+    const turathMeta = parsed.data.turathBookId
+      ? await fetchTurathBookMetadata(parsed.data.turathBookId)
+      : null;
+
+    const effectiveCatId = turathMeta?.catId ?? parsed.data.shamelaCategoryId ?? 39;
     const catSeed =
-      MAKTABAH_CATEGORIES.find((c) => c.shamelaCategoryId === parsed.data.shamelaCategoryId) ??
+      MAKTABAH_CATEGORIES.find((c) => c.shamelaCategoryId === effectiveCatId) ??
       MAKTABAH_CATEGORIES.find((c) => c.shamelaCategoryId === 39) ??
       MAKTABAH_CATEGORIES[0];
 
@@ -78,12 +77,23 @@ export async function POST(request: Request): Promise<NextResponse> {
       })
       .onConflictDoNothing();
 
-    // 3. Register book locally with deterministic slug.
     const id = `book-${randomUUID()}`;
     const extRef = parsed.data.shamelaBookId
       ? `s-${parsed.data.shamelaBookId}`
       : `t-${parsed.data.turathBookId}`;
     const slug = `kitab-${extRef}`;
+
+    const totalPages = Math.max(
+      parsed.data.totalPages ?? 1,
+      turathMeta?.maxHeadingPage ?? 1,
+    );
+
+    const shortEdition = turathMeta?.info
+      ? turathMeta.info
+          .split('\n')
+          .find((l) => l.startsWith('الناشر:') || l.startsWith('الطبعة:'))
+          ?.slice(0, 140) ?? null
+      : null;
 
     await db.insert(maktabahBooks).values({
       id,
@@ -96,41 +106,31 @@ export async function POST(request: Request): Promise<NextResponse> {
       arabicNormalized: normalizeArabicSearch(parsed.data.titleAr),
       authorNameAr: parsed.data.authorNameAr,
       authorNameLatin: parsed.data.authorNameAr,
-      totalPages: parsed.data.totalPages ?? 1,
-      totalVolumes: 1,
+      editionInfo: shortEdition,
+      totalPages,
+      totalVolumes: turathMeta?.totalVolumes ?? 1,
       syncStatus: 'partial',
       isPublished: true,
     });
 
-    // 4. Best-effort: fetch full Fihris/TOC from Turath.io when turathBookId is present.
-    if (parsed.data.turathBookId) {
-      const meta = await fetchTurathBookMetadata(parsed.data.turathBookId);
-      const rawIndexes = meta?.indexes as { headings?: RawIndexEntry[] } | RawIndexEntry[] | undefined;
-      const headings = Array.isArray(rawIndexes)
-        ? rawIndexes
-        : Array.isArray(rawIndexes?.headings)
-          ? rawIndexes.headings
-          : [];
-
-      const tocRows = headings
-        .filter((h) => typeof h.title === 'string' && h.title.trim().length > 0)
-        .slice(0, 400)
-        .map((h, idx) => ({
-          id: `toc-${randomUUID()}`,
-          bookId: id,
-          parentId: null,
-          titleAr: (h.title ?? '').trim(),
-          pageNumber: Math.max(1, Number(h.page ?? h.page_id ?? 1) || 1),
-          volumeNumber: 1,
-          sortOrder: idx + 1,
-        }));
-
-      if (tocRows.length > 0) {
-        await db.insert(maktabahToc).values(tocRows).onConflictDoNothing();
-      }
+    if (turathMeta && turathMeta.headings.length > 0) {
+      await db
+        .insert(maktabahToc)
+        .values(
+          turathMeta.headings.slice(0, 500).map((h, idx) => ({
+            id: `toc-${randomUUID()}`,
+            bookId: id,
+            parentId: null,
+            titleAr: h.title,
+            pageNumber: h.page,
+            volumeNumber: 1,
+            sortOrder: idx + 1,
+          })),
+        )
+        .onConflictDoNothing();
     }
 
-    return NextResponse.json({ bookId: id, slug, reused: false }, { status: 201 });
+    return NextResponse.json({ bookId: id, slug, reused: false, totalPages }, { status: 201 });
   } catch (err: unknown) {
     return NextResponse.json(
       {

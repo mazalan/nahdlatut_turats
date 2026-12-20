@@ -13,12 +13,31 @@ export function toArabicIndicNumber(value: number): string {
 }
 
 /**
+ * Cleans upstream HTML markers (e.g. Turath `<span data-type="title" id=toc-1>...</span>`)
+ * into pure safe plain text with clear heading spacing (zero raw HTML rendered).
+ */
+export function cleanUpstreamKitabText(rawText: string): string {
+  return rawText
+    .replace(/<span[^>]*data-type=["']?title["']?[^>]*>([\s\S]*?)<\/span>/gi, '\n\n﴿ $1 ﴾\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&laquo;/gi, '«')
+    .replace(/&raquo;/gi, '»')
+    .replace(/&quot;/gi, '"')
+    .replace(/&amp;/gi, '&')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
  * Separates a classical commentary page into optional Matan box and Syarah body.
- * Recognizes explicit markers like `[متن] ... [/متن]` or leading parenthetical matan
- * blocks commonly found in Syafi'i / Pesantren editions.
+ * Recognizes explicit markers like `[متن] ... [/متن]` or leading guillemet/brace blocks.
  */
 export function parseMatanAndSyarah(rawBody: string): ParsedKitabPage {
-  const trimmed = rawBody.trim();
+  const trimmed = cleanUpstreamKitabText(rawBody);
   if (!trimmed) {
     return { matanAr: null, syarahAr: '' };
   }
@@ -30,7 +49,6 @@ export function parseMatanAndSyarah(rawBody: string): ParsedKitabPage {
     return { matanAr: matan || null, syarahAr: syarah };
   }
 
-  // Detect leading matan enclosed in «...» or { ... } when longer than 18 chars.
   const braceMatch = trimmed.match(/^([«{][\s\S]{18,450}?[»}])\s+([\s\S]+)$/);
   if (braceMatch && braceMatch[1] && braceMatch[2]) {
     return {

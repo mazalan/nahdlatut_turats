@@ -15,13 +15,22 @@ import {
   SAMPLE_MAKTABAH_BOOKS,
   type CoverTheme,
 } from '@/lib/maktabah/categories';
-import { fetchShamelaPageWithFootnotes } from '@/lib/maktabah/mcp-client';
-import { buildAcademicCitation, parseMatanAndSyarah } from '@/lib/maktabah/parser';
+import {
+  fetchShamelaPageWithFootnotes,
+  fetchTurathBookMetadata,
+  fetchTurathPage,
+} from '@/lib/maktabah/mcp-client';
+import {
+  buildAcademicCitation,
+  cleanUpstreamKitabText,
+  parseMatanAndSyarah,
+} from '@/lib/maktabah/parser';
 
 export interface CatalogBookCard {
   id: string;
   slug: string;
   shamelaBookId: number | null;
+  turathBookId: number | null;
   categoryId: string;
   categorySlug: string;
   categoryNameId: string;
@@ -90,6 +99,7 @@ export async function getMaktabahCatalog(): Promise<{
           id: maktabahBooks.id,
           slug: maktabahBooks.slug,
           shamelaBookId: maktabahBooks.shamelaBookId,
+          turathBookId: maktabahBooks.turathBookId,
           categoryId: maktabahBooks.categoryId,
           categorySlug: maktabahCategories.slug,
           categoryNameId: maktabahCategories.nameId,
@@ -135,6 +145,7 @@ export async function getMaktabahCatalog(): Promise<{
           id: b.id,
           slug: b.slug,
           shamelaBookId: b.shamelaBookId,
+          turathBookId: null,
           categoryId: b.categoryId,
           categorySlug: cat?.slug ?? 'umum',
           categoryNameId: b.categoryNameId,
@@ -158,12 +169,34 @@ async function readThroughSinglePage(
   volumeNumber: number,
   pageNumber: number,
 ): Promise<ReaderPageData | null> {
-  if (!book.shamelaBookId) return null;
+  // Prefer Shamela when available (has cleanly separated footnotes), otherwise Turath.io `get_page`.
+  let rawText: string | null = null;
+  let footnotes: string | null = null;
+  let upstreamPageId = String(pageNumber);
+  let citationMarkdown: string | null = null;
 
-  const remote = await fetchShamelaPageWithFootnotes(book.shamelaBookId, pageNumber);
-  if (!remote) return null;
+  if (book.shamelaBookId) {
+    const remote = await fetchShamelaPageWithFootnotes(book.shamelaBookId, pageNumber);
+    if (remote?.body) {
+      rawText = remote.body;
+      footnotes = remote.footnotes ? cleanUpstreamKitabText(remote.footnotes) : null;
+      upstreamPageId = String(remote.pageId);
+      citationMarkdown = remote.citationMarkdown;
+    }
+  }
 
-  const parsed = parseMatanAndSyarah(remote.body);
+  if (!rawText && book.turathBookId) {
+    const remote = await fetchTurathPage(book.turathBookId, pageNumber);
+    if (remote?.text) {
+      rawText = remote.text;
+      upstreamPageId = String(remote.pageId);
+    }
+  }
+
+  if (!rawText) return null;
+
+  const cleaned = cleanUpstreamKitabText(rawText);
+  const parsed = parseMatanAndSyarah(cleaned);
   const pageId = `mpage-${randomUUID()}`;
   const citationText = buildAcademicCitation({
     authorNameLatin: book.authorNameLatin,
@@ -173,7 +206,6 @@ async function readThroughSinglePage(
     editionInfo: book.editionInfo,
   });
 
-  // Persist permanently into local PostgreSQL (skip overwrite if curated locally).
   await db
     .insert(maktabahPages)
     .values({
@@ -181,32 +213,133 @@ async function readThroughSinglePage(
       bookId: book.id,
       volumeNumber,
       pageNumber,
-      shamelaPageId: String(remote.pageId),
-      bodyRawAr: remote.body,
+      shamelaPageId: upstreamPageId,
+      bodyRawAr: cleaned,
       matanAr: parsed.matanAr,
       syarahAr: parsed.syarahAr,
-      footnotesAr: remote.footnotes,
-      bodyNormalizedAr: normalizeArabicSearch(remote.body),
-      citationMarkdown: remote.citationMarkdown ?? citationText,
+      footnotesAr: footnotes,
+      bodyNormalizedAr: normalizeArabicSearch(cleaned),
+      citationMarkdown: citationMarkdown ?? citationText,
       isCuratedLocal: false,
     })
     .onConflictDoNothing();
 
+  // Re-read row in case concurrent request inserted it first (keeps canonical DB id).
+  const [persisted] = await db
+    .select({ id: maktabahPages.id })
+    .from(maktabahPages)
+    .where(
+      and(
+        eq(maktabahPages.bookId, book.id),
+        eq(maktabahPages.volumeNumber, volumeNumber),
+        eq(maktabahPages.pageNumber, pageNumber),
+      ),
+    )
+    .limit(1);
+
   return {
-    id: pageId,
+    id: persisted?.id ?? pageId,
     bookId: book.id,
     volumeNumber,
     pageNumber,
-    bodyRawAr: remote.body,
+    bodyRawAr: cleaned,
     matanAr: parsed.matanAr,
     syarahAr: parsed.syarahAr,
-    footnotesAr: remote.footnotes,
+    footnotesAr: footnotes,
     bodyDiacritizedAr: null,
     citationText,
     isCuratedLocal: false,
     cachedTranslationModern: null,
     cachedTranslationPesantren: null,
   };
+}
+
+async function ensureBookMetadataBackfilled(
+  dbBook: CatalogBookCard,
+  existingToc: ReaderTocItem[],
+): Promise<{ book: CatalogBookCard; toc: ReaderTocItem[] }> {
+  if (!dbBook.turathBookId) return { book: dbBook, toc: existingToc };
+  if (existingToc.length > 0 && dbBook.totalPages > 1) return { book: dbBook, toc: existingToc };
+
+  const meta = await fetchTurathBookMetadata(dbBook.turathBookId);
+  if (!meta) return { book: dbBook, toc: existingToc };
+
+  const nextTotalPages = Math.max(dbBook.totalPages, meta.maxHeadingPage);
+  const shortEdition =
+    dbBook.editionInfo ??
+    meta.info
+      ?.split('\n')
+      .find((l) => l.startsWith('الناشر:') || l.startsWith('الطبعة:'))
+      ?.slice(0, 140) ??
+    null;
+
+  await db
+    .update(maktabahBooks)
+    .set({
+      totalPages: nextTotalPages,
+      totalVolumes: Math.max(dbBook.totalVolumes, meta.totalVolumes),
+      editionInfo: shortEdition,
+      updatedAt: new Date(),
+    })
+    .where(eq(maktabahBooks.id, dbBook.id));
+
+  let toc = existingToc;
+  if (existingToc.length === 0 && meta.headings.length > 0) {
+    const rowsToInsert = meta.headings.slice(0, 500).map((h, idx) => ({
+      id: `toc-${randomUUID()}`,
+      bookId: dbBook.id,
+      parentId: null,
+      titleAr: h.title,
+      pageNumber: h.page,
+      volumeNumber: 1,
+      sortOrder: idx + 1,
+    }));
+    await db.insert(maktabahToc).values(rowsToInsert).onConflictDoNothing();
+    toc = rowsToInsert.map((r) => ({
+      id: r.id,
+      titleAr: r.titleAr,
+      volumeNumber: r.volumeNumber,
+      pageNumber: r.pageNumber,
+    }));
+  }
+
+  return {
+    book: {
+      ...dbBook,
+      totalPages: nextTotalPages,
+      totalVolumes: Math.max(dbBook.totalVolumes, meta.totalVolumes),
+      editionInfo: shortEdition,
+    },
+    toc,
+  };
+}
+
+async function loadDbBookBySlug(slug: string): Promise<CatalogBookCard | null> {
+  const [dbBook] = await db
+    .select({
+      id: maktabahBooks.id,
+      slug: maktabahBooks.slug,
+      shamelaBookId: maktabahBooks.shamelaBookId,
+      turathBookId: maktabahBooks.turathBookId,
+      categoryId: maktabahBooks.categoryId,
+      categorySlug: maktabahCategories.slug,
+      categoryNameId: maktabahCategories.nameId,
+      coverTheme: maktabahCategories.coverTheme,
+      titleAr: maktabahBooks.titleAr,
+      titleLatin: maktabahBooks.titleLatin,
+      authorNameAr: maktabahBooks.authorNameAr,
+      authorNameLatin: maktabahBooks.authorNameLatin,
+      editionInfo: maktabahBooks.editionInfo,
+      totalPages: maktabahBooks.totalPages,
+      totalVolumes: maktabahBooks.totalVolumes,
+      syncStatus: maktabahBooks.syncStatus,
+    })
+    .from(maktabahBooks)
+    .innerJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
+    .where(eq(maktabahBooks.slug, slug))
+    .limit(1);
+
+  return dbBook ?? null;
 }
 
 export async function getBookWithReaderPage(
@@ -218,31 +351,10 @@ export async function getBookWithReaderPage(
   const safeVolume = Math.max(1, Math.floor(volumeNumber));
 
   try {
-    const [dbBook] = await db
-      .select({
-        id: maktabahBooks.id,
-        slug: maktabahBooks.slug,
-        shamelaBookId: maktabahBooks.shamelaBookId,
-        categoryId: maktabahBooks.categoryId,
-        categorySlug: maktabahCategories.slug,
-        categoryNameId: maktabahCategories.nameId,
-        coverTheme: maktabahCategories.coverTheme,
-        titleAr: maktabahBooks.titleAr,
-        titleLatin: maktabahBooks.titleLatin,
-        authorNameAr: maktabahBooks.authorNameAr,
-        authorNameLatin: maktabahBooks.authorNameLatin,
-        editionInfo: maktabahBooks.editionInfo,
-        totalPages: maktabahBooks.totalPages,
-        totalVolumes: maktabahBooks.totalVolumes,
-        syncStatus: maktabahBooks.syncStatus,
-      })
-      .from(maktabahBooks)
-      .innerJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
-      .where(eq(maktabahBooks.slug, slug))
-      .limit(1);
+    const rawDbBook = await loadDbBookBySlug(slug);
 
-    if (dbBook) {
-      const [tocRows, existingPageRows, pageNumRows] = await Promise.all([
+    if (rawDbBook) {
+      const [initialToc, siblingRows] = await Promise.all([
         db
           .select({
             id: maktabahToc.id,
@@ -251,7 +363,7 @@ export async function getBookWithReaderPage(
             pageNumber: maktabahToc.pageNumber,
           })
           .from(maktabahToc)
-          .where(eq(maktabahToc.bookId, dbBook.id))
+          .where(eq(maktabahToc.bookId, rawDbBook.id))
           .orderBy(asc(maktabahToc.sortOrder)),
         db
           .select({
@@ -264,121 +376,85 @@ export async function getBookWithReaderPage(
             syarahAr: maktabahPages.syarahAr,
             footnotesAr: maktabahPages.footnotesAr,
             bodyDiacritizedAr: maktabahPages.bodyDiacritizedAr,
-            citationMarkdown: maktabahPages.citationMarkdown,
             isCuratedLocal: maktabahPages.isCuratedLocal,
           })
           .from(maktabahPages)
           .where(
             and(
-              eq(maktabahPages.bookId, dbBook.id),
+              eq(maktabahPages.bookId, rawDbBook.id),
               eq(maktabahPages.volumeNumber, safeVolume),
-              eq(maktabahPages.pageNumber, safePage),
             ),
           )
-          .limit(1),
-        db
-          .select({ pageNumber: maktabahPages.pageNumber })
-          .from(maktabahPages)
-          .where(and(eq(maktabahPages.bookId, dbBook.id), eq(maktabahPages.volumeNumber, safeVolume)))
-          .orderBy(asc(maktabahPages.pageNumber)),
+          .orderBy(asc(maktabahPages.pageNumber))
+          .limit(60),
       ]);
 
-      const localPage = existingPageRows[0];
-      if (localPage) {
-        const [transRows, siblingRows] = await Promise.all([
-          db
-            .select({
-              style: maktabahTranslations.style,
-              translatedText: maktabahTranslations.translatedText,
-            })
-            .from(maktabahTranslations)
-            .where(eq(maktabahTranslations.pageId, localPage.id)),
-          db
-            .select({
-              id: maktabahPages.id,
-              bookId: maktabahPages.bookId,
-              volumeNumber: maktabahPages.volumeNumber,
-              pageNumber: maktabahPages.pageNumber,
-              bodyRawAr: maktabahPages.bodyRawAr,
-              matanAr: maktabahPages.matanAr,
-              syarahAr: maktabahPages.syarahAr,
-              footnotesAr: maktabahPages.footnotesAr,
-              bodyDiacritizedAr: maktabahPages.bodyDiacritizedAr,
-              isCuratedLocal: maktabahPages.isCuratedLocal,
-            })
-            .from(maktabahPages)
-            .where(and(eq(maktabahPages.bookId, dbBook.id), eq(maktabahPages.volumeNumber, safeVolume)))
-            .orderBy(asc(maktabahPages.pageNumber))
-            .limit(40),
-        ]);
+      // Self-heal metadata/TOC/totalPages for books imported before metadata fix (e.g. kitab-t-35120).
+      const { book: dbBook, toc: tocRows } = await ensureBookMetadataBackfilled(
+        rawDbBook,
+        initialToc,
+      );
 
-        const modern = transRows.find((t) => t.style === 'modern_id')?.translatedText ?? null;
-        const pesantren =
-          transRows.find((t) => t.style === 'tahqiq_pesantren')?.translatedText ?? null;
-
-        const mappedSiblings: ReaderPageData[] = siblingRows.map((sp) => ({
-          id: sp.id,
-          bookId: sp.bookId,
+      const mappedPages: ReaderPageData[] = siblingRows.map((sp) => ({
+        id: sp.id,
+        bookId: sp.bookId,
+        volumeNumber: sp.volumeNumber,
+        pageNumber: sp.pageNumber,
+        bodyRawAr: sp.bodyRawAr,
+        matanAr: sp.matanAr,
+        syarahAr: sp.syarahAr ?? sp.bodyRawAr,
+        footnotesAr: sp.footnotesAr,
+        bodyDiacritizedAr: sp.bodyDiacritizedAr,
+        citationText: buildAcademicCitation({
+          authorNameLatin: dbBook.authorNameLatin,
+          titleLatin: dbBook.titleLatin,
           volumeNumber: sp.volumeNumber,
           pageNumber: sp.pageNumber,
-          bodyRawAr: sp.bodyRawAr,
-          matanAr: sp.matanAr,
-          syarahAr: sp.syarahAr ?? sp.bodyRawAr,
-          footnotesAr: sp.footnotesAr,
-          bodyDiacritizedAr: sp.bodyDiacritizedAr,
-          citationText: buildAcademicCitation({
-            authorNameLatin: dbBook.authorNameLatin,
-            titleLatin: dbBook.titleLatin,
-            volumeNumber: sp.volumeNumber,
-            pageNumber: sp.pageNumber,
-            editionInfo: dbBook.editionInfo,
-          }),
-          isCuratedLocal: sp.isCuratedLocal,
-          cachedTranslationModern: sp.id === localPage.id ? modern : null,
-          cachedTranslationPesantren: sp.id === localPage.id ? pesantren : null,
-        }));
+          editionInfo: dbBook.editionInfo,
+        }),
+        isCuratedLocal: sp.isCuratedLocal,
+        cachedTranslationModern: null,
+        cachedTranslationPesantren: null,
+      }));
 
-        const currentMapped = mappedSiblings.find((p) => p.id === localPage.id) ?? {
-          id: localPage.id,
-          bookId: localPage.bookId,
-          volumeNumber: localPage.volumeNumber,
-          pageNumber: localPage.pageNumber,
-          bodyRawAr: localPage.bodyRawAr,
-          matanAr: localPage.matanAr,
-          syarahAr: localPage.syarahAr ?? localPage.bodyRawAr,
-          footnotesAr: localPage.footnotesAr,
-          bodyDiacritizedAr: localPage.bodyDiacritizedAr,
-          citationText: buildAcademicCitation({
-            authorNameLatin: dbBook.authorNameLatin,
-            titleLatin: dbBook.titleLatin,
-            volumeNumber: localPage.volumeNumber,
-            pageNumber: localPage.pageNumber,
-            editionInfo: dbBook.editionInfo,
-          }),
-          isCuratedLocal: localPage.isCuratedLocal,
-          cachedTranslationModern: modern,
-          cachedTranslationPesantren: pesantren,
-        };
-
-        return {
-          source: 'database',
-          book: dbBook,
-          toc: tocRows,
-          availablePageNumbers: pageNumRows.map((p) => p.pageNumber),
-          allPages: mappedSiblings,
-          page: currentMapped,
-        };
+      // Ensure BOTH the requested page AND its facing spread page (safePage + 1) exist!
+      const targets = [safePage, safePage + 1].filter(
+        (p) => !mappedPages.some((mp) => mp.pageNumber === p),
+      );
+      if (targets.length > 0) {
+        const fetchedList = await Promise.all(
+          targets.map((p) => readThroughSinglePage(dbBook, safeVolume, p)),
+        );
+        for (const item of fetchedList) {
+          if (item) mappedPages.push(item);
+        }
+        mappedPages.sort((a, b) => a.pageNumber - b.pageNumber);
       }
 
-      // Read-Through on cache miss: pull target page from MCP & store permanently in PG.
-      const fetched = await readThroughSinglePage(dbBook, safeVolume, safePage);
+      const currentPage = mappedPages.find((p) => p.pageNumber === safePage) ?? mappedPages[0] ?? null;
+
+      if (currentPage) {
+        const transRows = await db
+          .select({
+            style: maktabahTranslations.style,
+            translatedText: maktabahTranslations.translatedText,
+          })
+          .from(maktabahTranslations)
+          .where(eq(maktabahTranslations.pageId, currentPage.id));
+
+        currentPage.cachedTranslationModern =
+          transRows.find((t) => t.style === 'modern_id')?.translatedText ?? null;
+        currentPage.cachedTranslationPesantren =
+          transRows.find((t) => t.style === 'tahqiq_pesantren')?.translatedText ?? null;
+      }
+
       return {
         source: 'database',
         book: dbBook,
         toc: tocRows,
-        availablePageNumbers: pageNumRows.map((p) => p.pageNumber),
-        allPages: fetched ? [fetched] : [],
-        page: fetched,
+        availablePageNumbers: mappedPages.map((p) => p.pageNumber),
+        allPages: mappedPages,
+        page: currentPage,
       };
     }
   } catch {
@@ -422,6 +498,7 @@ export async function getBookWithReaderPage(
       id: sample.id,
       slug: sample.slug,
       shamelaBookId: sample.shamelaBookId,
+      turathBookId: null,
       categoryId: sample.categoryId,
       categorySlug: cat?.slug ?? 'umum',
       categoryNameId: sample.categoryNameId,
@@ -447,36 +524,79 @@ export async function getBookWithReaderPage(
   };
 }
 
+export async function fetchAndCacheBookPage(
+  slug: string,
+  pageNumber: number,
+  volumeNumber = 1,
+): Promise<ReaderPageData | null> {
+  const safePage = Math.max(1, Math.floor(pageNumber));
+  const safeVolume = Math.max(1, Math.floor(volumeNumber));
+
+  try {
+    const dbBook = await loadDbBookBySlug(slug);
+    if (!dbBook) return null;
+
+    const [existing] = await db
+      .select({
+        id: maktabahPages.id,
+        bookId: maktabahPages.bookId,
+        volumeNumber: maktabahPages.volumeNumber,
+        pageNumber: maktabahPages.pageNumber,
+        bodyRawAr: maktabahPages.bodyRawAr,
+        matanAr: maktabahPages.matanAr,
+        syarahAr: maktabahPages.syarahAr,
+        footnotesAr: maktabahPages.footnotesAr,
+        bodyDiacritizedAr: maktabahPages.bodyDiacritizedAr,
+        isCuratedLocal: maktabahPages.isCuratedLocal,
+      })
+      .from(maktabahPages)
+      .where(
+        and(
+          eq(maktabahPages.bookId, dbBook.id),
+          eq(maktabahPages.volumeNumber, safeVolume),
+          eq(maktabahPages.pageNumber, safePage),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      return {
+        id: existing.id,
+        bookId: existing.bookId,
+        volumeNumber: existing.volumeNumber,
+        pageNumber: existing.pageNumber,
+        bodyRawAr: existing.bodyRawAr,
+        matanAr: existing.matanAr,
+        syarahAr: existing.syarahAr ?? existing.bodyRawAr,
+        footnotesAr: existing.footnotesAr,
+        bodyDiacritizedAr: existing.bodyDiacritizedAr,
+        citationText: buildAcademicCitation({
+          authorNameLatin: dbBook.authorNameLatin,
+          titleLatin: dbBook.titleLatin,
+          volumeNumber: existing.volumeNumber,
+          pageNumber: existing.pageNumber,
+          editionInfo: dbBook.editionInfo,
+        }),
+        isCuratedLocal: existing.isCuratedLocal,
+        cachedTranslationModern: null,
+        cachedTranslationPesantren: null,
+      };
+    }
+
+    return await readThroughSinglePage(dbBook, safeVolume, safePage);
+  } catch {
+    return null;
+  }
+}
+
 export async function prefetchBookPages(
   slug: string,
   fromPage: number,
   volumeNumber = 1,
 ): Promise<{ prefetched: number[]; source: 'database' | 'noop' }> {
   try {
-    const [dbBook] = await db
-      .select({
-        id: maktabahBooks.id,
-        slug: maktabahBooks.slug,
-        shamelaBookId: maktabahBooks.shamelaBookId,
-        categoryId: maktabahBooks.categoryId,
-        categorySlug: maktabahCategories.slug,
-        categoryNameId: maktabahCategories.nameId,
-        coverTheme: maktabahCategories.coverTheme,
-        titleAr: maktabahBooks.titleAr,
-        titleLatin: maktabahBooks.titleLatin,
-        authorNameAr: maktabahBooks.authorNameAr,
-        authorNameLatin: maktabahBooks.authorNameLatin,
-        editionInfo: maktabahBooks.editionInfo,
-        totalPages: maktabahBooks.totalPages,
-        totalVolumes: maktabahBooks.totalVolumes,
-        syncStatus: maktabahBooks.syncStatus,
-      })
-      .from(maktabahBooks)
-      .innerJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
-      .where(eq(maktabahBooks.slug, slug))
-      .limit(1);
-
-    if (!dbBook || !dbBook.shamelaBookId) {
+    const dbBook = await loadDbBookBySlug(slug);
+    if (!dbBook || (!dbBook.shamelaBookId && !dbBook.turathBookId)) {
       return { prefetched: [], source: 'noop' };
     }
 

@@ -209,15 +209,28 @@ function PrintedKitabSheet({
         ) : null}
 
         <section aria-label="Syarah" className="space-y-2.5">
-          {syarahParagraphs.map((para, idx) => (
-            <p
-              key={idx}
-              style={{ fontSize: `${fontSize}px`, textIndent: '1.5em' }}
-              className="font-arab text-justify leading-[2.02]"
-            >
-              {renderWithSuperscriptMarkers(para)}
-            </p>
-          ))}
+          {syarahParagraphs.map((para, idx) => {
+            if (/^﴿[\s\S]+﴾$/.test(para)) {
+              return (
+                <h2
+                  key={idx}
+                  style={{ fontSize: `${Math.round(fontSize * 1.15)}px` }}
+                  className={`font-arab my-3 text-center font-bold leading-[1.8] ${palette.matanText}`}
+                >
+                  {para}
+                </h2>
+              );
+            }
+            return (
+              <p
+                key={idx}
+                style={{ fontSize: `${fontSize}px`, textIndent: '1.5em' }}
+                className="font-arab text-justify leading-[2.02]"
+              >
+                {renderWithSuperscriptMarkers(para)}
+              </p>
+            );
+          })}
         </section>
 
         {footnoteLines.length > 0 ? (
@@ -343,7 +356,7 @@ export function WhitePaperReaderClient({
 }: WhitePaperReaderClientProps) {
   const { book, toc } = payload;
 
-  const pageMap = useMemo(() => {
+  const [livePages, setLivePages] = useState<Map<number, ReaderPageData>>(() => {
     const map = new Map<number, ReaderPageData>();
     for (const p of payload.allPages) {
       map.set(p.pageNumber, p);
@@ -352,14 +365,18 @@ export function WhitePaperReaderClient({
       map.set(payload.page.pageNumber, payload.page);
     }
     return map;
-  }, [payload.allPages, payload.page]);
+  });
+  const [loadingPageNums, setLoadingPageNums] = useState<number[]>([]);
+  const fetchedRef = useRef<Set<number>>(new Set(livePages.keys()));
+
+  const pageMap = livePages;
 
   const sortedPages = useMemo(
     () => Array.from(pageMap.values()).sort((a, b) => a.pageNumber - b.pageNumber),
     [pageMap],
   );
 
-  const minPage = sortedPages[0]?.pageNumber ?? 1;
+  const minPage = 1;
   const maxPage = Math.max(book.totalPages, sortedPages[sortedPages.length - 1]?.pageNumber ?? 1);
 
   // Virtual cursor: 0 = Cover Depan, 1 = Halaman Informasi Kitab, 2..maxPage+1 = Isi Kitab (page = cursor - 1)
@@ -491,6 +508,60 @@ export function WhitePaperReaderClient({
   }, []);
 
   const currentContentPageNum = cursor >= 2 ? cursor - 1 : minPage;
+
+  // On-demand live page loader for newly imported Turath / Shamela books (zero reload needed!).
+  useEffect(() => {
+    if (payload.source !== 'database' || cursor < 2) return;
+    const baseNum = cursor - 1;
+    const oddNum = viewMode === '2up' ? (baseNum % 2 === 1 ? baseNum : baseNum - 1) : baseNum;
+    const targets = viewMode === '2up' ? [oddNum, oddNum + 1] : [baseNum];
+    const missing = targets.filter(
+      (p) => p >= 1 && p <= maxPage && !fetchedRef.current.has(p),
+    );
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    for (const p of missing) fetchedRef.current.add(p);
+    const raf = window.requestAnimationFrame(() => {
+      if (!cancelled) {
+        setLoadingPageNums((prev) => Array.from(new Set([...prev, ...missing])));
+      }
+    });
+
+    void Promise.all(
+      missing.map(async (p) => {
+        try {
+          const qs = new URLSearchParams({
+            slug: book.slug,
+            p: String(p),
+            v: String(payload.page?.volumeNumber ?? 1),
+          });
+          const res = await fetch(`/api/maktabah/page?${qs.toString()}`);
+          if (!res.ok) return null;
+          const json = (await res.json()) as { page?: ReaderPageData };
+          return json.page ?? null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((loaded) => {
+      if (cancelled) return;
+      const valid = loaded.filter((x): x is ReaderPageData => x !== null);
+      if (valid.length > 0) {
+        setLivePages((prev) => {
+          const next = new Map(prev);
+          for (const item of valid) next.set(item.pageNumber, item);
+          return next;
+        });
+      }
+      setLoadingPageNums((prev) => prev.filter((n) => !missing.includes(n)));
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+    };
+  }, [book.slug, cursor, maxPage, payload.page?.volumeNumber, payload.source, viewMode]);
 
   // Silent background prefetch for next pages in DB mode.
   useEffect(() => {
@@ -1074,7 +1145,9 @@ export function WhitePaperReaderClient({
                           >
                             <BookOpen className="mb-3 h-10 w-10 opacity-25" />
                             <p className="font-arab text-lg" lang="ar" dir="rtl">
-                              نهاية الجزء المتاح
+                              {baseLeftNum && loadingPageNums.includes(baseLeftNum)
+                                ? 'جاري تحميل الصفحة…'
+                                : 'نهاية الجزء المتاح'}
                             </p>
                           </div>
                         )}
@@ -1103,7 +1176,18 @@ export function WhitePaperReaderClient({
                             fontSize={fontSize}
                             fitViewport
                           />
-                        ) : null}
+                        ) : (
+                          <div
+                            className={`flex h-full flex-col items-center justify-center rounded-r-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}
+                          >
+                            <BookOpen className="mb-3 h-10 w-10 animate-pulse opacity-35" />
+                            <p className="font-arab text-lg" lang="ar" dir="rtl">
+                              {baseRightNum && loadingPageNums.includes(baseRightNum)
+                                ? 'جاري تحميل الصفحة…'
+                                : 'لم تتوفر هذه الصفحة بعد'}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
