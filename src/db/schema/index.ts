@@ -5,4 +5,5 @@ export * from './ulama';
 export * from './editorial';
 export * from './cms';
 export * from './manuscripts';
+export * from './maktabah';
 export * from './commerce';

@@ -1,0 +1,171 @@
+import {
+  boolean,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { users } from './auth';
+import { ulama } from './ulama';
+
+export const coverThemeEnum = pgEnum('maktabah_cover_theme', [
+  'emerald',
+  'maroon',
+  'navy',
+  'leather',
+  'gold',
+]);
+
+export const syncStatusEnum = pgEnum('maktabah_sync_status', ['partial', 'syncing', 'complete']);
+
+export const translationStyleEnum = pgEnum('maktabah_translation_style', [
+  'modern_id',
+  'tahqiq_pesantren',
+]);
+
+export const syncJobStatusEnum = pgEnum('maktabah_sync_job_status', [
+  'queued',
+  'running',
+  'done',
+  'failed',
+]);
+
+export const maktabahCategories = pgTable(
+  'maktabah_categories',
+  {
+    id: text('id').primaryKey(),
+    shamelaCategoryId: integer('shamela_category_id').notNull(),
+    nameAr: text('name_ar').notNull(),
+    nameId: text('name_id').notNull(),
+    slug: text('slug').notNull(),
+    coverTheme: coverThemeEnum('cover_theme').notNull().default('emerald'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('maktabah_cat_shamela_idx').on(t.shamelaCategoryId),
+    uniqueIndex('maktabah_cat_slug_idx').on(t.slug),
+  ],
+);
+
+export const maktabahBooks = pgTable(
+  'maktabah_books',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    shamelaBookId: integer('shamela_book_id'),
+    turathBookId: integer('turath_book_id'),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => maktabahCategories.id, { onDelete: 'restrict' }),
+    titleAr: text('title_ar').notNull(),
+    titleLatin: text('title_latin').notNull(),
+    arabicNormalized: text('arabic_normalized').notNull(),
+    authorNameAr: text('author_name_ar').notNull(),
+    authorNameLatin: text('author_name_latin').notNull(),
+    authorUlamaId: text('author_ulama_id').references(() => ulama.id, { onDelete: 'set null' }),
+    publisherInfo: text('publisher_info'),
+    editionInfo: text('edition_info'),
+    totalPages: integer('total_pages').notNull().default(1),
+    totalVolumes: integer('total_volumes').notNull().default(1),
+    coverImageKey: text('cover_image_key'),
+    syncStatus: syncStatusEnum('sync_status').notNull().default('partial'),
+    isCuratedLocal: boolean('is_curated_local').notNull().default(false),
+    isPublished: boolean('is_published').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('maktabah_books_slug_idx').on(t.slug),
+    uniqueIndex('maktabah_books_shamela_idx').on(t.shamelaBookId),
+    uniqueIndex('maktabah_books_turath_idx').on(t.turathBookId),
+    index('maktabah_books_category_idx').on(t.categoryId),
+    index('maktabah_books_arabic_norm_idx').on(t.arabicNormalized),
+    index('maktabah_books_author_ulama_idx').on(t.authorUlamaId),
+  ],
+);
+
+export const maktabahToc = pgTable(
+  'maktabah_toc',
+  {
+    id: text('id').primaryKey(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id'),
+    titleAr: text('title_ar').notNull(),
+    pageNumber: integer('page_number').notNull(),
+    volumeNumber: integer('volume_number').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [index('maktabah_toc_book_sort_idx').on(t.bookId, t.sortOrder)],
+);
+
+export const maktabahPages = pgTable(
+  'maktabah_pages',
+  {
+    id: text('id').primaryKey(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    pageNumber: integer('page_number').notNull(),
+    volumeNumber: integer('volume_number').notNull().default(1),
+    shamelaPageId: text('shamela_page_id'),
+    bodyRawAr: text('body_raw_ar').notNull(),
+    matanAr: text('matan_ar'),
+    syarahAr: text('syarah_ar'),
+    footnotesAr: text('footnotes_ar'),
+    bodyDiacritizedAr: text('body_diacritized_ar'),
+    bodyNormalizedAr: text('body_normalized_ar').notNull(),
+    citationMarkdown: text('citation_markdown'),
+    isCuratedLocal: boolean('is_curated_local').notNull().default(false),
+    verifiedBy: text('verified_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('maktabah_pages_unique_idx').on(t.bookId, t.volumeNumber, t.pageNumber),
+    index('maktabah_pages_book_idx').on(t.bookId),
+  ],
+);
+
+export const maktabahTranslations = pgTable(
+  'maktabah_translations',
+  {
+    id: text('id').primaryKey(),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => maktabahPages.id, { onDelete: 'cascade' }),
+    style: translationStyleEnum('style').notNull().default('modern_id'),
+    targetLang: text('target_lang').notNull().default('id'),
+    translatedText: text('translated_text').notNull(),
+    modelUsed: text('model_used').notNull(),
+    promptVersion: text('prompt_version').notNull().default('v1'),
+    generatedBy: text('generated_by').references(() => users.id, { onDelete: 'set null' }),
+    isVerified: boolean('is_verified').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('maktabah_trans_unique_idx').on(t.pageId, t.style, t.targetLang),
+    index('maktabah_trans_page_idx').on(t.pageId),
+  ],
+);
+
+export const maktabahSyncJobs = pgTable(
+  'maktabah_sync_jobs',
+  {
+    id: text('id').primaryKey(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    status: syncJobStatusEnum('status').notNull().default('queued'),
+    syncedPages: integer('synced_pages').notNull().default(0),
+    totalPages: integer('total_pages').notNull().default(0),
+    lastError: text('last_error'),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('maktabah_sync_jobs_book_idx').on(t.bookId, t.status)],
+);

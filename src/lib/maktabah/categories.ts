@@ -1,0 +1,280 @@
+export type CoverTheme = 'emerald' | 'maroon' | 'navy' | 'leather' | 'gold';
+
+export interface MaktabahCategorySeed {
+  id: string;
+  shamelaCategoryId: number;
+  nameAr: string;
+  nameId: string;
+  slug: string;
+  coverTheme: CoverTheme;
+  sortOrder: number;
+}
+
+export const MAKTABAH_CATEGORIES: readonly MaktabahCategorySeed[] = [
+  { id: 'mcat-1', shamelaCategoryId: 1, nameAr: 'العقيدة', nameId: 'Akidah & Tauhid', slug: 'akidah', coverTheme: 'navy', sortOrder: 1 },
+  { id: 'mcat-2', shamelaCategoryId: 2, nameAr: 'الفرق والردود', nameId: 'Firqah & Rudud', slug: 'firqah', coverTheme: 'navy', sortOrder: 2 },
+  { id: 'mcat-3', shamelaCategoryId: 3, nameAr: 'التفسير', nameId: 'Tafsir al-Qur’an', slug: 'tafsir', coverTheme: 'emerald', sortOrder: 3 },
+  { id: 'mcat-4', shamelaCategoryId: 4, nameAr: 'علوم القرآن وأصول التفسير', nameId: 'Ulumul Qur’an', slug: 'ulumul-quran', coverTheme: 'emerald', sortOrder: 4 },
+  { id: 'mcat-5', shamelaCategoryId: 5, nameAr: 'التجويد والقراءات', nameId: 'Tajwid & Qira’at', slug: 'tajwid-qiraat', coverTheme: 'emerald', sortOrder: 5 },
+  { id: 'mcat-6', shamelaCategoryId: 6, nameAr: 'كتب السنة', nameId: 'Kutubus Sunnah', slug: 'hadis', coverTheme: 'maroon', sortOrder: 6 },
+  { id: 'mcat-7', shamelaCategoryId: 7, nameAr: 'شروح الحديث', nameId: 'Syarah Hadis', slug: 'syarah-hadis', coverTheme: 'maroon', sortOrder: 7 },
+  { id: 'mcat-8', shamelaCategoryId: 8, nameAr: 'التخريج والأطراف', nameId: 'Takhrij & Athraf', slug: 'takhrij', coverTheme: 'maroon', sortOrder: 8 },
+  { id: 'mcat-9', shamelaCategoryId: 9, nameAr: 'العلل والسؤلات الحديثية', nameId: 'Ilal Hadis', slug: 'ilal-hadis', coverTheme: 'maroon', sortOrder: 9 },
+  { id: 'mcat-10', shamelaCategoryId: 10, nameAr: 'علوم الحديث', nameId: 'Ulumul Hadis', slug: 'ulumul-hadis', coverTheme: 'maroon', sortOrder: 10 },
+  { id: 'mcat-11', shamelaCategoryId: 11, nameAr: 'أصول الفقه', nameId: 'Ushul Fikih', slug: 'ushul-fikih', coverTheme: 'leather', sortOrder: 11 },
+  { id: 'mcat-12', shamelaCategoryId: 12, nameAr: 'علوم الفقه والقواعد الفقهية', nameId: 'Qawa’id Fikihiyyah', slug: 'qawaid-fikih', coverTheme: 'leather', sortOrder: 12 },
+  { id: 'mcat-13', shamelaCategoryId: 13, nameAr: 'المنطق', nameId: 'Ilmu Mantiq', slug: 'mantiq', coverTheme: 'navy', sortOrder: 13 },
+  { id: 'mcat-14', shamelaCategoryId: 14, nameAr: 'الفقه الحنفي', nameId: 'Fikih Hanafi', slug: 'fikih-hanafi', coverTheme: 'leather', sortOrder: 14 },
+  { id: 'mcat-15', shamelaCategoryId: 15, nameAr: 'الفقه المالكي', nameId: 'Fikih Maliki', slug: 'fikih-maliki', coverTheme: 'leather', sortOrder: 15 },
+  { id: 'mcat-16', shamelaCategoryId: 16, nameAr: 'الفقه الشافعي', nameId: 'Fikih Syafi’i', slug: 'fikih-syafii', coverTheme: 'emerald', sortOrder: 16 },
+  { id: 'mcat-17', shamelaCategoryId: 17, nameAr: 'الفقه الحنبلي', nameId: 'Fikih Hanbali', slug: 'fikih-hanbali', coverTheme: 'leather', sortOrder: 17 },
+  { id: 'mcat-18', shamelaCategoryId: 18, nameAr: 'الفقه العام', nameId: 'Fikih Umum', slug: 'fikih-umum', coverTheme: 'leather', sortOrder: 18 },
+  { id: 'mcat-19', shamelaCategoryId: 19, nameAr: 'مسائل فقهية', nameId: 'Masa’il Fikihiyyah', slug: 'masail-fikih', coverTheme: 'leather', sortOrder: 19 },
+  { id: 'mcat-20', shamelaCategoryId: 20, nameAr: 'السياسة الشرعية والقضاء', nameId: 'Siyasah & Qadha', slug: 'siyasah-qadha', coverTheme: 'navy', sortOrder: 20 },
+  { id: 'mcat-21', shamelaCategoryId: 21, nameAr: 'الفرائض والوصايا', nameId: 'Faraidh & Wasiat', slug: 'faraidh', coverTheme: 'leather', sortOrder: 21 },
+  { id: 'mcat-22', shamelaCategoryId: 22, nameAr: 'الفتاوى', nameId: 'Fatwa Ulama', slug: 'fatwa', coverTheme: 'leather', sortOrder: 22 },
+  { id: 'mcat-23', shamelaCategoryId: 23, nameAr: 'الرقائق والآداب والأذكار', nameId: 'Tasawuf, Adab & Dzikir', slug: 'tasawuf-adab', coverTheme: 'gold', sortOrder: 23 },
+  { id: 'mcat-24', shamelaCategoryId: 24, nameAr: 'السيرة النبوية', nameId: 'Sirah Nabawiyah', slug: 'sirah', coverTheme: 'gold', sortOrder: 24 },
+  { id: 'mcat-25', shamelaCategoryId: 25, nameAr: 'التاريخ', nameId: 'Tarikh & Sejarah', slug: 'tarikh', coverTheme: 'maroon', sortOrder: 25 },
+  { id: 'mcat-26', shamelaCategoryId: 26, nameAr: 'التراجم والطبقات', nameId: 'Tarajim & Thabaqat', slug: 'tarajim', coverTheme: 'maroon', sortOrder: 26 },
+  { id: 'mcat-27', shamelaCategoryId: 27, nameAr: 'الأنساب', nameId: 'Nasab & Silsilah', slug: 'nasab', coverTheme: 'gold', sortOrder: 27 },
+  { id: 'mcat-28', shamelaCategoryId: 28, nameAr: 'البلدان والرحلات', nameId: 'Rihlah & Geografi', slug: 'rihlah', coverTheme: 'navy', sortOrder: 28 },
+  { id: 'mcat-29', shamelaCategoryId: 29, nameAr: 'كتب اللغة', nameId: 'Ilmu Bahasa Arab', slug: 'bahasa-arab', coverTheme: 'emerald', sortOrder: 29 },
+  { id: 'mcat-30', shamelaCategoryId: 30, nameAr: 'الغريب والمعاجم', nameId: 'Kamus & Mu’jam', slug: 'kamus-mujam', coverTheme: 'emerald', sortOrder: 30 },
+  { id: 'mcat-31', shamelaCategoryId: 31, nameAr: 'النحو والصرف', nameId: 'Nahwu & Sharaf', slug: 'nahwu-sharaf', coverTheme: 'emerald', sortOrder: 31 },
+  { id: 'mcat-32', shamelaCategoryId: 32, nameAr: 'الأدب', nameId: 'Adab & Sastra', slug: 'adab', coverTheme: 'gold', sortOrder: 32 },
+  { id: 'mcat-33', shamelaCategoryId: 33, nameAr: 'العروض والقوافي', nameId: 'Arudh & Qawafi', slug: 'arudh', coverTheme: 'gold', sortOrder: 33 },
+  { id: 'mcat-34', shamelaCategoryId: 34, nameAr: 'الشعر ودواوينه', nameId: 'Syair & Diwan', slug: 'syair', coverTheme: 'gold', sortOrder: 34 },
+  { id: 'mcat-35', shamelaCategoryId: 35, nameAr: 'البلاغة', nameId: 'Balaghah', slug: 'balaghah', coverTheme: 'gold', sortOrder: 35 },
+  { id: 'mcat-36', shamelaCategoryId: 36, nameAr: 'الجوامع', nameId: 'Jawami’ & Ensiklopedi', slug: 'jawami', coverTheme: 'navy', sortOrder: 36 },
+  { id: 'mcat-37', shamelaCategoryId: 37, nameAr: 'فهارس الكتب والأدلة', nameId: 'Fihris & Katalog', slug: 'fihris', coverTheme: 'navy', sortOrder: 37 },
+  { id: 'mcat-38', shamelaCategoryId: 38, nameAr: 'الطب', nameId: 'Thibbun Nabawi', slug: 'thib', coverTheme: 'emerald', sortOrder: 38 },
+  { id: 'mcat-39', shamelaCategoryId: 39, nameAr: 'كتب عامة', nameId: 'Khazanah Umum', slug: 'umum', coverTheme: 'leather', sortOrder: 39 },
+  { id: 'mcat-40', shamelaCategoryId: 40, nameAr: 'علوم أخرى', nameId: 'Disiplin Lainnya', slug: 'lainnya', coverTheme: 'navy', sortOrder: 40 },
+];
+
+export interface SampleBookPage {
+  volumeNumber: number;
+  pageNumber: number;
+  matanAr: string | null;
+  syarahAr: string;
+  bodyDiacritizedAr: string;
+  footnotesAr: string | null;
+  cachedTranslationModern: string | null;
+  cachedTranslationPesantren: string | null;
+}
+
+export interface SampleMaktabahBook {
+  id: string;
+  slug: string;
+  shamelaBookId: number | null;
+  categoryId: string;
+  categoryNameId: string;
+  coverTheme: CoverTheme;
+  titleAr: string;
+  titleLatin: string;
+  authorNameAr: string;
+  authorNameLatin: string;
+  editionInfo: string;
+  totalPages: number;
+  totalVolumes: number;
+  syncStatus: 'partial' | 'complete';
+  toc: { titleAr: string; volumeNumber: number; pageNumber: number }[];
+  pages: SampleBookPage[];
+}
+
+export const SAMPLE_MAKTABAH_BOOKS: readonly SampleMaktabahBook[] = [
+  {
+    id: 'book-kasyifatus-saja',
+    slug: 'kasyifatus-saja',
+    shamelaBookId: 12001,
+    categoryId: 'mcat-16',
+    categoryNameId: 'Fikih Syafi’i',
+    coverTheme: 'emerald',
+    titleAr: 'كاشفة السجا في شرح سفينة النجا',
+    titleLatin: 'Kasyifatus Saja fi Syarhi Safinatin Naja',
+    authorNameAr: 'محمد بن عمر نووي الجاوي البنتني',
+    authorNameLatin: 'Syaikh Nawawi al-Bantani',
+    editionInfo: 'Edisi Tahqiq Pesantren · Cet. Nusantara',
+    totalPages: 3,
+    totalVolumes: 1,
+    syncStatus: 'complete',
+    toc: [
+      { titleAr: 'مقدمة المؤلف والبسملة', volumeNumber: 1, pageNumber: 1 },
+      { titleAr: 'فصل: أركان الإسلام', volumeNumber: 1, pageNumber: 2 },
+      { titleAr: 'فصل: أركان الإيمان', volumeNumber: 1, pageNumber: 3 },
+    ],
+    pages: [
+      {
+        volumeNumber: 1,
+        pageNumber: 1,
+        matanAr: 'بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيْمِ. اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِيْنَ وَبِهِ نَسْتَعِيْنُ عَلَى أُمُوْرِ الدُّنْيَا وَالدِّيْنِ.',
+        syarahAr:
+          'ابتدأ المصنف كتابه بالبسملة اقتداءً بالكتاب العزيز وعملاً بخبر كل أمر ذي بال لا يبدأ فيه ببسم الله فهو أبتر، ثم ثنى بالحمدلة التي هي الثناء على الله بالجميل على جهة التعظيم والتبجيل.',
+        bodyDiacritizedAr:
+          'اِبْتَدَأَ الْمُصَنِّفُ كِتَابَهُ بِالْبَسْمَلَةِ اِقْتِدَاءً بِالْكِتَابِ الْعَزِيْزِ وَعَمَلًا بِخَبَرِ: كُلُّ أَمْرٍ ذِي بَالٍ لَا يُبْدَأُ فِيْهِ بِبِسْمِ اللّٰهِ فَهُوَ أَبْتَرُ، ثُمَّ ثَنَّى بِالْحَمْدَلَةِ الَّتِي هِيَ الثَّنَاءُ عَلَى اللّٰهِ بِالْجَمِيْلِ عَلَى جِهَةِ التَّعْظِيْمِ وَالتَّبْجِيْلِ.',
+        footnotesAr:
+          '(١) قوله: (ذي بال) أي حال يُهتم به شرعاً بحيث لا يكون محرماً ولا مكروهاً ولا محقراً. (٢) الحديث أخرجه الخطيب في الجامع وحسنه جمع من الحفاظ.',
+        cachedTranslationModern:
+          'Pengarang mengawali kitabnya dengan basmalah sebagai bentuk meneladani Al-Qur’an al-Aziz sekaligus mengamalkan hadis bahwa setiap perkara penting yang tidak dimulai dengan basmalah akan terputus keberkahannya. Kemudian beliau menyambungnya dengan hamdalah, yakni pujian kepada Allah dengan sifat keindahan dalam rangka pengagungan dan pemuliaan.',
+        cachedTranslationPesantren:
+          'Ngawiti sopo Mualif ing kitabe kelawan basmalah kerono manut Al-Qur’an lan ngamalake hadis: saben-saben perkara kang nduweni nilai syar’i kang ora diwiwiti kelawan bismillah mongko bakal pegot (kurang berkahe). Nuli nyambung kelawan hamdalah.',
+      },
+      {
+        volumeNumber: 1,
+        pageNumber: 2,
+        matanAr: 'فَصْلٌ: أَرْكَانُ الْإِسْلَامِ خَمْسَةٌ: شَهَادَةُ أَنْ لَا إِلٰهَ إِلَّا اللّٰهُ وَأَنَّ مُحَمَّدًا رَسُوْلُ اللّٰهِ، وَإِقَامُ الصَّلَاةِ، وَإِيْتَاءُ الزَّكَاةِ، وَصَوْمُ رَمَضَانَ، وَحَجُّ الْبَيْتِ مَنِ اسْتَطَاعَ إِلَيْهِ سَبِيْلًا.',
+        syarahAr:
+          'أي أجزاء ماهية الإسلام التي يقوم بها بنيانه خمسة: الأول الشهادتان وقد جعلهما المصنف ركناً واحداً لشدة الارتباط بينهما، ثم إقامة الصلاة بمعنى أداؤها بشروطها وأركانها في أوقاتها.',
+        bodyDiacritizedAr:
+          'أَيْ أَجْزَاءُ مَاهِيَّةِ الْإِسْلَامِ الَّتِي يَقُوْمُ بِهَا بُنْيَانُهُ خَمْسَةٌ: الْأَوَّلُ الشَّهَادَتَانِ وَقَدْ جَعَلَهُمَا الْمُصَنِّفُ رُكْنًا وَاحِدًا لِشِدَّةِ الْاِرْتِبَاطِ بَيْنَهُمَا، ثُمَّ إِقَامُ الصَّلَاةِ بِمَعْنَى أَدَاؤُهَا بِشُرُوْطِهَا وَأَرْكَانِهَا فِي أَوْقَاتِهَا.',
+        footnotesAr:
+          '(١) الاستطاعة تشمل الزاد والراحلة وأمن الطريق عند جمهور الشافعية.',
+        cachedTranslationModern:
+          'Artinya, unsur pokok yang menopang bangunan Islam berjumlah lima. Pertama, dua kalimat syahadat yang oleh pengarang dijadikan satu rukun karena eratnya keterkaitan di antara keduanya; kemudian menegakkan salat, yaitu menunaikannya lengkap dengan syarat dan rukunnya pada waktunya.',
+        cachedTranslationPesantren: null,
+      },
+      {
+        volumeNumber: 1,
+        pageNumber: 3,
+        matanAr: 'فَصْلٌ: أَرْكَانُ الْإِيْمَانِ سِتَّةٌ: أَنْ تُؤْمِنَ بِاللّٰهِ، وَمَلَائِكَتِهِ، وَكُتُبِهِ، وَرُسُلِهِ، وَالْيَوْمِ الْآخِرِ، وَبِالْقَدَرِ خَيْرِهِ وَشَرِّهِ مِنَ اللّٰهِ تَعَالَى.',
+        syarahAr:
+          'الإيمان لغة مطلق التصديق، وشرعاً تصديق القلب بجميع ما جاء به النبي صلى الله عليه وسلم مما علم من الدين بالضرورة، وتجري هذه الأركان الستة على نهج حديث جبريل المشهور.',
+        bodyDiacritizedAr:
+          'الْإِيْمَانُ لُغَةً مُطْلَقُ التَّصْدِيْقِ، وَشَرْعًا تَصْدِيْقُ الْقَلْبِ بِجَمِيْعِ مَا جَاءَ بِهِ النَّبِيُّ صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ مِمَّا عُلِمَ مِنَ الدِّيْنِ بِالضَّرُوْرَةِ، وَتَجْرِي هٰذِهِ الْأَرْكَانُ السِّتَّةُ عَلَى نَهْجِ حَدِيْثِ جِبْرِيْلَ الْمَشْهُوْرِ.',
+        footnotesAr:
+          '(١) أخرج حديث جبريل الإمام مسلم في أول كتاب الإيمان من صحيحه.',
+        cachedTranslationModern: null,
+        cachedTranslationPesantren: null,
+      },
+    ],
+  },
+  {
+    id: 'book-tafsir-marah-labid',
+    slug: 'tafsir-marah-labid',
+    shamelaBookId: 12002,
+    categoryId: 'mcat-3',
+    categoryNameId: 'Tafsir al-Qur’an',
+    coverTheme: 'navy',
+    titleAr: 'مراح لبيد لكشف معنى القرآن المجيد',
+    titleLatin: 'Tafsir Marah Labid (Tafsir al-Munir)',
+    authorNameAr: 'محمد بن عمر نووي الجاوي البنتني',
+    authorNameLatin: 'Syaikh Nawawi al-Bantani',
+    editionInfo: '2 Jilid · Rujukan Utama Pesantren',
+    totalPages: 1,
+    totalVolumes: 2,
+    syncStatus: 'partial',
+    toc: [{ titleAr: 'تفسير سورة الفاتحة', volumeNumber: 1, pageNumber: 1 }],
+    pages: [
+      {
+        volumeNumber: 1,
+        pageNumber: 1,
+        matanAr: 'سُوْرَةُ الْفَاتِحَةِ مَكِّيَّةٌ وَآيَاتُهَا سَبْعٌ',
+        syarahAr:
+          'سميت بالفاتحة لأنه يفتتح بها القرآن العظيم وتفتتح بها القراءة في الصلوات، وهي أم الكتاب لأن معاني القرآن ترجع إليها من الثناء والعبادة والهداية.',
+        bodyDiacritizedAr:
+          'سُمِّيَتْ بِالْفَاتِحَةِ لِأَنَّهُ يُفْتَتَحُ بِهَا الْقُرْآنُ الْعَظِيْمُ وَتُفْتَتَحُ بِهَا الْقِرَاءَةُ فِي الصَّلَوَاتِ، وَهِيَ أُمُّ الْكِتَابِ لِأَنَّ مَعَانِيَ الْقُرْآنِ تَرْجِعُ إِلَيْهَا مِنَ الثَّنَاءِ وَالْعِبَادَةِ وَالْهِدَايَةِ.',
+        footnotesAr: '(١) وتسمى أيضاً بالسبع المثاني لأنها سبع آيات وتثنى في كل ركعة.',
+        cachedTranslationModern:
+          'Dinamakan al-Fatihah karena dengannyalah Al-Qur’an dibuka dan bacaan dalam salat dimulai. Ia juga disebut Ummul Kitab karena seluruh makna pokok Al-Qur’an bermuara padanya: pujian, peribadatan, dan permohonan hidayah.',
+        cachedTranslationPesantren: null,
+      },
+    ],
+  },
+  {
+    id: 'book-adabul-alim',
+    slug: 'adabul-alim-wal-mutaallim',
+    shamelaBookId: null,
+    categoryId: 'mcat-23',
+    categoryNameId: 'Tasawuf, Adab & Dzikir',
+    coverTheme: 'gold',
+    titleAr: 'آداب العالم والمتعلم',
+    titleLatin: 'Adabul ‘Alim wal Muta’allim',
+    authorNameAr: 'محمد هاشم أشعري',
+    authorNameLatin: 'KH. Hasyim Asy’ari',
+    editionInfo: 'Tahqiq Tebuireng · Edisi Digital',
+    totalPages: 1,
+    totalVolumes: 1,
+    syncStatus: 'complete',
+    toc: [{ titleAr: 'في فضل العلم والعلماء', volumeNumber: 1, pageNumber: 1 }],
+    pages: [
+      {
+        volumeNumber: 1,
+        pageNumber: 1,
+        matanAr: 'بَابٌ فِي بَيَانِ فَضْلِ الْعِلْمِ وَالْعُلَمَاءِ',
+        syarahAr:
+          'واعلم أن أرفع مراتب الإنسان بعد النبوة درجة العلم والتعليم، وأن من عمل بما علم أورثه الله علم ما لم يعلم، ويجب على طالب العلم أن يطهر قلبه من كل غش ودغل.',
+        bodyDiacritizedAr:
+          'وَاعْلَمْ أَنَّ أَرْفَعَ مَرَاتِبِ الْإِنْسَانِ بَعْدَ النُّبُوَّةِ دَرَجَةُ الْعِلْمِ وَالتَّعْلِيْمِ، وَأَنَّ مَنْ عَمِلَ بِمَا عَلِمَ أَوْرَثَهُ اللّٰهُ عِلْمَ مَا لَمْ يَعْلَمْ، وَيَجِبُ عَلَى طَالِبِ الْعِلْمِ أَنْ يُطَهِّرَ قَلْبَهُ مِنْ كُلِّ غِشٍّ وَدَغَلٍ.',
+        footnotesAr: '(١) نقلاً عن منهج السلف الصالح في أدب الطلب وحرمة أهل العلم.',
+        cachedTranslationModern:
+          'Ketahuilah bahwa derajat manusia tertinggi setelah kenabian adalah derajat ilmu dan pengajaran. Barang siapa mengamalkan apa yang ia ketahui, Allah akan menganugerahkan kepadanya ilmu yang sebelumnya belum ia ketahui. Oleh karena itu, seorang penuntut ilmu wajib menyucikan hatinya dari segala bentuk kecurangan dan penyakit batin.',
+        cachedTranslationPesantren: null,
+      },
+    ],
+  },
+  {
+    id: 'book-manhaj-dzawin-nadzar',
+    slug: 'manhaj-dzawin-nadzar',
+    shamelaBookId: 12004,
+    categoryId: 'mcat-10',
+    categoryNameId: 'Ulumul Hadis',
+    coverTheme: 'maroon',
+    titleAr: 'منهج ذوي النظر في شرح منظومة علم الأثر',
+    titleLatin: 'Manhaj Dzawin Nadzar',
+    authorNameAr: 'محمد محفوظ بن عبد الله الترمسي',
+    authorNameLatin: 'Syaikh Mahfudz at-Tarmasi',
+    editionInfo: 'Syarah Alfiyah as-Suyuthi · Musthalah Hadis',
+    totalPages: 1,
+    totalVolumes: 1,
+    syncStatus: 'partial',
+    toc: [{ titleAr: 'مقدمة في علوم الحديث', volumeNumber: 1, pageNumber: 1 }],
+    pages: [
+      {
+        volumeNumber: 1,
+        pageNumber: 1,
+        matanAr: 'عِلْمُ الْحَدِيْثِ ذُوْ قَوَانِيْنَ تُحَدّ * يُدْرَى بِهَا أَحْوَالُ مَتْنٍ وَسَنَدْ',
+        syarahAr:
+          'إن علم الحديث دراية من أشرف العلوم الشرعية لأنه الميزان الذي تعرف به صحة النقل عن سيد المرسلين صلى الله عليه وسلم وتمييز المقبول من المردود.',
+        bodyDiacritizedAr:
+          'إِنَّ عِلْمَ الْحَدِيْثِ دِرَايَةً مِنْ أَشْرَفِ الْعُلُوْمِ الشَّرْعِيَّةِ لِأَنَّهُ الْمِيْزَانُ الَّذِي تُعْرَفُ بِهِ صِحَّةُ النَّقْلِ عَنْ سَيِّدِ الْمُرْسَلِيْنَ صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ وَتَمْيِيْزُ الْمَقْبُوْلِ مِنَ الْمَرْدُوْدِ.',
+        footnotesAr: '(١) المنظومة للإمام جلال الدين السيوطي رحمه الله تعالى.',
+        cachedTranslationModern:
+          'Ilmu hadis dirayah merupakan salah satu ilmu syariat paling mulia karena ia menjadi timbangan untuk memastikan keabsahan periwayatan dari Nabi ﷺ serta membedakan riwayat yang diterima (maqbul) dari yang tertolak (mardud).',
+        cachedTranslationPesantren: null,
+      },
+    ],
+  },
+  {
+    id: 'book-sabilal-muhtadin',
+    slug: 'sabilal-muhtadin',
+    shamelaBookId: null,
+    categoryId: 'mcat-16',
+    categoryNameId: 'Fikih Syafi’i',
+    coverTheme: 'leather',
+    titleAr: 'سبيل المهتدين للتفقه في أمر الدين',
+    titleLatin: 'Sabilal Muhtadin',
+    authorNameAr: 'محمد أرشد بن عبد الله البنجري',
+    authorNameLatin: 'Syekh M. Arsyad al-Banjari',
+    editionInfo: 'Edisi Melayu Jawi & Arab · Martapura',
+    totalPages: 1,
+    totalVolumes: 2,
+    syncStatus: 'complete',
+    toc: [{ titleAr: 'كتاب الطهارة', volumeNumber: 1, pageNumber: 1 }],
+    pages: [
+      {
+        volumeNumber: 1,
+        pageNumber: 1,
+        matanAr: 'كِتَابُ الطَّهَارَةِ: أَقْسَامُ الْمِيَاهِ الَّتِي يَجُوْزُ التَّطْهِيْرُ بِهَا سَبْعَةٌ',
+        syarahAr:
+          'المياه التي يصح التطهير بها سبعة أنواع: ماء السماء، وماء البحر، وماء النهر، وماء البئر، وماء العين، وماء الثلج، وماء البرد، وهي تنقسم باعتبار حكمها إلى طهور وطاهر ومتنجس.',
+        bodyDiacritizedAr:
+          'اَلْمِيَاهُ الَّتِي يَصِحُّ التَّطْهِيْرُ بِهَا سَبْعَةُ أَنْوَاعٍ: مَاءُ السَّمَاءِ، وَمَاءُ الْبَحْرِ، وَمَاءُ النَّهْرِ، وَمَاءُ الْبِئْرِ، وَمَاءُ الْعَيْنِ، وَمَاءُ الثَّلْجِ، وَمَاءُ الْبَرَدِ، وَهِيَ تَنْقَسِمُ بِاعْتِبَارِ حُكْمِهَا إِلَى طَهُوْرٍ وَطَاهِرٍ وَمُتَنَجِّسٍ.',
+        footnotesAr: '(١) جمع الشيخ أرشد البنجري هذا الباب على معتمد مذهب الإمام الشافعي.',
+        cachedTranslationModern:
+          'Air yang sah digunakan untuk bersuci berjumlah tujuh macam: air hujan, air laut, air sungai, air sumur, air mata air, air salju, dan air embun/es. Ditinjau dari hukumnya, ia terbagi menjadi air thahur (suci menyucikan), thahir (suci tidak menyucikan), dan mutanajjis.',
+        cachedTranslationPesantren: null,
+      },
+    ],
+  },
+];
