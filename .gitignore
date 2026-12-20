@@ -20,6 +20,7 @@ playwright-report/
 test-results/
 
 # Temp / IDE
+.cache/
 .vercel/
 .turbo/
 *.tsbuildinfo
