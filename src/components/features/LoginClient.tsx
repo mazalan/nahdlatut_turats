@@ -1,15 +1,27 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/Display';
 import { authClient } from '@/lib/auth/client';
 
-export function LoginClient() {
+export function LoginClient({
+  nextPath = '/admin',
+  showSetupHint = false,
+}: {
+  nextPath?: string;
+  showSetupHint?: boolean;
+}) {
   const router = useRouter();
   const [step, setStep] = useState<'credentials' | 'otp'>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,20 +37,26 @@ export function LoginClient() {
       });
 
       if (result.error) {
-        setError(result.error.message ?? 'Email atau kata sandi tidak valid.');
+        const msg = result.error.message ?? 'Email atau kata sandi tidak valid.';
+        setError(msg);
+        toast.error(msg);
         return;
       }
 
       const data = result.data as { twoFactorRedirect?: boolean } | null;
       if (data?.twoFactorRedirect) {
         setStep('otp');
+        toast.info('Masukkan kode 6 digit dari aplikasi autentikator Anda.');
         return;
       }
 
-      router.push('/admin');
+      toast.success('Berhasil masuk ke workspace.');
+      router.push(nextPath);
       router.refresh();
     } catch {
-      setError('Gagal menghubungi server autentikasi. Pastikan database aktif.');
+      const msg = 'Gagal menghubungi server autentikasi. Pastikan database aktif.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -58,10 +76,13 @@ export function LoginClient() {
         code: totpCode.trim(),
       });
       if (result.error) {
-        setError(result.error.message ?? 'Kode TOTP tidak valid.');
+        const msg = result.error.message ?? 'Kode TOTP tidak valid.';
+        setError(msg);
+        toast.error(msg);
         return;
       }
-      router.push('/admin');
+      toast.success('Verifikasi 2FA berhasil.');
+      router.push(nextPath);
       router.refresh();
     } catch {
       setError('Verifikasi 2FA gagal. Silakan coba lagi.');
@@ -71,107 +92,150 @@ export function LoginClient() {
   }
 
   return (
-    <div className="w-full max-w-[430px] rounded-2xl border border-gold-400 bg-parchment-50 p-8 shadow-lg">
+    <div className="w-full max-w-[440px] rounded-3xl border border-line bg-surface p-8 shadow-lg">
       {error ? (
-        <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+        <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
-      {step === 'credentials' ? (
-        <>
-          <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
-            Autentikasi Akun · Better Auth
-          </p>
-          <h2 className="font-serif mt-1 mb-5 text-2xl font-semibold text-emerald-950">
-            Masuk ke Workspace
-          </h2>
-          <form onSubmit={(e) => void handleSignIn(e)} className="space-y-4">
-            <label className="block text-xs font-bold text-ink-700">
-              Email
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@nahdlatutturats.id"
-                className="mt-1 h-10 w-full rounded-lg border border-parchment-300 bg-white px-3 text-xs font-normal"
-              />
-            </label>
-            <label className="block text-xs font-bold text-ink-700">
-              Kata Sandi
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 10 karakter"
-                className="mt-1 h-10 w-full rounded-lg border border-parchment-300 bg-white px-3 text-xs font-normal"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={loading}
-              className="h-11 w-full rounded-full bg-emerald-900 text-xs font-bold text-parchment-50 transition hover:bg-emerald-800 disabled:opacity-60"
-            >
-              {loading ? 'Memverifikasi...' : 'Masuk Aman →'}
-            </button>
-          </form>
-          <div className="mt-5 flex justify-between text-xs">
-            <Link href="/kontributor/daftar" className="font-semibold text-emerald-900">
-              Daftar Kontributor
-            </Link>
-            <Link href="/" className="text-ink-500">
-              ← Beranda
-            </Link>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
-            Verifikasi 2 Langkah (TOTP)
-          </p>
-          <h2 className="font-serif mt-1 mb-2 text-2xl font-semibold text-emerald-950">
-            Masukkan Kode 6 Digit
-          </h2>
-          <p className="mb-4 text-xs text-ink-500">
-            Buka aplikasi autentikator Anda untuk menyelesaikan login aman.
-          </p>
-          <form onSubmit={(e) => void handleVerifyTotp(e)} className="space-y-4">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              autoFocus
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="000000"
-              aria-label="Kode TOTP 6 digit"
-              className="h-12 w-full rounded-xl border border-gold-400 bg-white text-center font-mono text-2xl font-bold tracking-[0.5em]"
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex h-11 w-full items-center justify-center rounded-full bg-emerald-900 text-xs font-bold text-parchment-50 transition hover:bg-emerald-800 disabled:opacity-60"
-            >
-              {loading ? 'Memeriksa Kode...' : 'Verifikasi & Masuk Dashboard →'}
-            </button>
-          </form>
-          <button
-            type="button"
-            onClick={() => {
-              setStep('credentials');
-              setTotpCode('');
-              setError(null);
-            }}
-            className="mt-3 w-full text-xs font-semibold text-ink-500 hover:text-emerald-900"
+      <AnimatePresence mode="wait">
+        {step === 'credentials' ? (
+          <motion.div
+            key="step-credentials"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.22 }}
           >
-            ← Kembali ke Login
-          </button>
-        </>
-      )}
+            <div className="mb-5 flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                <KeyRound className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-[10.5px] font-bold tracking-wider text-accent-gold uppercase">
+                  Autentikasi Akun · Better Auth
+                </p>
+                <h2 className="font-serif text-2xl font-semibold text-fg">
+                  Masuk ke Workspace
+                </h2>
+              </div>
+            </div>
+
+            <form onSubmit={(e) => void handleSignIn(e)} className="space-y-4">
+              <FormField label="Email" htmlFor="login-email" required>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@nahdlatutturats.id"
+                  className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                />
+              </FormField>
+
+              <FormField label="Kata Sandi" htmlFor="login-password" required>
+                <div className="relative">
+                  <input
+                    id="login-password"
+                    type={showPass ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimal 10 karakter"
+                    className="h-10 w-full rounded-xl border border-line bg-surface-soft pr-10 pl-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label={showPass ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-fg-muted hover:text-fg"
+                  >
+                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </FormField>
+
+              <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+                Masuk Aman →
+              </Button>
+            </form>
+
+            {showSetupHint ? (
+              <div className="mt-4 rounded-xl border border-line-strong/60 bg-accent-gold-soft px-3.5 py-2.5 text-xs text-fg">
+                Belum ada akun terdaftar?{' '}
+                <Link href="/setup" className="font-bold text-brand underline">
+                  Buat Super Admin Pertama →
+                </Link>
+              </div>
+            ) : null}
+
+            <div className="mt-5 flex justify-between text-xs">
+              <Link href="/kontributor/daftar" className="font-semibold text-brand hover:underline">
+                Daftar Kontributor
+              </Link>
+              <Link href="/" className="text-fg-muted hover:text-fg">
+                ← Beranda
+              </Link>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="step-otp"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.22 }}
+          >
+            <div className="mb-4 flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                <ShieldCheck className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-[10.5px] font-bold tracking-wider text-accent-gold uppercase">
+                  Verifikasi 2 Langkah (TOTP)
+                </p>
+                <h2 className="font-serif text-2xl font-semibold text-fg">
+                  Masukkan Kode 6 Digit
+                </h2>
+              </div>
+            </div>
+            <p className="mb-4 text-xs text-fg-muted">
+              Buka aplikasi autentikator Anda untuk menyelesaikan login aman.
+            </p>
+            <form onSubmit={(e) => void handleVerifyTotp(e)} className="space-y-4">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                autoFocus
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                aria-label="Kode TOTP 6 digit"
+                className="h-12 w-full rounded-xl border border-line-strong bg-surface-soft text-center font-mono text-2xl font-bold tracking-[0.5em] text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+              />
+              <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+                Verifikasi &amp; Masuk Dashboard →
+              </Button>
+            </form>
+            <button
+              type="button"
+              onClick={() => {
+                setStep('credentials');
+                setTotpCode('');
+                setError(null);
+              }}
+              className="mt-3 w-full text-xs font-semibold text-fg-muted hover:text-brand"
+            >
+              ← Kembali ke Login
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

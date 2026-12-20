@@ -8,6 +8,7 @@ export function SiteFooter() {
   if (
     pathname.startsWith('/admin') ||
     pathname.startsWith('/login') ||
+    pathname.startsWith('/setup') ||
     /^\/kitab\/.+/.test(pathname)
   ) {
     return null;
