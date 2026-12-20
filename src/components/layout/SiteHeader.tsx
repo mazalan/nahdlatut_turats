@@ -12,13 +12,13 @@ interface NavLinkItem {
 
 const NAV_ITEMS: readonly NavLinkItem[] = [
   { href: '/', label: 'Beranda' },
+  { href: '/kitab', label: 'Maktabah Kitab' },
   { href: '/wacana', label: 'Wacana' },
   { href: '/ulama', label: 'Direktori Ulama' },
   { href: '/pustaka', label: 'Pustaka Digital' },
   { href: '/inventaris', label: 'Inventaris Turats' },
   { href: '/turats-center', label: 'Turats Center' },
   { href: '/store', label: 'Store' },
-  { href: '/kontributor/daftar', label: 'Kontributor' },
 ];
 
 export function SiteHeader() {
