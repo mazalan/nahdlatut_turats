@@ -3,8 +3,8 @@
 | Metadata | Detail |
 | --- | --- |
 | **Produk** | Platform Digital Nahdlatut Turats (Web + Mobile PWA) |
-| **Versi Dokumen** | 1.0 (Locked Baseline) |
-| **Tanggal** | 2026-12-19 |
+| **Versi Dokumen** | 2.0 (Phase 2 Expansion Locked) |
+| **Tanggal** | 2026-12-20 |
 | **Stack** | Next.js App Router + React + TypeScript strict + Tailwind v4 + PostgreSQL + Drizzle + Better Auth + Redis + Cloudflare R2 + Serwist PWA |
 | **Infrastruktur** | VPS Self-Hosted (**Easypanel** Docker) + Cloudflare WAF/SSL + R2 |
 | **Acuan UI** | `preview/` (18 halaman terverifikasi Desktop `1440px`, Tablet `768px`, Mobile `390px`) |
@@ -65,6 +65,13 @@ Setiap fitur dianggap **selesai** hanya jika:
 5. `typecheck`, `lint`, `build`, dan cek visual lulus.
 6. Di-commit ke Git dengan pesan Conventional Commit yang rapi.
 
-## 6. Batasan MVP vs Pasca-MVP
-- **MVP (Sprint 1–4):** Seluruh modul inti di atas dengan checkout manual/terverifikasi & PostgreSQL Full-Text Search.
-- **Pasca-MVP:** Payment gateway & ongkir otomatis penuh, Meilisearch untuk skala ratusan ribu halaman, fitur perbandingan multi-manuskrip (side-by-side 2 naskah), dan aplikasi notifikasi lanjutan.
+## 6. Ekspansi Fase 2 (Sprint 5 – Sprint 9 — Terkunci)
+Detail implementasi lengkap berada di [docs/06-phase2-master-plan.md](06-phase2-master-plan.md):
+- **FR-15 WordPress-Class CMS & Tiptap Editor:** CRUD Artikel/Berita/Resensi/Laman Statis (`/[slug]`), Kategori/Tag hierarkis, Media Library R2, Revision History, Schedule Publish, SEO per-halaman, dan Tiptap Editor (termasuk blok Arab RTL & footnotes).
+- **FR-16 Maktabah Kitab Online (Shamela + Turath → Local DB Ownership):** Hybrid Read-Through + Smart Prefetch (`N..N+3`) + Background Harvester ke PostgreSQL lokal, Cover Kitab Generatif per 40 kategori, Layout Kitab Kertas Putih Modern (Matan · Syarah · Hasyiyah/Footnotes, 3 tema baca: Putih/Krem/Malam), & Toggle Harakat (Gundul instan vs Berharakat cache + pentashihan).
+- **FR-17 Terjemah AI & Tasykil (OpenAI-Compatible Aman):** Pengaturan API Key oleh Super Admin (terenkripsi AES-256-GCM + anti-SSRF), generate khusus **user login** dengan rate limit & kuota harian, hasil tersimpan permanen di PostgreSQL sehingga pengunjung umum dapat membaca gratis & instan.
+- **FR-18 Ulama, Karya, Indexing & `wilayah.id`:** Sync penuh `https://wilayah.id/api/*.json` ke PostgreSQL lokal, tabel `ulama_works`, indeks alfabetis (`A–Z` & `أ–ي`), wilayah, abad, bidang ilmu, dan pencarian full-text Latin+Arab.
+- **FR-19 Enterprise Dynamic RBAC Dashboard:** `roles` dengan hierarchy `level` (anti privilege escalation), `admin_menus` Parent → Child dinamis, `role_menu_permissions` granular (`view/create/update/delete/publish/verify/export`), dan audit log menyeluruh.
+
+## 7. Batasan Pasca-Phase 2
+- Payment gateway & ongkir otomatis penuh, Meilisearch untuk skala jutaan halaman, dan notifikasi push lanjutan.

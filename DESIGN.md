@@ -67,3 +67,11 @@ Setiap gelombang desain **wajib dikerjakan berpasangan** (Desktop Web & Mobile P
    - *Gelombang 4 (Internal & RBAC):* Daftar Kontributor + Ruang Kerja Kontributor + Admin Dashboard RBAC.
 3. **Stage 3 — Audit Desain (Anti-Slop & UX):** Cek kontras WCAG AA, kenyamanan mata, konsistensi istilah, state kosong/loading/error, dan responsivitas mobile 390px.
 4. **Stage 4 — Kunci Arsitektur Teknis & Keamanan:** Finalisasi stack, database, RBAC backend, proteksi upload, lalu baru masuk ke fase implementasi kode.
+
+## 6. Variasi Visual Anti-Monotoni & Maktabah Reader (Phase 2)
+Agar tiap zona produk terasa khas, modern, dan tidak monoton:
+- **Portal Publik (Beranda, Wacana, Ulama, Store):** *Warm Heritage Editorial* — Zamrud (`#0C3B2E`), Perkamen (`#F8F3E6`), Emas Antik (`#C29642`), grid bento/asimetris dinamis, micro-interaction halus.
+- **Maktabah Kitab Online (`/kitab` & `/kitab/[slug]`):**
+  - **Cover Kitab Generatif:** Kaligrafi Arab + bingkai geometris klasik dalam 5 tema disiplin ilmu (`emerald`, `maroon`, `navy`, `leather`, `gold`).
+  - **Reader Kertas Putih Modern:** 3 mode baca (*Kertas Putih `#FFFFFF`*, *Krem Kitab `#FAF5E8`*, *Malam `#121916`*), bingkai halaman bernomor juz/halaman (`ج ١ · ص ٤٢`), 3 zona jelas (**Matan Box · Badan Syarah · Garis Pemisah Hasyiyah/Catatan Kaki**), Drawer Fihris RTL, Toggle Harakat, kontrol font (`A-`/`A+`), dan Panel Terjemah AI (Desktop split-screen / Mobile bottom-sheet).
+- **Admin CMS & Dynamic RBAC (`/admin`):** *Clean Editorial SaaS* — sidebar zamrud collapsible (Desktop slim / Mobile drawer, tanpa bottom-nav publik), editor Tiptap bebas distraksi, matriks RBAC Parent/Child interaktif.
