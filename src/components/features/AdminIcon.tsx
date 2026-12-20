@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarDays,
   Circle,
   FileText,
   Image as ImageIcon,
@@ -7,12 +8,15 @@ import {
   Layers,
   LayoutDashboard,
   ListTree,
+  Package,
   ScanText,
   ScrollText,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Tag,
+  UserPlus,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -32,6 +36,10 @@ const ICON_MAP: Readonly<Record<string, LucideIcon>> = {
   'scan-text': ScanText,
   settings: Settings,
   sparkles: Sparkles,
+  tag: Tag,
+  'calendar-days': CalendarDays,
+  'user-plus': UserPlus,
+  package: Package,
   circle: Circle,
 };
 

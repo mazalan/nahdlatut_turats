@@ -34,6 +34,7 @@ export const contributorApplications = pgTable(
     userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
     fullName: text('full_name').notNull(),
     email: text('email').notNull(),
+    phone: text('phone'),
     expertise: jsonb('expertise').$type<string[]>().notNull().default([]),
     scriptsReadable: jsonb('scripts_readable').$type<string[]>().notNull().default([]),
     affiliation: text('affiliation').notNull(),
@@ -42,11 +43,14 @@ export const contributorApplications = pgTable(
     sampleFileKey: text('sample_file_key'),
     status: applicationStatusEnum('status').notNull().default('pending'),
     reviewerNote: text('reviewer_note'),
+    reviewedBy: text('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('contrib_apps_status_idx').on(t.status),
     index('contrib_apps_user_idx').on(t.userId),
+    index('contrib_apps_reviewed_by_idx').on(t.reviewedBy),
   ],
 );
 
@@ -58,8 +62,14 @@ export const events = pgTable(
     title: text('title').notNull(),
     type: eventTypeEnum('type').notNull(),
     startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    endAt: timestamp('end_at', { withTimezone: true }),
+    description: text('description'),
+    speakerNames: text('speaker_names'),
+    registrationUrl: text('registration_url'),
+    coverKey: text('cover_key'),
     location: text('location').notNull(),
     quota: integer('quota').notNull().default(0),
+    registeredCount: integer('registered_count').notNull().default(0),
     isOpen: boolean('is_open').notNull().default(true),
   },
   (t) => [uniqueIndex('events_slug_idx').on(t.slug), index('events_start_at_idx').on(t.startAt)],
@@ -72,10 +82,16 @@ export const teamMembers = pgTable(
     name: text('name').notNull(),
     roleTitle: text('role_title').notNull(),
     division: text('division').notNull(),
+    bio: text('bio'),
+    email: text('email'),
+    isActive: boolean('is_active').notNull().default(true),
     photoKey: text('photo_key'),
     sortOrder: integer('sort_order').notNull().default(0),
   },
-  (t) => [index('team_division_order_idx').on(t.division, t.sortOrder)],
+  (t) => [
+    index('team_division_order_idx').on(t.division, t.sortOrder),
+    index('team_active_order_idx').on(t.isActive, t.sortOrder),
+  ],
 );
 
 export interface ProductVariant {
@@ -91,13 +107,22 @@ export const products = pgTable(
     slug: text('slug').notNull(),
     title: text('title').notNull(),
     category: text('category').notNull(),
+    description: text('description'),
+    isbn: text('isbn'),
     price: integer('price').notNull(),
     stock: integer('stock').notNull().default(0),
+    weightGrams: integer('weight_grams').notNull().default(0),
+    isPublished: boolean('is_published').notNull().default(true),
     variants: jsonb('variants').$type<ProductVariant[]>().notNull().default([]),
     coverKey: text('cover_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('products_slug_idx').on(t.slug), index('products_category_idx').on(t.category)],
+  (t) => [
+    uniqueIndex('products_slug_idx').on(t.slug),
+    index('products_category_idx').on(t.category),
+    index('products_published_idx').on(t.isPublished),
+  ],
 );
 
 export const orders = pgTable(
@@ -108,15 +133,22 @@ export const orders = pgTable(
     userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
     customerName: text('customer_name').notNull(),
     customerEmail: text('customer_email').notNull(),
+    customerPhone: text('customer_phone'),
+    shippingAddress: text('shipping_address'),
+    courierName: text('courier_name'),
+    trackingNumber: text('tracking_number'),
+    notes: text('notes'),
     totalAmount: integer('total_amount').notNull(),
     paymentStatus: paymentStatusEnum('payment_status').notNull().default('unpaid'),
     shippingStatus: shippingStatusEnum('shipping_status').notNull().default('pending'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('orders_code_idx').on(t.orderCode),
     index('orders_user_idx').on(t.userId),
     index('orders_created_at_idx').on(t.createdAt),
+    index('orders_payment_shipping_idx').on(t.paymentStatus, t.shippingStatus),
   ],
 );
 

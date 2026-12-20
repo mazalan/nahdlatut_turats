@@ -132,6 +132,39 @@ export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [
     isVisible: true,
     isActive: true,
   },
+  {
+    id: 'menu-categories',
+    parentId: 'menu-group-cms',
+    slug: 'categories',
+    label: 'Kategori & Tag',
+    icon: 'tag',
+    routePath: '/admin/categories',
+    sortOrder: 24,
+    isVisible: true,
+    isActive: true,
+  },
+  {
+    id: 'menu-contributors',
+    parentId: 'menu-group-cms',
+    slug: 'contributors',
+    label: 'Pendaftaran Kontributor',
+    icon: 'user-plus',
+    routePath: '/admin/contributors',
+    sortOrder: 25,
+    isVisible: true,
+    isActive: true,
+  },
+  {
+    id: 'menu-team',
+    parentId: 'menu-group-cms',
+    slug: 'team',
+    label: 'Profil Tim',
+    icon: 'users',
+    routePath: '/admin/team',
+    sortOrder: 26,
+    isVisible: true,
+    isActive: true,
+  },
 
   // Turats Group
   {
@@ -189,6 +222,17 @@ export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [
     isVisible: true,
     isActive: true,
   },
+  {
+    id: 'menu-agenda',
+    parentId: 'menu-group-turats',
+    slug: 'agenda',
+    label: 'Agenda & Turats Center',
+    icon: 'calendar-days',
+    routePath: '/admin/agenda',
+    sortOrder: 35,
+    isVisible: true,
+    isActive: true,
+  },
 
   // Store Group
   {
@@ -203,13 +247,24 @@ export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [
     isActive: true,
   },
   {
+    id: 'menu-store-products',
+    parentId: 'menu-group-store',
+    slug: 'store',
+    label: 'Produk Store',
+    icon: 'package',
+    routePath: '/admin/store',
+    sortOrder: 41,
+    isVisible: true,
+    isActive: true,
+  },
+  {
     id: 'menu-store-orders',
     parentId: 'menu-group-store',
     slug: 'orders',
     label: 'Pesanan Store',
     icon: 'shopping-bag',
     routePath: '/admin/orders',
-    sortOrder: 41,
+    sortOrder: 42,
     isVisible: true,
     isActive: true,
   },
@@ -326,7 +381,15 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
   }
 
   // Editor: dashboard + CMS
-  for (const id of ['menu-dashboard', 'menu-posts', 'menu-pages', 'menu-media']) {
+  for (const id of [
+    'menu-dashboard',
+    'menu-posts',
+    'menu-pages',
+    'menu-media',
+    'menu-categories',
+    'menu-contributors',
+    'menu-agenda',
+  ]) {
     rows.push({ roleId: 'role-editor', menuId: id, flags: id === 'menu-dashboard' ? viewOnly : full });
   }
 
@@ -337,6 +400,7 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
     'menu-maktabah',
     'menu-digitize',
     'menu-inventaris',
+    'menu-agenda',
   ]) {
     rows.push({
       roleId: 'role-pustakawan',
@@ -345,8 +409,9 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
     });
   }
 
-  // Admin Store: dashboard + orders
+  // Admin Store: dashboard + products + orders
   rows.push({ roleId: 'role-admin-store', menuId: 'menu-dashboard', flags: viewOnly });
+  rows.push({ roleId: 'role-admin-store', menuId: 'menu-store-products', flags: full });
   rows.push({ roleId: 'role-admin-store', menuId: 'menu-store-orders', flags: full });
 
   // Kontributor: dashboard + posts draft only

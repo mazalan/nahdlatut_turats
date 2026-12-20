@@ -32,6 +32,7 @@ export const categories = pgTable(
     slug: text('slug').notNull(),
     name: text('name').notNull(),
     type: contentTypeEnum('type').notNull(),
+    description: text('description'),
   },
   (t) => [uniqueIndex('categories_slug_idx').on(t.slug), index('categories_type_idx').on(t.type)],
 );

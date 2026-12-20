@@ -64,6 +64,13 @@
       "when": 1797745334466,
       "tag": "0008_digitization_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797764172651,
+      "tag": "0009_admin_enterprise_modules",
+      "breakpoints": true
     }
   ]
 }
