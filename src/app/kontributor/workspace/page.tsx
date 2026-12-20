@@ -36,19 +36,19 @@ export default function ContributorWorkspacePage() {
           ].map((stat) => (
             <div
               key={stat.k}
-              className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm"
+              className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
             >
-              <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
+              <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
                 {stat.k}
               </p>
-              <strong className="font-serif mt-1 block text-3xl text-emerald-900">{stat.v}</strong>
-              <span className="text-xs text-ink-500">{stat.s}</span>
+              <strong className="font-serif mt-1 block text-3xl text-brand">{stat.v}</strong>
+              <span className="text-xs text-fg-muted">{stat.s}</span>
             </div>
           ))}
         </div>
 
-        <section className="rounded-2xl border border-parchment-300 bg-parchment-50 p-6 shadow-sm">
-          <h2 className="font-serif mb-4 text-xl font-semibold text-emerald-950">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+          <h2 className="font-serif mb-4 text-xl font-semibold text-fg">
             Progres Naskah &amp; Artikel Saya
           </h2>
           <div className="space-y-3 text-xs">
@@ -71,13 +71,13 @@ export default function ContributorWorkspacePage() {
             ].map((row) => (
               <div
                 key={row.t}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-parchment-300 bg-parchment-100 p-4"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-soft p-4"
               >
                 <div>
-                  <strong className="block text-sm text-emerald-950">{row.t}</strong>
-                  <span className="text-ink-500">{row.m}</span>
+                  <strong className="block text-sm text-fg">{row.t}</strong>
+                  <span className="text-fg-muted">{row.m}</span>
                 </div>
-                <span className="rounded-full bg-emerald-soft px-3 py-1 font-bold text-[#0e5138]">
+                <span className="rounded-full bg-brand-soft px-3 py-1 font-bold text-brand">
                   {row.b}
                 </span>
               </div>

@@ -16,11 +16,14 @@ export default async function AdminAiSettingsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-serif text-2xl font-semibold text-emerald-950 sm:text-3xl">
+      <div className="border-b border-line pb-4">
+        <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
+          Pengaturan · Super Admin &amp; MFA
+        </p>
+        <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
           Pengaturan AI Terjemah &amp; Tasykil
         </h1>
-        <p className="mt-1 text-xs text-ink-500">
+        <p className="mt-1 text-xs text-fg-muted">
           Konfigurasi endpoint OpenAI-compatible khusus Super Admin (MFA/2FA wajib aktif).
         </p>
       </div>

@@ -89,7 +89,7 @@ export default async function StaticCmsPage({ params }: PageProps) {
       </section>
 
       <main className={containerClass}>
-        <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-6 shadow-sm sm:p-10">
+        <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-10">
           <div className="cms-prose" dangerouslySetInnerHTML={{ __html: safeHtml }} />
         </article>
       </main>

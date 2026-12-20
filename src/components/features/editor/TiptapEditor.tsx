@@ -65,10 +65,10 @@ function ToolbarButton({
       aria-pressed={Boolean(active)}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-xs font-medium transition ${
+      className={`inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium transition ${
         active
-          ? 'bg-emerald-900 text-parchment-50 shadow-xs'
-          : 'text-ink-700 hover:bg-parchment-200'
+          ? 'bg-brand text-brand-fg shadow-xs'
+          : 'text-fg-secondary hover:bg-surface-elevated hover:text-fg'
       } disabled:cursor-not-allowed disabled:opacity-40`}
     >
       {children}
@@ -97,7 +97,7 @@ export function TiptapEditor({
         },
       }),
       Image.configure({
-        HTMLAttributes: { loading: 'lazy', class: 'rounded-xl border border-parchment-300' },
+        HTMLAttributes: { loading: 'lazy', class: 'rounded-xl border border-line' },
       }),
       TextAlign.configure({
         types: ['heading', 'paragraph'],
@@ -114,7 +114,7 @@ export function TiptapEditor({
     editorProps: {
       attributes: {
         class:
-          'cms-prose min-h-[360px] px-5 py-4 text-[15.5px] leading-[1.85] text-ink-900 focus:outline-none',
+          'cms-prose min-h-[360px] px-4 py-4 text-[15.5px] leading-[1.85] text-fg focus:outline-none sm:px-5',
       },
     },
     onUpdate: ({ editor: instance }) => {
@@ -127,7 +127,7 @@ export function TiptapEditor({
 
   if (!editor) {
     return (
-      <div className="min-h-[420px] animate-pulse rounded-xl border border-parchment-300 bg-parchment-50 p-5 text-xs text-ink-500">
+      <div className="min-h-[420px] animate-pulse rounded-xl border border-line bg-surface-soft p-5 text-xs text-fg-muted">
         Memuat editor Tiptap…
       </div>
     );
@@ -160,9 +160,9 @@ export function TiptapEditor({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-parchment-300 bg-white shadow-xs">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-parchment-200 bg-parchment-50 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-surface-soft px-2.5 py-2">
         <ToolbarButton
           label="Heading 2"
           active={editor.isActive('heading', { level: 2 })}
@@ -178,7 +178,7 @@ export function TiptapEditor({
           <Heading3 className="h-4 w-4" />
         </ToolbarButton>
 
-        <span className="mx-1 h-5 w-px bg-parchment-300" />
+        <span className="mx-1 h-5 w-px bg-line" />
 
         <ToolbarButton
           label="Tebal"
@@ -209,7 +209,7 @@ export function TiptapEditor({
           <Strikethrough className="h-4 w-4" />
         </ToolbarButton>
 
-        <span className="mx-1 h-5 w-px bg-parchment-300" />
+        <span className="mx-1 h-5 w-px bg-line" />
 
         <ToolbarButton
           label="Rata kiri"
@@ -240,7 +240,7 @@ export function TiptapEditor({
           <AlignJustify className="h-4 w-4" />
         </ToolbarButton>
 
-        <span className="mx-1 h-5 w-px bg-parchment-300" />
+        <span className="mx-1 h-5 w-px bg-line" />
 
         <ToolbarButton
           label="Daftar berpoin"
@@ -264,7 +264,7 @@ export function TiptapEditor({
           <Quote className="h-4 w-4" />
         </ToolbarButton>
 
-        <span className="mx-1 h-5 w-px bg-parchment-300" />
+        <span className="mx-1 h-5 w-px bg-line" />
 
         <ToolbarButton
           label="Blok Arab RTL"
@@ -283,7 +283,7 @@ export function TiptapEditor({
           <span>Tahqiq</span>
         </ToolbarButton>
 
-        <span className="mx-1 h-5 w-px bg-parchment-300" />
+        <span className="mx-1 h-5 w-px bg-line" />
 
         <ToolbarButton
           label="Sisipkan Tautan"
@@ -322,7 +322,7 @@ export function TiptapEditor({
           <RemoveFormatting className="h-4 w-4" />
         </ToolbarButton>
 
-        <span className="mx-1 h-5 w-px bg-parchment-300" />
+        <span className="mx-1 h-5 w-px bg-line" />
 
         <ToolbarButton
           label="Undo"
@@ -342,25 +342,25 @@ export function TiptapEditor({
 
       {/* Inline URL/Image bar */}
       {linkModal ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-parchment-200 bg-emerald-50 px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-3 py-2 text-xs">
           <input
             type="url"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
             placeholder="https://... atau /path"
-            className="h-8 flex-1 rounded-md border border-parchment-300 bg-white px-2.5 outline-none focus:border-emerald-700"
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 text-fg placeholder:text-fg-muted outline-none focus:border-brand"
           />
           <button
             type="button"
             onClick={applyLink}
-            className="h-8 rounded-md bg-emerald-900 px-3 font-semibold text-parchment-50"
+            className="h-8 cursor-pointer rounded-md bg-brand px-3 font-semibold text-brand-fg"
           >
             Terapkan Link
           </button>
           <button
             type="button"
             onClick={() => setLinkModal(false)}
-            className="h-8 rounded-md border border-parchment-300 bg-white px-3 text-ink-700"
+            className="h-8 cursor-pointer rounded-md border border-line bg-surface px-3 text-fg-secondary"
           >
             Batal
           </button>
@@ -368,32 +368,32 @@ export function TiptapEditor({
       ) : null}
 
       {imageModal ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-parchment-200 bg-emerald-50 px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-3 py-2 text-xs">
           <input
             type="url"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
             placeholder="URL gambar (https://... atau /images/...)"
-            className="h-8 flex-1 rounded-md border border-parchment-300 bg-white px-2.5 outline-none focus:border-emerald-700"
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 text-fg placeholder:text-fg-muted outline-none focus:border-brand"
           />
           <input
             type="text"
             value={altInput}
             onChange={(e) => setAltInput(e.target.value)}
             placeholder="Teks alt (deskripsi SEO)"
-            className="h-8 w-52 rounded-md border border-parchment-300 bg-white px-2.5 outline-none focus:border-emerald-700"
+            className="h-8 w-full rounded-md border border-line bg-surface px-2.5 text-fg placeholder:text-fg-muted outline-none focus:border-brand sm:w-52"
           />
           <button
             type="button"
             onClick={applyImage}
-            className="h-8 rounded-md bg-emerald-900 px-3 font-semibold text-parchment-50"
+            className="h-8 cursor-pointer rounded-md bg-brand px-3 font-semibold text-brand-fg"
           >
             Sisipkan
           </button>
           <button
             type="button"
             onClick={() => setImageModal(false)}
-            className="h-8 rounded-md border border-parchment-300 bg-white px-3 text-ink-700"
+            className="h-8 cursor-pointer rounded-md border border-line bg-surface px-3 text-fg-secondary"
           >
             Batal
           </button>
@@ -404,9 +404,9 @@ export function TiptapEditor({
       <EditorContent editor={editor} />
 
       {/* Footer Status */}
-      <div className="flex items-center justify-between border-t border-parchment-200 bg-parchment-50 px-4 py-1.5 text-[11px] text-ink-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-soft px-4 py-1.5 text-[11px] text-fg-muted">
         <span>Dual Format: Tiptap JSON + HTML tersanitasi server</span>
-        <span className="font-medium text-ink-700">
+        <span className="font-medium text-fg">
           {wordCount} kata · {charCount} karakter
         </span>
       </div>

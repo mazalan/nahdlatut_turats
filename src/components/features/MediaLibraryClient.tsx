@@ -3,7 +3,10 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Copy, FileText, Trash2, UploadCloud } from 'lucide-react';
+import { toast } from 'sonner';
 import { deleteMediaAssetAction } from '@/app/admin/cms/actions';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { MediaAssetItem } from '@/lib/dal/cms';
 
 interface MediaLibraryClientProps {
@@ -27,12 +30,11 @@ export function MediaLibraryClient({
   const [isPending, startTransition] = useTransition();
   const [uploading, setUploading] = useState(false);
   const [altText, setAltText] = useState('');
-  const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MediaAssetItem | null>(null);
 
   async function handleFileSelect(file: File | undefined): Promise<void> {
     if (!file) return;
     setUploading(true);
-    setStatusMsg(null);
     try {
       const presignRes = await fetch('/api/media/presign', {
         method: 'POST',
@@ -79,13 +81,10 @@ export function MediaLibraryClient({
       }
 
       setAltText('');
-      setStatusMsg({ ok: true, text: `Berkas "${file.name}" lolos cek magic bytes & tersimpan.` });
+      toast.success(`Berkas "${file.name}" lolos cek magic bytes & tersimpan.`);
       router.refresh();
     } catch (err: unknown) {
-      setStatusMsg({
-        ok: false,
-        text: err instanceof Error ? err.message : 'Gagal mengunggah berkas.',
-      });
+      toast.error(err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
     } finally {
       setUploading(false);
     }
@@ -93,37 +92,44 @@ export function MediaLibraryClient({
 
   function handleCopy(url: string): void {
     void navigator.clipboard.writeText(url);
-    setStatusMsg({ ok: true, text: `URL disalin: ${url}` });
+    toast.success('URL berkas disalin ke clipboard.');
   }
 
-  function handleDelete(id: string): void {
+  function confirmDelete(): void {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
     startTransition(async () => {
-      const res = await deleteMediaAssetAction(id);
-      setStatusMsg({ ok: res.ok, text: res.message });
-      if (res.ok) router.refresh();
+      const res = await deleteMediaAssetAction(target.id);
+      if (res.ok) {
+        toast.success(res.message);
+        router.refresh();
+      } else {
+        toast.error(res.message);
+      }
+      setDeleteTarget(null);
     });
   }
 
   return (
     <div className="space-y-5">
-      {/* Upload Card */}
-      <div className="rounded-2xl border border-dashed border-gold-400 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl border border-dashed border-gold-400/70 bg-surface p-5 shadow-xs">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-start gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-soft text-emerald-900">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
               <UploadCloud className="h-5 w-5" />
             </span>
             <div>
-              <h2 className="font-serif text-lg font-semibold text-emerald-950">
+              <h2 className="font-serif text-lg font-semibold text-fg">
                 Unggah ke Cloudflare R2
               </h2>
-              <p className="text-xs text-ink-500">
+              <p className="text-xs text-fg-muted">
                 Format diizinkan: JPG, PNG, WebP (maks 8 MB) &amp; PDF (maks 35 MB). Server memeriksa{' '}
                 <strong>magic bytes</strong> asli sebelum menyimpan.
               </p>
               {!r2Configured ? (
-                <p className="mt-1 text-[11px] font-semibold text-amber-800">
-                  Mode pratinjau: variabel <code>R2_*</code> belum diisi di <code>.env</code>.
+                <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  Mode pratinjau: variabel <code className="font-mono">R2_*</code> belum diisi di{' '}
+                  <code className="font-mono">.env</code>.
                 </p>
               ) : null}
             </div>
@@ -135,10 +141,10 @@ export function MediaLibraryClient({
               value={altText}
               onChange={(e) => setAltText(e.target.value)}
               placeholder="Alt text SEO (opsional)"
-              className="h-9 w-52 rounded-lg border border-parchment-300 px-3 text-xs outline-none focus:border-emerald-700"
+              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-brand sm:w-52"
             />
             <label
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-900 px-4 text-xs font-semibold text-parchment-50 hover:bg-emerald-800 ${
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-semibold text-brand-fg transition hover:bg-brand-hover ${
                 uploading ? 'pointer-events-none opacity-60' : ''
               }`}
             >
@@ -155,28 +161,15 @@ export function MediaLibraryClient({
         </div>
       </div>
 
-      {statusMsg ? (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
-            statusMsg.ok
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-              : 'border-red-300 bg-red-50 text-red-800'
-          }`}
-        >
-          {statusMsg.text}
-        </div>
-      ) : null}
-
-      {/* Assets Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
         {initialAssets.map((asset) => {
           const isImage = asset.mimeType.startsWith('image/');
           return (
             <div
               key={asset.id}
-              className="overflow-hidden rounded-xl border border-parchment-300 bg-white shadow-xs"
+              className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs"
             >
-              <div className="flex h-36 items-center justify-center bg-parchment-100">
+              <div className="flex h-32 items-center justify-center bg-surface-elevated sm:h-36">
                 {isImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -186,35 +179,37 @@ export function MediaLibraryClient({
                     loading="lazy"
                   />
                 ) : (
-                  <FileText className="h-10 w-10 text-emerald-900" />
+                  <FileText className="h-10 w-10 text-brand" />
                 )}
               </div>
               <div className="space-y-2 p-3 text-xs">
-                <p className="truncate font-semibold text-emerald-950" title={asset.fileName}>
+                <p className="truncate font-semibold text-fg" title={asset.fileName}>
                   {asset.fileName}
                 </p>
-                <p className="text-[11px] text-ink-500">
+                <p className="truncate text-[11px] text-fg-muted">
                   {asset.mimeType} · {formatBytes(asset.sizeBytes)}
                 </p>
                 <div className="flex items-center gap-1.5 pt-1">
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
                     onClick={() => handleCopy(asset.url)}
-                    className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border border-parchment-300 bg-parchment-50 text-[11px] font-semibold text-ink-800 hover:bg-parchment-100"
                   >
                     <Copy className="h-3 w-3" />
-                    Salin URL
-                  </button>
+                    <span className="hidden sm:inline">Salin URL</span>
+                  </Button>
                   {source === 'database' ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/15"
                       disabled={isPending}
-                      onClick={() => handleDelete(asset.id)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 text-red-700 hover:bg-red-50"
+                      onClick={() => setDeleteTarget(asset)}
                       aria-label={`Hapus ${asset.fileName}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </div>
@@ -222,6 +217,19 @@ export function MediaLibraryClient({
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        tone="danger"
+        title={`Hapus berkas "${deleteTarget?.fileName ?? ''}"?`}
+        description="Berkas akan dihapus dari daftar media library. Pastikan tidak sedang dipakai oleh artikel atau produk aktif."
+        confirmLabel="Ya, Hapus Berkas"
+        loading={isPending}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, BookPlus, GitBranch, Plus, Save, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   addSanadRelationAction,
   deleteSanadRelationAction,
@@ -12,8 +13,10 @@ import {
   saveUlamaAction,
   saveUlamaWorkAction,
 } from '@/app/admin/ulama/actions';
-import type { AdminUlamaDetail } from '@/lib/dal/ulama';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { RegionOption } from '@/lib/dal/regions';
+import type { AdminUlamaDetail } from '@/lib/dal/ulama';
 import { slugifyTitle } from '@/lib/validators/cms';
 import { TiptapEditor, type TiptapEditorValue } from './editor/TiptapEditor';
 
@@ -34,18 +37,25 @@ async function fetchLocalRegions(
   return Array.isArray(json.data) ? json.data : [];
 }
 
+const INPUT_CLS =
+  'h-9 w-full rounded-lg border border-line bg-surface-soft px-3 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-brand disabled:opacity-50';
+
 export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [deleteUlamaOpen, setDeleteUlamaOpen] = useState(false);
 
   const [fullName, setFullName] = useState(initialUlama?.fullName ?? '');
   const [slug, setSlug] = useState(initialUlama?.slug ?? '');
   const [slugEdited, setSlugEdited] = useState(Boolean(initialUlama));
   const [arabicName, setArabicName] = useState(initialUlama?.arabicName ?? '');
   const [epithet, setEpithet] = useState(initialUlama?.epithet ?? '');
-  const [birthYear, setBirthYear] = useState(initialUlama?.birthYear ? String(initialUlama.birthYear) : '');
-  const [deathYear, setDeathYear] = useState(initialUlama?.deathYear ? String(initialUlama.deathYear) : '');
+  const [birthYear, setBirthYear] = useState(
+    initialUlama?.birthYear ? String(initialUlama.birthYear) : '',
+  );
+  const [deathYear, setDeathYear] = useState(
+    initialUlama?.deathYear ? String(initialUlama.deathYear) : '',
+  );
   const [hijriSpan, setHijriSpan] = useState(initialUlama?.hijriSpan ?? '');
   const [pesantrenName, setPesantrenName] = useState(initialUlama?.pesantrenName ?? '');
   const [fieldsInput, setFieldsInput] = useState(initialUlama?.primaryFields.join(', ') ?? '');
@@ -56,7 +66,6 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
     json: {},
   });
 
-  // Cascading local PostgreSQL region selectors (ZERO live call to wilayah.id)
   const [provinceId, setProvinceId] = useState(initialUlama?.provinceId ?? '');
   const [regencyId, setRegencyId] = useState(initialUlama?.regencyId ?? '');
   const [districtId, setDistrictId] = useState(initialUlama?.districtId ?? '');
@@ -66,7 +75,6 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
   const [districts, setDistricts] = useState<RegionOption[]>([]);
   const [villages, setVillages] = useState<RegionOption[]>([]);
 
-  // Work form state
   const [workTitleLatin, setWorkTitleLatin] = useState('');
   const [workTitleAr, setWorkTitleAr] = useState('');
   const [workField, setWorkField] = useState('Fikih');
@@ -75,7 +83,6 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
   );
   const [workYear, setWorkYear] = useState('');
 
-  // Sanad form state
   const [sanadDirection, setSanadDirection] = useState<'student_of' | 'teacher_of'>('student_of');
   const [peerUlamaId, setPeerUlamaId] = useState('');
   const [sanadField, setSanadField] = useState('Hadis & Fikih');
@@ -118,7 +125,6 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
   }, [districtId]);
 
   function handleSave(): void {
-    setFeedback(null);
     const primaryFields = fieldsInput
       .split(',')
       .map((s) => s.trim())
@@ -144,23 +150,30 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
         portraitKey: portraitKey.trim() || null,
         isFeatured,
       });
-      setFeedback({ ok: res.ok, message: res.message });
       if (res.ok) {
+        toast.success(res.message);
         if (!initialUlama && res.id) {
           router.push(`/admin/ulama/${res.id}`);
         } else {
           router.refresh();
         }
+      } else {
+        toast.error(res.message);
       }
     });
   }
 
-  function handleDeleteUlama(): void {
+  function confirmDeleteUlama(): void {
     if (!initialUlama) return;
     startTransition(async () => {
       const res = await deleteUlamaAction(initialUlama.id);
-      if (res.ok) router.push('/admin/ulama');
-      else setFeedback({ ok: false, message: res.message });
+      if (res.ok) {
+        toast.success(res.message);
+        router.push('/admin/ulama');
+      } else {
+        toast.error(res.message);
+      }
+      setDeleteUlamaOpen(false);
     });
   }
 
@@ -176,12 +189,14 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
         yearWritten: workYear.trim() || null,
         summary: '',
       });
-      setFeedback({ ok: res.ok, message: res.message });
       if (res.ok) {
+        toast.success(res.message);
         setWorkTitleLatin('');
         setWorkTitleAr('');
         setWorkYear('');
         router.refresh();
+      } else {
+        toast.error(res.message);
       }
     });
   }
@@ -194,10 +209,12 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
         studentUlamaId: sanadDirection === 'student_of' ? initialUlama.id : peerUlamaId,
         sanadField,
       });
-      setFeedback({ ok: res.ok, message: res.message });
       if (res.ok) {
+        toast.success(res.message);
         setPeerUlamaId('');
         router.refresh();
+      } else {
+        toast.error(res.message);
       }
     });
   }
@@ -205,66 +222,49 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/admin/ulama"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-parchment-300 bg-white text-ink-700 hover:bg-parchment-50"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-fg-secondary hover:bg-surface-elevated"
+            aria-label="Kembali ke direktori ulama"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
-            <h1 className="font-serif text-2xl font-semibold text-emerald-950">
+          <div className="min-w-0">
+            <h1 className="font-serif truncate text-2xl font-semibold text-fg">
               {initialUlama ? 'Sunting Profil Ulama' : 'Tambah Tokoh Ulama Nusantara'}
             </h1>
-            <p className="text-xs text-ink-500">
-              Wilayah bertingkat membaca 100% dari database PostgreSQL lokal (tanpa ketergantungan
-              runtime ke API eksternal).
+            <p className="text-xs text-fg-muted">
+              Wilayah bertingkat membaca 100% dari database PostgreSQL lokal.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {initialUlama ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/15"
               disabled={isPending}
-              onClick={handleDeleteUlama}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
+              onClick={() => setDeleteUlamaOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               Hapus
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={handleSave}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-900 px-4 text-xs font-semibold text-parchment-50 hover:bg-emerald-800 disabled:opacity-50"
-          >
+          <Button size="sm" loading={isPending} onClick={handleSave}>
             <Save className="h-3.5 w-3.5" />
-            {isPending ? 'Menyimpan…' : 'Simpan Profil'}
-          </button>
+            Simpan Profil
+          </Button>
         </div>
       </div>
 
-      {feedback ? (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
-            feedback.ok
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-              : 'border-red-300 bg-red-50 text-red-800'
-          }`}
-        >
-          {feedback.message}
-        </div>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-4">
-          {/* Identity Card */}
-          <div className="grid gap-3 rounded-xl border border-parchment-300 bg-white p-5 text-xs shadow-xs sm:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-4">
+          <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs sm:grid-cols-2 sm:p-5">
             <div className="sm:col-span-2">
-              <label className="mb-1 block font-semibold text-ink-700">Nama Lengkap</label>
+              <label className="mb-1 block font-semibold text-fg-secondary">Nama Lengkap</label>
               <input
                 type="text"
                 value={fullName}
@@ -273,12 +273,12 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   if (!slugEdited) setSlug(slugifyTitle(e.target.value));
                 }}
                 placeholder="Syaikh Muhammad Nawawi al-Bantani"
-                className="h-10 w-full rounded-lg border border-parchment-300 px-3 text-sm font-medium outline-none focus:border-emerald-700"
+                className="h-10 w-full rounded-lg border border-line bg-surface-soft px-3 text-sm font-medium text-fg placeholder:text-fg-muted outline-none focus:border-brand"
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink-700">Nama Arab</label>
+              <label className="mb-1 block font-semibold text-fg-secondary">Nama Arab</label>
               <input
                 type="text"
                 lang="ar"
@@ -286,12 +286,12 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                 value={arabicName}
                 onChange={(e) => setArabicName(e.target.value)}
                 placeholder="الشيخ محمد نووي البنتني"
-                className="font-arab h-10 w-full rounded-lg border border-parchment-300 px-3 text-right text-base outline-none focus:border-emerald-700"
+                className="font-arab h-10 w-full rounded-lg border border-line bg-surface-soft px-3 text-right text-base text-fg placeholder:text-fg-muted outline-none focus:border-brand"
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink-700">Slug URL</label>
+              <label className="mb-1 block font-semibold text-fg-secondary">Slug URL</label>
               <input
                 type="text"
                 value={slug}
@@ -299,92 +299,92 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   setSlugEdited(true);
                   setSlug(slugifyTitle(e.target.value));
                 }}
-                className="h-10 w-full rounded-lg border border-parchment-300 px-3 font-mono outline-none focus:border-emerald-700"
+                className={`${INPUT_CLS} h-10 font-mono`}
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink-700">Gelar / Laqab</label>
+              <label className="mb-1 block font-semibold text-fg-secondary">Gelar / Laqab</label>
               <input
                 type="text"
                 value={epithet}
                 onChange={(e) => setEpithet(e.target.value)}
                 placeholder="Sayyidul Ulama al-Hijaz"
-                className="h-9 w-full rounded-lg border border-parchment-300 px-3 outline-none focus:border-emerald-700"
+                className={INPUT_CLS}
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink-700">Pesantren / Afiliasi</label>
+              <label className="mb-1 block font-semibold text-fg-secondary">
+                Pesantren / Afiliasi
+              </label>
               <input
                 type="text"
                 value={pesantrenName}
                 onChange={(e) => setPesantrenName(e.target.value)}
                 placeholder="Pesantren Tebuireng"
-                className="h-9 w-full rounded-lg border border-parchment-300 px-3 outline-none focus:border-emerald-700"
+                className={INPUT_CLS}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block font-semibold text-ink-700">Tahun Lahir (M)</label>
+                <label className="mb-1 block font-semibold text-fg-secondary">Lahir (M)</label>
                 <input
                   type="number"
                   value={birthYear}
                   onChange={(e) => setBirthYear(e.target.value)}
                   placeholder="1813"
-                  className="h-9 w-full rounded-lg border border-parchment-300 px-3"
+                  className={INPUT_CLS}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-ink-700">Tahun Wafat (M)</label>
+                <label className="mb-1 block font-semibold text-fg-secondary">Wafat (M)</label>
                 <input
                   type="number"
                   value={deathYear}
                   onChange={(e) => setDeathYear(e.target.value)}
                   placeholder="1897"
-                  className="h-9 w-full rounded-lg border border-parchment-300 px-3"
+                  className={INPUT_CLS}
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink-700">Rentang Hijriah</label>
+              <label className="mb-1 block font-semibold text-fg-secondary">Rentang Hijriah</label>
               <input
                 type="text"
                 value={hijriSpan}
                 onChange={(e) => setHijriSpan(e.target.value)}
                 placeholder="1230–1314 H"
-                className="h-9 w-full rounded-lg border border-parchment-300 px-3"
+                className={INPUT_CLS}
               />
             </div>
           </div>
 
-          {/* Bio Editor */}
           <div>
-            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-950">
+            <h2 className="mb-2 text-xs font-bold tracking-wide text-fg uppercase">
               Biografi &amp; Rihlah Keilmuan
             </h2>
             <TiptapEditor initialHtml={bio.html} onChange={setBio} />
           </div>
 
-          {/* Works Management (when editing existing record) */}
           {initialUlama ? (
-            <div className="space-y-3 rounded-xl border border-parchment-300 bg-white p-5 text-xs shadow-xs">
+            <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs sm:p-5">
               <div className="flex items-center gap-2">
-                <BookPlus className="h-4 w-4 text-emerald-900" />
-                <h2 className="font-serif text-lg font-semibold text-emerald-950">
+                <BookPlus className="h-4 w-4 text-brand" />
+                <h2 className="font-serif text-lg font-semibold text-fg">
                   Karya Kitab &amp; Manuskrip ({initialUlama.works.length})
                 </h2>
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-5">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 <input
                   type="text"
                   value={workTitleLatin}
                   onChange={(e) => setWorkTitleLatin(e.target.value)}
                   placeholder="Judul Latin"
-                  className="h-9 rounded-lg border border-parchment-300 px-2.5 sm:col-span-2"
+                  className={`${INPUT_CLS} lg:col-span-2`}
                 />
                 <input
                   type="text"
@@ -393,19 +393,19 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   value={workTitleAr}
                   onChange={(e) => setWorkTitleAr(e.target.value)}
                   placeholder="العنوان العربي"
-                  className="font-arab h-9 rounded-lg border border-parchment-300 px-2.5 text-right"
+                  className="font-arab h-9 w-full rounded-lg border border-line bg-surface-soft px-2.5 text-right text-fg placeholder:text-fg-muted outline-none focus:border-brand"
                 />
                 <input
                   type="text"
                   value={workField}
                   onChange={(e) => setWorkField(e.target.value)}
                   placeholder="Bidang (Fikih)"
-                  className="h-9 rounded-lg border border-parchment-300 px-2.5"
+                  className={INPUT_CLS}
                 />
                 <select
                   value={workType}
                   onChange={(e) => setWorkType(e.target.value as typeof workType)}
-                  className="h-9 rounded-lg border border-parchment-300 bg-white px-2"
+                  className={INPUT_CLS}
                 >
                   <option value="kitab_cetak">Kitab Cetak</option>
                   <option value="manuskrip">Manuskrip</option>
@@ -413,54 +413,55 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   <option value="terjemah">Terjemah</option>
                 </select>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   type="text"
                   value={workYear}
                   onChange={(e) => setWorkYear(e.target.value)}
                   placeholder="Tahun tulis (opsional)"
-                  className="h-9 w-48 rounded-lg border border-parchment-300 px-2.5"
+                  className="h-9 w-48 rounded-lg border border-line bg-surface-soft px-2.5 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-brand"
                 />
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   disabled={isPending || !workTitleLatin.trim()}
                   onClick={handleAddWork}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg bg-emerald-900 px-4 font-semibold text-parchment-50 disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Tambah Karya
-                </button>
+                </Button>
               </div>
 
               {initialUlama.works.length > 0 ? (
-                <ul className="divide-y divide-parchment-200 pt-2">
+                <ul className="divide-y divide-line pt-2">
                   {initialUlama.works.map((w) => (
                     <li key={w.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div>
-                        <strong className="text-emerald-950">{w.titleLatin}</strong>
+                      <div className="min-w-0">
+                        <strong className="text-fg">{w.titleLatin}</strong>
                         {w.titleAr ? (
-                          <span lang="ar" dir="rtl" className="font-arab ml-2 text-ink-600">
+                          <span lang="ar" dir="rtl" className="font-arab ml-2 text-fg-secondary">
                             {w.titleAr}
                           </span>
                         ) : null}
-                        <p className="text-[11px] text-ink-500">
+                        <p className="text-[11px] text-fg-muted">
                           {w.field} · {w.workType}
                           {w.yearWritten ? ` · ${w.yearWritten}` : ''}
                         </p>
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-8 w-8 rounded-lg border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/15"
                         onClick={() =>
                           startTransition(async () => {
                             await deleteUlamaWorkAction(w.id, initialUlama.id);
+                            toast.success('Karya dihapus.');
                             router.refresh();
                           })
                         }
-                        className="rounded-md border border-red-200 p-1.5 text-red-700 hover:bg-red-50"
                         aria-label={`Hapus ${w.titleLatin}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -469,21 +470,20 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
           ) : null}
         </div>
 
-        {/* Right Sidebar: Local Regions & Sanad */}
         <aside className="space-y-4">
-          <div className="space-y-3 rounded-xl border border-parchment-300 bg-white p-4 text-xs shadow-xs">
-            <h2 className="font-bold uppercase tracking-wide text-emerald-950">
+          <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs">
+            <h2 className="font-bold tracking-wide text-fg uppercase">
               Domisili Bertingkat (DB Lokal)
             </h2>
             {provinces.length === 0 ? (
-              <p className="rounded-lg bg-amber-50 p-2.5 text-[11px] text-amber-900">
+              <p className="rounded-lg border border-amber-300/60 bg-amber-50 p-2.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
                 Tabel wilayah lokal kosong. Jalankan <code>bun run regions:sync</code> untuk mengisi
-                data dari <code>wilayah.id</code> ke PostgreSQL.
+                data ke PostgreSQL.
               </p>
             ) : null}
 
             <div>
-              <label className="mb-1 block font-medium text-ink-700">Provinsi</label>
+              <label className="mb-1 block font-medium text-fg-secondary">Provinsi</label>
               <select
                 value={provinceId}
                 onChange={(e) => {
@@ -495,7 +495,7 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   setDistricts([]);
                   setVillages([]);
                 }}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2.5"
+                className={INPUT_CLS}
               >
                 <option value="">— Pilih Provinsi —</option>
                 {provinces.map((p) => (
@@ -507,7 +507,7 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-ink-700">Kabupaten / Kota</label>
+              <label className="mb-1 block font-medium text-fg-secondary">Kabupaten / Kota</label>
               <select
                 value={regencyId}
                 disabled={!provinceId}
@@ -518,7 +518,7 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   setDistricts([]);
                   setVillages([]);
                 }}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2.5 disabled:bg-parchment-100"
+                className={INPUT_CLS}
               >
                 <option value="">— Pilih Kab/Kota —</option>
                 {regencies.map((r) => (
@@ -530,7 +530,7 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-ink-700">Kecamatan</label>
+              <label className="mb-1 block font-medium text-fg-secondary">Kecamatan</label>
               <select
                 value={districtId}
                 disabled={!regencyId}
@@ -539,7 +539,7 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                   setVillageId('');
                   setVillages([]);
                 }}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2.5 disabled:bg-parchment-100"
+                className={INPUT_CLS}
               >
                 <option value="">— Pilih Kecamatan —</option>
                 {districts.map((d) => (
@@ -551,12 +551,12 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-ink-700">Desa / Kelurahan</label>
+              <label className="mb-1 block font-medium text-fg-secondary">Desa / Kelurahan</label>
               <select
                 value={villageId}
                 disabled={!districtId}
                 onChange={(e) => setVillageId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2.5 disabled:bg-parchment-100"
+                className={INPUT_CLS}
               >
                 <option value="">— Pilih Desa/Kel —</option>
                 {villages.map((v) => (
@@ -568,12 +568,10 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
             </div>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-parchment-300 bg-white p-4 text-xs shadow-xs">
-            <h2 className="font-bold uppercase tracking-wide text-emerald-950">
-              Bidang &amp; Media
-            </h2>
+          <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs">
+            <h2 className="font-bold tracking-wide text-fg uppercase">Bidang &amp; Media</h2>
             <div>
-              <label className="mb-1 block font-medium text-ink-700">
+              <label className="mb-1 block font-medium text-fg-secondary">
                 Bidang Keilmuan (pisahkan koma)
               </label>
               <input
@@ -581,43 +579,41 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                 value={fieldsInput}
                 onChange={(e) => setFieldsInput(e.target.value)}
                 placeholder="Fikih, Tafsir, Tasawuf"
-                className="h-9 w-full rounded-lg border border-parchment-300 px-2.5"
+                className={INPUT_CLS}
               />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-ink-700">URL Potret</label>
+              <label className="mb-1 block font-medium text-fg-secondary">URL Potret</label>
               <input
                 type="text"
                 value={portraitKey}
                 onChange={(e) => setPortraitKey(e.target.value)}
                 placeholder="/images/portrait-ulama-1.jpg"
-                className="h-9 w-full rounded-lg border border-parchment-300 px-2.5"
+                className={INPUT_CLS}
               />
             </div>
-            <label className="flex items-center gap-2 font-medium text-ink-700">
+            <label className="flex items-center gap-2 font-medium text-fg-secondary">
               <input
                 type="checkbox"
                 checked={isFeatured}
                 onChange={(e) => setIsFeatured(e.target.checked)}
-                className="h-4 w-4 accent-emerald-900"
+                className="h-4 w-4 accent-[#0c3b2e] dark:accent-[#2ea07d]"
               />
               Tokoh Pilihan Beranda
             </label>
           </div>
 
           {initialUlama ? (
-            <div className="space-y-3 rounded-xl border border-parchment-300 bg-white p-4 text-xs shadow-xs">
+            <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs">
               <div className="flex items-center gap-1.5">
-                <GitBranch className="h-4 w-4 text-emerald-900" />
-                <h2 className="font-bold uppercase tracking-wide text-emerald-950">
-                  Jejaring Sanad
-                </h2>
+                <GitBranch className="h-4 w-4 text-brand" />
+                <h2 className="font-bold tracking-wide text-fg uppercase">Jejaring Sanad</h2>
               </div>
 
               <select
                 value={sanadDirection}
                 onChange={(e) => setSanadDirection(e.target.value as typeof sanadDirection)}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2"
+                className={INPUT_CLS}
               >
                 <option value="student_of">Belajar kepada (Guru)</option>
                 <option value="teacher_of">Mengajar (Murid)</option>
@@ -625,7 +621,7 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
               <select
                 value={peerUlamaId}
                 onChange={(e) => setPeerUlamaId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2"
+                className={INPUT_CLS}
               >
                 <option value="">— Pilih Tokoh —</option>
                 {ulamaOptions
@@ -641,37 +637,38 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                 value={sanadField}
                 onChange={(e) => setSanadField(e.target.value)}
                 placeholder="Bidang sanad"
-                className="h-9 w-full rounded-lg border border-parchment-300 px-2.5"
+                className={INPUT_CLS}
               />
-              <button
-                type="button"
+              <Button
+                className="w-full"
+                size="sm"
                 disabled={isPending || !peerUlamaId}
                 onClick={handleAddSanad}
-                className="h-9 w-full rounded-lg bg-emerald-900 font-semibold text-parchment-50 disabled:opacity-50"
               >
                 Tambah Relasi Sanad
-              </button>
+              </Button>
 
               {[...initialUlama.sanadAsStudent, ...initialUlama.sanadAsTeacher].map((link) => (
                 <div
                   key={link.id}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-parchment-50 p-2"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-soft p-2"
                 >
-                  <div>
-                    <strong className="block text-[11px] text-emerald-950">
+                  <div className="min-w-0">
+                    <strong className="block truncate text-[11px] text-fg">
                       {link.teacherName} → {link.studentName}
                     </strong>
-                    <span className="text-[10.5px] text-ink-500">{link.sanadField}</span>
+                    <span className="text-[10.5px] text-fg-muted">{link.sanadField}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() =>
                       startTransition(async () => {
                         await deleteSanadRelationAction(link.id, initialUlama.id);
+                        toast.success('Relasi sanad dihapus.');
                         router.refresh();
                       })
                     }
-                    className="text-red-600 hover:text-red-800"
+                    className="cursor-pointer text-rose-600 hover:text-rose-800 dark:text-rose-400"
                     aria-label="Hapus relasi sanad"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -682,6 +679,17 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
           ) : null}
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={deleteUlamaOpen}
+        onOpenChange={setDeleteUlamaOpen}
+        tone="danger"
+        title={`Hapus profil "${fullName || 'ulama ini'}"?`}
+        description="Profil tokoh beserta relasi karya dan sanadnya akan dihapus permanen dari PostgreSQL."
+        confirmLabel="Ya, Hapus Profil"
+        loading={isPending}
+        onConfirm={confirmDeleteUlama}
+      />
     </div>
   );
 }

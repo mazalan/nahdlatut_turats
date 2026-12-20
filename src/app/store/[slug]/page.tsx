@@ -49,19 +49,19 @@ export default async function ProductDetailPage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify([productLd, breadcrumbLd]) }}
       />
       <main className="mx-auto max-w-[1320px] px-5 py-9">
-        <div className="mb-5 text-xs text-ink-500">
-          <Link href="/" className="hover:text-emerald-900">
+        <div className="mb-5 text-xs text-fg-muted">
+          <Link href="/" className="hover:text-brand">
             Beranda
           </Link>{' '}
           ›{' '}
-          <Link href="/store" className="hover:text-emerald-900">
+          <Link href="/store" className="hover:text-brand">
             Store
           </Link>{' '}
-          › <span className="font-semibold text-emerald-900">{product.title}</span>
+          › <span className="font-semibold text-brand">{product.title}</span>
         </div>
 
         <div className="grid items-start gap-7 lg:grid-cols-2">
-          <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gold-400 bg-emerald-950 p-10">
+          <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gold-400/70 bg-emerald-950 p-8 sm:p-10">
             <div className="flex h-72 w-56 flex-col items-center justify-center rounded-lg border border-gold-400 bg-gradient-to-br from-[#13503e] to-[#092b21] p-6 text-center text-gold-300 shadow-2xl">
               <span lang="ar" dir="rtl" className="font-arab text-3xl leading-relaxed">
                 {product.arabicTitle}
@@ -72,16 +72,17 @@ export default async function ProductDetailPage({ params }: PageProps) {
             </div>
           </div>
 
-          <div className="space-y-4 rounded-2xl border border-parchment-300 bg-parchment-50 p-7 shadow-sm">
-            <span className="inline-block rounded-full bg-gold-soft px-3 py-0.5 text-[11px] font-bold text-[#8a5a10]">
+          <div className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-7">
+            <span className="inline-block rounded-full bg-accent-gold-soft px-3 py-0.5 text-[11px] font-bold text-accent-gold">
               {product.badge} · {product.category}
             </span>
-            <h1 className="font-serif text-3xl font-semibold text-emerald-950">{product.title}</h1>
-            <p className="text-xs text-ink-500">
-              Pengarang: <strong className="text-ink-900">{product.author}</strong> ·{' '}
-              {product.pages}
+            <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
+              {product.title}
+            </h1>
+            <p className="text-xs text-fg-muted">
+              Pengarang: <strong className="text-fg">{product.author}</strong> · {product.pages}
             </p>
-            <p className="text-sm leading-relaxed text-ink-700">{product.description}</p>
+            <p className="text-sm leading-relaxed text-fg-secondary">{product.description}</p>
             <ProductDetailClient product={product} />
           </div>
         </div>

@@ -55,15 +55,15 @@ export default async function ManuscriptDetailPage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify([bookLd, breadcrumbLd]) }}
       />
       <main className="mx-auto max-w-[1320px] px-5 py-7">
-        <div className="mb-4 text-xs text-ink-500">
-          <Link href="/" className="hover:text-emerald-900">
+        <div className="mb-4 text-xs text-fg-muted">
+          <Link href="/" className="hover:text-brand">
             Beranda
           </Link>{' '}
           ›{' '}
-          <Link href="/pustaka" className="hover:text-emerald-900">
+          <Link href="/pustaka" className="hover:text-brand">
             Pustaka Digital
           </Link>{' '}
-          › <span className="font-semibold text-emerald-900">{manuscript.inventoryCode}</span>
+          › <span className="font-semibold text-brand">{manuscript.inventoryCode}</span>
         </div>
         <h1 className="sr-only">{manuscript.title}</h1>
         <ManuscriptViewerClient manuscript={manuscript} />

@@ -59,9 +59,9 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
   return (
     <div className="space-y-6">
       {/* Control Bar */}
-      <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0">
             {(
               [
                 { id: 'latin', label: 'Indeks A–Z' },
@@ -78,10 +78,10 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                   setTab(t.id);
                   setActiveKey('ALL');
                 }}
-                className={`h-9 rounded-full px-4 text-xs font-semibold transition ${
+                className={`h-9 shrink-0 cursor-pointer rounded-full px-4 text-xs font-semibold transition ${
                   tab === t.id
-                    ? 'bg-emerald-900 text-parchment-50'
-                    : 'border border-parchment-300 bg-white text-ink-700 hover:bg-parchment-100'
+                    ? 'bg-brand text-brand-fg'
+                    : 'border border-line bg-surface-soft text-fg-secondary hover:bg-surface-elevated hover:text-fg'
                 }`}
               >
                 {t.label}
@@ -90,26 +90,26 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-500" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-fg-muted" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari ulama, kitab, أو اسم عربي…"
-              className="h-9 w-full rounded-full border border-parchment-300 bg-white pr-3 pl-9 text-xs outline-none focus:border-emerald-700"
+              className="h-9 w-full rounded-full border border-line bg-surface-soft pr-3 pl-9 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
             />
           </div>
         </div>
 
         {/* Sub-Filter Pills */}
-        <div className="mt-4 flex flex-wrap gap-1.5 border-t border-parchment-200 pt-4">
+        <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-4">
           <button
             type="button"
             onClick={() => setActiveKey('ALL')}
-            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+            className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
               activeKey === 'ALL'
                 ? 'bg-gold-500 text-emerald-950'
-                : 'bg-white text-ink-700 ring-1 ring-parchment-300'
+                : 'border border-line bg-surface-soft text-fg-secondary hover:text-fg'
             }`}
           >
             Semua ({payload.entries.length})
@@ -121,10 +121,10 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                   key={letter}
                   type="button"
                   onClick={() => setActiveKey(letter)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                     activeKey === letter
                       ? 'bg-gold-500 text-emerald-950'
-                      : 'bg-white text-ink-700 ring-1 ring-parchment-300'
+                      : 'border border-line bg-surface-soft text-fg-secondary hover:text-fg'
                   }`}
                 >
                   {letter}
@@ -139,10 +139,10 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                   type="button"
                   lang="ar"
                   onClick={() => setActiveKey(letter)}
-                  className={`font-arab rounded-md px-2.5 py-0.5 text-sm font-semibold ${
+                  className={`font-arab cursor-pointer rounded-md px-2.5 py-0.5 text-sm font-semibold transition ${
                     activeKey === letter
                       ? 'bg-gold-500 text-emerald-950'
-                      : 'bg-white text-ink-700 ring-1 ring-parchment-300'
+                      : 'border border-line bg-surface-soft text-fg-secondary hover:text-fg'
                   }`}
                 >
                   {letter}
@@ -156,10 +156,10 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                   key={p.name}
                   type="button"
                   onClick={() => setActiveKey(p.name)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                     activeKey === p.name
                       ? 'bg-gold-500 text-emerald-950'
-                      : 'bg-white text-ink-700 ring-1 ring-parchment-300'
+                      : 'border border-line bg-surface-soft text-fg-secondary hover:text-fg'
                   }`}
                 >
                   {p.name} ({p.count})
@@ -173,10 +173,10 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                   key={c.century}
                   type="button"
                   onClick={() => setActiveKey(String(c.century))}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                     activeKey === String(c.century)
                       ? 'bg-gold-500 text-emerald-950'
-                      : 'bg-white text-ink-700 ring-1 ring-parchment-300'
+                      : 'border border-line bg-surface-soft text-fg-secondary hover:text-fg'
                   }`}
                 >
                   Abad ke-{c.century} ({c.count})
@@ -190,10 +190,10 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                   key={f.field}
                   type="button"
                   onClick={() => setActiveKey(f.field)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                     activeKey === f.field
                       ? 'bg-gold-500 text-emerald-950'
-                      : 'bg-white text-ink-700 ring-1 ring-parchment-300'
+                      : 'border border-line bg-surface-soft text-fg-secondary hover:text-fg'
                   }`}
                 >
                   {f.field} ({f.count})
@@ -208,29 +208,29 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
         {filtered.map((entry) => (
           <article
             key={entry.slug}
-            className="flex flex-col justify-between rounded-2xl border border-parchment-300 bg-white p-5 shadow-xs transition hover:border-gold-400"
+            className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:border-line-strong"
           >
             <div>
-              <div className="flex items-start justify-between gap-3">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
                   <Link
                     href={`/ulama/${entry.slug}`}
-                    className="font-serif text-xl font-semibold text-emerald-950 hover:text-emerald-700"
+                    className="font-serif text-xl font-semibold text-fg transition hover:text-brand"
                   >
                     {entry.fullName}
                   </Link>
                   {entry.epithet ? (
-                    <p className="text-xs italic text-[#8a5a10]">{entry.epithet}</p>
+                    <p className="text-xs italic text-accent-gold">{entry.epithet}</p>
                   ) : null}
                 </div>
                 {entry.arabicName ? (
-                  <span lang="ar" dir="rtl" className="font-arab text-base text-emerald-900">
+                  <span lang="ar" dir="rtl" className="font-arab text-base text-brand">
                     {entry.arabicName}
                   </span>
                 ) : null}
               </div>
 
-              <p className="mt-2 text-xs text-ink-500">
+              <p className="mt-2 text-xs text-fg-muted">
                 {[entry.regencyName, entry.provinceName].filter(Boolean).join(', ')} ·{' '}
                 {entry.spanLabel}
                 {entry.century ? ` · Abad ${entry.century}` : ''}
@@ -240,7 +240,7 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
                 {entry.fields.map((f) => (
                   <span
                     key={f}
-                    className="rounded-full bg-emerald-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-900"
+                    className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-brand"
                   >
                     {f}
                   </span>
@@ -248,15 +248,15 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
               </div>
 
               {entry.works.length > 0 ? (
-                <div className="mt-4 border-t border-dashed border-parchment-200 pt-3">
-                  <p className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-500">
+                <div className="mt-4 border-t border-dashed border-line pt-3">
+                  <p className="mb-1.5 text-[10.5px] font-bold tracking-wide text-fg-muted uppercase">
                     Karya Utama ({entry.works.length})
                   </p>
-                  <ul className="space-y-1 text-xs text-ink-700">
+                  <ul className="space-y-1 text-xs text-fg-secondary">
                     {entry.works.slice(0, 4).map((w) => (
                       <li key={w.titleLatin} className="flex items-center justify-between gap-2">
-                        <span>• {w.titleLatin}</span>
-                        <span className="text-[10.5px] text-ink-500">{w.field}</span>
+                        <span className="min-w-0 truncate">• {w.titleLatin}</span>
+                        <span className="shrink-0 text-[10.5px] text-fg-muted">{w.field}</span>
                       </li>
                     ))}
                   </ul>
@@ -267,7 +267,7 @@ export function UlamaIndexClient({ payload }: UlamaIndexClientProps) {
             <div className="mt-4 flex justify-end">
               <Link
                 href={`/ulama/${entry.slug}`}
-                className="text-xs font-semibold text-emerald-800 hover:underline"
+                className="text-xs font-semibold text-brand hover:underline"
               >
                 Lihat Biografi &amp; Sanad →
               </Link>

@@ -16,11 +16,14 @@ export default async function AdminMediaPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-serif text-2xl font-semibold text-emerald-950 sm:text-3xl">
+      <div className="border-b border-line pb-4">
+        <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
+          CMS &amp; Redaksi · Cloudflare R2
+        </p>
+        <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
           Media Library (Cloudflare R2)
         </h1>
-        <p className="mt-1 text-xs text-ink-500">
+        <p className="mt-1 text-xs text-fg-muted">
           Penyimpanan non-executable ber-UUID dengan verifikasi <strong>magic bytes</strong> di sisi
           server.
         </p>

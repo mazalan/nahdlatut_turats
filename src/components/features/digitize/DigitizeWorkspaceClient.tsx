@@ -45,7 +45,11 @@ interface DigitizeWorkspaceClientProps {
 const PAGE_STATUS_META: Readonly<
   Record<DigitizationPageRow['status'], { label: string; dot: string; badge: string }>
 > = {
-  queued: { label: 'Antre OCR', dot: 'bg-parchment-300', badge: 'bg-parchment-200 text-ink-700' },
+  queued: {
+    label: 'Antre OCR',
+    dot: 'bg-fg-muted/50',
+    badge: 'bg-surface-elevated text-fg-secondary',
+  },
   processing: { label: 'Memproses', dot: 'bg-amber-400 animate-pulse', badge: 'bg-amber-100 text-amber-900' },
   ocr_done: { label: 'Hasil OCR', dot: 'bg-sky-500', badge: 'bg-sky-100 text-sky-900' },
   reviewed: { label: 'Tersahihkan', dot: 'bg-emerald-600', badge: 'bg-emerald-soft text-emerald-900' },
@@ -510,7 +514,7 @@ export function DigitizeWorkspaceClient({
             type="button"
             disabled={!isR2Ready || Boolean(uploadingState)}
             onClick={() => pdfInputRef.current?.click()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-parchment-300 bg-parchment-50 px-3 font-semibold text-emerald-950 hover:border-gold-400 disabled:opacity-45"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3 font-semibold text-fg hover:border-accent-gold disabled:opacity-45"
           >
             <Upload className="h-3.5 w-3.5" />
             Upload PDF
@@ -520,7 +524,7 @@ export function DigitizeWorkspaceClient({
             type="button"
             disabled={!isR2Ready || Boolean(uploadingState)}
             onClick={() => imageInputRef.current?.click()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-parchment-300 bg-parchment-50 px-3 font-semibold text-emerald-950 hover:border-gold-400 disabled:opacity-45"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3 font-semibold text-fg hover:border-accent-gold disabled:opacity-45"
           >
             <ImagePlus className="h-3.5 w-3.5" />
             Upload Scan
@@ -588,7 +592,7 @@ export function DigitizeWorkspaceClient({
 
       {/* Upload Progress Banner */}
       {uploadingState ? (
-        <div className="rounded-xl border border-gold-300 bg-gold-soft/60 px-4 py-3 text-xs text-emerald-950">
+        <div className="rounded-xl border border-gold-400/50 bg-accent-gold-soft px-4 py-3 text-xs text-fg">
           <div className="mb-1.5 flex items-center justify-between font-semibold">
             <span className="inline-flex items-center gap-2">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -598,7 +602,7 @@ export function DigitizeWorkspaceClient({
               {uploadingState.current}/{uploadingState.total}
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-white/80">
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface">
             <div
               className="h-full rounded-full bg-emerald-800 transition-all"
               style={{
@@ -661,18 +665,18 @@ export function DigitizeWorkspaceClient({
       ) : (
         <>
           {/* Mobile pane toggle */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-parchment-300 bg-parchment-50 p-1 text-xs font-semibold lg:hidden">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-soft p-1 text-xs font-semibold lg:hidden">
             <button
               type="button"
               onClick={() => setMobilePane('scan')}
-              className={`rounded-lg py-2 ${mobilePane === 'scan' ? 'bg-emerald-900 text-parchment-50' : 'text-ink-700'}`}
+              className={`cursor-pointer rounded-lg py-2 ${mobilePane === 'scan' ? 'bg-brand text-brand-fg' : 'text-fg-secondary'}`}
             >
               Scan Asli (Hlm {activePage.pageNumber})
             </button>
             <button
               type="button"
               onClick={() => setMobilePane('editor')}
-              className={`rounded-lg py-2 ${mobilePane === 'editor' ? 'bg-emerald-900 text-parchment-50' : 'text-ink-700'}`}
+              className={`cursor-pointer rounded-lg py-2 ${mobilePane === 'editor' ? 'bg-brand text-brand-fg' : 'text-fg-secondary'}`}
             >
               Editor Pentashihan
             </button>
@@ -681,7 +685,7 @@ export function DigitizeWorkspaceClient({
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* LEFT: Scan Viewer (Zoom, Pan, Rotate, Contrast, Brightness) */}
             <section
-              className={`flex flex-col overflow-hidden rounded-2xl border border-parchment-300 bg-[#1a1d1b] shadow-sm ${
+              className={`flex flex-col overflow-hidden rounded-2xl border border-line bg-[#1a1d1b] shadow-sm ${
                 mobilePane === 'editor' ? 'hidden lg:flex' : 'flex'
               }`}
             >
@@ -810,12 +814,12 @@ export function DigitizeWorkspaceClient({
                     {PAGE_STATUS_META[activePage.status].label}
                   </span>
                   {activePage.ocrModelUsed ? (
-                    <span className="font-mono text-[10.5px] text-ink-500">
+                    <span className="font-mono text-[10.5px] text-fg-muted">
                       {activePage.ocrModelUsed}
                     </span>
                   ) : null}
                   {isDirty ? (
-                    <span className="text-[10.5px] font-semibold text-amber-700">
+                    <span className="text-[10.5px] font-semibold text-amber-600 dark:text-amber-400">
                       • Belum disimpan
                     </span>
                   ) : null}
@@ -825,7 +829,7 @@ export function DigitizeWorkspaceClient({
                   type="button"
                   disabled={singleOcrBusy || queueRunning || !visionModelLabel || !isR2Ready}
                   onClick={() => void handleReOcrCurrent()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-parchment-300 bg-parchment-50 px-3 text-[11px] font-semibold text-emerald-950 hover:border-gold-400 disabled:opacity-45"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3 text-[11px] font-semibold text-fg hover:border-accent-gold disabled:opacity-45"
                 >
                   {singleOcrBusy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -858,7 +862,7 @@ export function DigitizeWorkspaceClient({
                           setUncertainWords((prev) => prev.filter((_, i) => i !== idx));
                           setIsDirty(true);
                         }}
-                        className="font-arab rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-sm text-amber-950 hover:bg-amber-100"
+                        className="font-arab cursor-pointer rounded-full border border-amber-300/70 bg-surface px-2.5 py-0.5 text-sm text-fg hover:bg-amber-500/15"
                       >
                         {word} ×
                       </button>

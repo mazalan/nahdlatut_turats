@@ -33,10 +33,8 @@ export default function ContributorSignupPage() {
       <main className="mx-auto grid max-w-[1320px] gap-6 px-5 py-9 lg:grid-cols-[1fr_300px]">
         <ContributorWizardClient />
         <aside className="space-y-5">
-          <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 text-xs leading-relaxed text-ink-700">
-            <h2 className="font-serif mb-2.5 text-lg font-semibold text-emerald-950">
-              Alur Verifikasi
-            </h2>
+          <div className="rounded-2xl border border-line bg-surface p-5 text-xs leading-relaxed text-fg-secondary">
+            <h2 className="font-serif mb-2.5 text-lg font-semibold text-fg">Alur Verifikasi</h2>
             <ol className="list-decimal space-y-1.5 pl-4">
               <li>Daftar Online (validasi Zod)</li>
               <li>Review Tim Ahli (3–5 hari)</li>

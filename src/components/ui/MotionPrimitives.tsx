@@ -160,7 +160,7 @@ export function SlidingTabs<T extends string>({
               <span
                 className={cn(
                   'relative z-10 rounded-full px-1.5 py-0.5 text-[10px] leading-none',
-                  active ? 'bg-white/20 text-brand-fg' : 'bg-surface text-fg-muted',
+                  active ? 'bg-black/15 text-brand-fg' : 'bg-surface text-fg-muted',
                 )}
               >
                 {item.badge}

@@ -14,10 +14,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import {
-  MAKTABAH_CATEGORIES,
-  MAKTABAH_RUMPUN,
-} from '@/lib/maktabah/categories';
+import { MAKTABAH_CATEGORIES, MAKTABAH_RUMPUN } from '@/lib/maktabah/categories';
 import type { UnifiedDiscoveryItem } from '@/lib/maktabah/discovery';
 import { hasDistinctLatinTitle, isArabicDominant } from '@/lib/maktabah/info-parser';
 import type { CatalogBookCard, MaktabahCategorySummary } from '@/lib/maktabah/reader-service';
@@ -45,7 +42,7 @@ function BookCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="flex flex-col rounded-2xl border border-parchment-300/80 bg-white p-4 shadow-xs"
+      className="flex flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs"
     >
       <div className="skeleton-shimmer aspect-[3/4.15] w-full rounded-r-xl rounded-l-[4px]" />
       <div className="mt-4 space-y-2.5">
@@ -53,7 +50,7 @@ function BookCardSkeleton() {
         <div className="skeleton-shimmer ml-auto h-4 w-3/5 rounded" />
         <div className="skeleton-shimmer ml-auto h-3 w-1/2 rounded" />
       </div>
-      <div className="mt-4 flex items-center justify-between border-t border-parchment-200 pt-2.5">
+      <div className="mt-4 flex items-center justify-between border-t border-line pt-2.5">
         <div className="skeleton-shimmer h-3 w-16 rounded" />
         <div className="skeleton-shimmer h-3 w-12 rounded" />
       </div>
@@ -79,7 +76,6 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
-  // Debounce live auto-search (280ms)
   useEffect(() => {
     const id = window.setTimeout(() => {
       const next = query.trim();
@@ -104,19 +100,12 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
     selectedCategory === 'ALL' &&
     debouncedQuery.length === 0;
 
-  // Server-side paginated SQL catalog query (scales to 8,609+ books effortlessly)
   const {
     data: catalogPage,
     isFetching: isFetchingCatalog,
     isPlaceholderData,
   } = useQuery({
-    queryKey: [
-      'maktabah-books',
-      page,
-      selectedRumpun,
-      selectedCategory,
-      debouncedQuery,
-    ],
+    queryKey: ['maktabah-books', page, selectedRumpun, selectedCategory, debouncedQuery],
     initialData: isDefaultView ? initialData : undefined,
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
@@ -138,7 +127,6 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
   const activeCatalog = catalogPage ?? initialData;
   const categoryCounts = activeCatalog.categoryCounts;
 
-  // Group 40 categories into 7 Rumpun accordion sections with aggregated SQL counts
   const rumpunGroups = useMemo(() => {
     return MAKTABAH_RUMPUN.map((r) => {
       const allowed = new Set<number>(r.categoryIds);
@@ -151,7 +139,6 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
     });
   }, [categories, catIdToShamelaId, categoryCounts]);
 
-  // Silent background federated lookup when user types >= 2 chars on page 1
   const activeShamelaCatId =
     selectedCategory !== 'ALL' ? catIdToShamelaId.get(selectedCategory) : undefined;
 
@@ -168,7 +155,6 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
     },
   });
 
-  // Merge paginated SQL books with silent page-1 remote hits (deduplicated cleanly)
   const displayedItems: UnifiedDiscoveryItem[] = useMemo(() => {
     const localItems: UnifiedDiscoveryItem[] = activeCatalog.items.map((b) => ({
       key: `local-${b.slug}`,
@@ -206,10 +192,10 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
 
   const activeRumpunLabel =
     selectedRumpun !== 'ALL'
-      ? MAKTABAH_RUMPUN.find((r) => r.id === selectedRumpun)?.label ?? null
+      ? (MAKTABAH_RUMPUN.find((r) => r.id === selectedRumpun)?.label ?? null)
       : null;
   const activeCatLabel =
-    selectedCategory !== 'ALL' ? catById.get(selectedCategory)?.nameId ?? null : null;
+    selectedCategory !== 'ALL' ? (catById.get(selectedCategory)?.nameId ?? null) : null;
 
   const showTopProgress = isFetchingCatalog || isSearchingRemote || openingKey !== null;
   const showSkeletonGrid = isFetchingCatalog && (isPlaceholderData || !catalogPage);
@@ -305,18 +291,18 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
       <button
         type="button"
         onClick={handleSelectAll}
-        className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+        className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
           selectedRumpun === 'ALL' && selectedCategory === 'ALL'
-            ? 'bg-emerald-900 text-parchment-50 shadow-xs'
-            : 'bg-parchment-100/70 text-emerald-950 hover:bg-parchment-200/80'
+            ? 'bg-brand text-brand-fg shadow-xs'
+            : 'bg-surface-elevated text-fg hover:bg-brand-soft'
         }`}
       >
         <span>Semua Rumpun &amp; Kategori</span>
         <span
           className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
             selectedRumpun === 'ALL' && selectedCategory === 'ALL'
-              ? 'bg-white/20 text-parchment-50'
-              : 'bg-white text-ink-600'
+              ? 'bg-black/15 text-brand-fg dark:bg-black/25'
+              : 'bg-surface text-fg-secondary'
           }`}
         >
           {activeCatalog.totalAll.toLocaleString('id-ID')}
@@ -330,16 +316,16 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
         return (
           <div
             key={rumpun.id}
-            className="overflow-hidden rounded-xl border border-parchment-200/90 bg-white"
+            className="overflow-hidden rounded-xl border border-line bg-surface-soft"
           >
             <div className="flex items-stretch">
               <button
                 type="button"
                 onClick={() => handleSelectRumpun(rumpun.id)}
-                className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left transition ${
+                className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left transition ${
                   isRumpunSelected
-                    ? 'bg-emerald-900/95 text-parchment-50'
-                    : 'text-emerald-950 hover:bg-parchment-50'
+                    ? 'bg-brand text-brand-fg'
+                    : 'text-fg hover:bg-surface-elevated'
                 }`}
               >
                 <div className="min-w-0">
@@ -348,7 +334,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                     lang="ar"
                     dir="rtl"
                     className={`font-arab truncate text-[11px] leading-snug ${
-                      isRumpunSelected ? 'text-gold-300' : 'text-ink-500'
+                      isRumpunSelected ? 'text-brand-fg/90' : 'text-fg-muted'
                     }`}
                   >
                     {rumpun.labelAr}
@@ -357,8 +343,8 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                 <span
                   className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
                     isRumpunSelected
-                      ? 'bg-white/20 text-parchment-50'
-                      : 'bg-parchment-100 text-ink-600'
+                      ? 'bg-black/15 text-brand-fg dark:bg-black/25'
+                      : 'bg-surface-elevated text-fg-secondary'
                   }`}
                 >
                   {total.toLocaleString('id-ID')}
@@ -370,10 +356,10 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                 onClick={() => handleToggleRumpun(rumpun.id)}
                 aria-expanded={isOpen}
                 aria-label={`${isOpen ? 'Tutup' : 'Buka'} kategori ${rumpun.label}`}
-                className={`flex w-8 shrink-0 items-center justify-center border-l transition ${
+                className={`flex w-9 shrink-0 cursor-pointer items-center justify-center border-l transition ${
                   isRumpunSelected
-                    ? 'border-white/15 bg-emerald-900/95 text-parchment-50 hover:bg-emerald-800'
-                    : 'border-parchment-200 text-ink-500 hover:bg-parchment-100'
+                    ? 'border-black/15 bg-brand text-brand-fg hover:bg-brand-hover'
+                    : 'border-line text-fg-muted hover:bg-surface-elevated hover:text-fg'
                 }`}
               >
                 <ChevronDown
@@ -385,7 +371,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
             </div>
 
             {isOpen ? (
-              <ul className="space-y-0.5 border-t border-parchment-200/80 bg-parchment-50/70 p-1.5">
+              <ul className="space-y-0.5 border-t border-line bg-surface p-1.5">
                 {cats.map((cat) => {
                   const cnt = categoryCounts[cat.id] ?? 0;
                   const active = selectedCategory === cat.id;
@@ -394,20 +380,20 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                       <button
                         type="button"
                         onClick={() => handleSelectCategory(rumpun.id, cat.id)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition ${
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[11.5px] transition ${
                           active
                             ? 'bg-gold-500 font-semibold text-emerald-950 shadow-xs'
-                            : 'text-ink-700 hover:bg-white hover:text-emerald-950'
+                            : 'text-fg-secondary hover:bg-surface-elevated hover:text-fg'
                         }`}
                       >
                         <span className="truncate">{cat.nameId}</span>
                         <span
                           className={`shrink-0 rounded-full px-1.5 text-[10px] tabular-nums ${
                             active
-                              ? 'bg-emerald-950/15 text-emerald-950 font-semibold'
+                              ? 'bg-emerald-950/15 font-semibold text-emerald-950'
                               : cnt > 0
-                                ? 'text-ink-500'
-                                : 'text-ink-500/45'
+                                ? 'text-fg-muted'
+                                : 'text-fg-muted/45'
                           }`}
                         >
                           {cnt}
@@ -426,25 +412,22 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
 
   return (
     <div ref={shelfTopRef} className="relative scroll-mt-20">
-      {/* Subtle fixed top progress bar during search / filter / book open */}
       {showTopProgress ? (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[3px] overflow-hidden bg-gold-500/20"
         >
-          <div className="animate-progress-indeterminate h-full w-full bg-gradient-to-r from-emerald-700 via-gold-400 to-emerald-700" />
+          <div className="animate-progress-indeterminate h-full w-full bg-gradient-to-r from-brand via-accent-gold to-brand" />
         </div>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[276px_minmax(0,1fr)] lg:gap-7">
         {/* Desktop Sticky Category Accordion Sidebar */}
         <aside className="hidden lg:block">
-          <div className="sticky top-20 max-h-[calc(100dvh-6.5rem)] overflow-y-auto rounded-2xl border border-parchment-300 bg-parchment-50 p-3.5 shadow-xs">
+          <div className="sticky top-24 max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-3.5 shadow-xs">
             <div className="mb-3 flex items-center justify-between px-1">
-              <h2 className="font-serif text-base font-semibold text-emerald-950">
-                Klasifikasi Ilmu
-              </h2>
-              <span className="text-[10.5px] font-medium text-ink-500">
+              <h2 className="font-serif text-base font-semibold text-fg">Klasifikasi Ilmu</h2>
+              <span className="text-[10.5px] font-medium text-fg-muted">
                 {MAKTABAH_RUMPUN.length} rumpun · {categories.length}
               </span>
             </div>
@@ -455,20 +438,20 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
         {/* Main Shelf Column */}
         <div className="min-w-0 space-y-5">
           {/* Search + Mobile Filter Trigger + Active Filter Summary */}
-          <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-4 shadow-xs sm:p-5">
+          <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-1 items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-500" />
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-fg-muted" />
                   <input
                     type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Cari judul kitab, pengarang, atau kata Arab…"
-                    className="h-11 w-full rounded-full border border-parchment-300 bg-white pr-10 pl-10 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-900/10 sm:text-xs"
+                    className="h-11 w-full rounded-full border border-line bg-surface-soft pr-10 pl-10 text-sm text-fg placeholder:text-fg-muted outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 sm:text-xs"
                   />
                   {isSearchingRemote || isFetchingCatalog ? (
-                    <Loader2 className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 animate-spin text-emerald-800" />
+                    <Loader2 className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 animate-spin text-brand" />
                   ) : null}
                 </div>
 
@@ -476,30 +459,33 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                 <button
                   type="button"
                   onClick={() => setMobileFilterOpen(true)}
-                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-emerald-900/25 bg-white px-4 text-xs font-semibold text-emerald-950 shadow-xs transition hover:border-gold-500 lg:hidden"
+                  className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface-soft px-3.5 text-xs font-semibold text-fg shadow-xs transition hover:border-accent-gold lg:hidden"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-800" />
-                  <span>Kategori ({categories.length})</span>
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-brand" />
+                  <span className="hidden min-[400px]:inline">Kategori</span>
+                  <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand tabular-nums">
+                    {categories.length}
+                  </span>
                 </button>
               </div>
 
-              <p className="shrink-0 text-xs font-medium text-ink-500">
-                <strong className="text-emerald-950 tabular-nums">
+              <p className="shrink-0 text-xs font-medium text-fg-muted">
+                <strong className="text-fg tabular-nums">
                   {activeCatalog.total.toLocaleString('id-ID')}
                 </strong>{' '}
-                kitab · <strong>{MAKTABAH_RUMPUN.length}</strong> rumpun ·{' '}
-                <strong>{categories.length}</strong> disiplin ilmu
+                kitab · <strong className="text-fg">{MAKTABAH_RUMPUN.length}</strong> rumpun ·{' '}
+                <strong className="text-fg">{categories.length}</strong> disiplin ilmu
               </p>
             </div>
 
             {activeRumpunLabel || activeCatLabel || debouncedQuery ? (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-parchment-200 pt-3">
-                <span className="text-[11px] text-ink-500">Filter aktif:</span>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+                <span className="text-[11px] text-fg-muted">Filter aktif:</span>
                 {activeRumpunLabel ? (
                   <button
                     type="button"
                     onClick={handleSelectAll}
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand"
                   >
                     {activeRumpunLabel}
                     <X className="h-3 w-3" />
@@ -512,7 +498,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                       setSelectedCategory('ALL');
                       setPage(1);
                     }}
-                    className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-950"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-accent-gold-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent-gold"
                   >
                     {activeCatLabel}
                     <X className="h-3 w-3" />
@@ -526,7 +512,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                       setDebouncedQuery('');
                       setPage(1);
                     }}
-                    className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-ink-700 ring-1 ring-parchment-300"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-surface-soft px-2.5 py-0.5 text-[11px] font-medium text-fg"
                   >
                     “{debouncedQuery}”
                     <X className="h-3 w-3" />
@@ -539,7 +525,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                     setDebouncedQuery('');
                     handleSelectAll();
                   }}
-                  className="ml-auto text-[11px] font-semibold text-emerald-800 hover:underline"
+                  className="ml-auto cursor-pointer text-[11px] font-semibold text-brand hover:underline"
                 >
                   Reset Filter
                 </button>
@@ -547,7 +533,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
             ) : null}
 
             {openError ? (
-              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <p className="mt-3 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
                 {openError}
               </p>
             ) : null}
@@ -557,28 +543,28 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
           {showSkeletonGrid ? (
             <div
               aria-label="Memuat daftar kitab"
-              className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+              className="grid grid-cols-2 gap-3.5 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4"
             >
               {Array.from({ length: 8 }, (_, idx) => (
                 <BookCardSkeleton key={idx} />
               ))}
             </div>
           ) : displayedItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-parchment-300 bg-white p-12 text-center">
-              <BookOpen className="mx-auto mb-3 h-10 w-10 text-parchment-300" />
-              <p className="text-sm font-medium text-ink-700">
+            <div className="rounded-2xl border border-dashed border-line bg-surface p-12 text-center">
+              <BookOpen className="mx-auto mb-3 h-10 w-10 text-fg-muted opacity-45" />
+              <p className="text-sm font-medium text-fg">
                 {isSearchingRemote
                   ? 'Menelusuri koleksi kitab klasik…'
                   : 'Belum ada kitab pada filter ini.'}
               </p>
-              <p className="mt-1 text-xs text-ink-500">
+              <p className="mt-1 text-xs text-fg-muted">
                 Coba pilih rumpun lain atau ketik judul kitab/nama pengarang di kotak pencarian.
               </p>
             </div>
           ) : (
             <>
               <div
-                className={`grid grid-cols-1 gap-5 transition-opacity duration-200 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 ${
+                className={`grid grid-cols-2 gap-3.5 transition-opacity duration-200 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4 ${
                   isFetchingCatalog && isPlaceholderData ? 'opacity-65' : 'opacity-100'
                 }`}
               >
@@ -586,8 +572,9 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                   const isOpening = openingKey === item.key;
                   const titleIsArabic = isArabicDominant(item.titleAr);
                   const showLatinSub = hasDistinctLatinTitle(item.titleAr, item.titleLatin);
-                  const authorText =
-                    isArabicDominant(item.authorNameAr) ? item.authorNameAr : item.authorNameLatin;
+                  const authorText = isArabicDominant(item.authorNameAr)
+                    ? item.authorNameAr
+                    : item.authorNameLatin;
                   const authorIsArabic = isArabicDominant(authorText);
 
                   const cardInner = (
@@ -601,22 +588,22 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                         theme={item.coverTheme}
                       />
 
-                      <div className="mt-4 flex flex-1 flex-col justify-between">
+                      <div className="mt-3 flex flex-1 flex-col justify-between sm:mt-4">
                         <div>
                           <h2
                             lang={titleIsArabic ? 'ar' : undefined}
                             dir={titleIsArabic ? 'rtl' : undefined}
-                            className={`line-clamp-2 font-semibold text-emerald-950 transition group-hover:text-emerald-700 ${
+                            className={`line-clamp-2 font-semibold text-fg transition group-hover:text-brand ${
                               titleIsArabic
-                                ? 'font-arab text-right text-[19px] leading-[1.65]'
-                                : 'font-serif text-left text-[17px] leading-snug'
+                                ? 'font-arab text-right text-[16px] leading-[1.6] sm:text-[19px] sm:leading-[1.65]'
+                                : 'font-serif text-left text-[15px] leading-snug sm:text-[17px]'
                             }`}
                           >
                             {item.titleAr}
                           </h2>
 
                           {showLatinSub ? (
-                            <p className="font-serif mt-0.5 line-clamp-1 text-left text-xs text-ink-500">
+                            <p className="font-serif mt-0.5 line-clamp-1 text-left text-[11px] text-fg-muted sm:text-xs">
                               {item.titleLatin}
                             </p>
                           ) : null}
@@ -624,31 +611,31 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                           <p
                             lang={authorIsArabic ? 'ar' : undefined}
                             dir={authorIsArabic ? 'rtl' : undefined}
-                            className={`mt-1.5 line-clamp-1 font-medium text-ink-700 ${
+                            className={`mt-1.5 line-clamp-1 font-medium text-fg-secondary ${
                               authorIsArabic
-                                ? 'font-arab text-right text-[14.5px] leading-snug'
-                                : 'text-left text-[13px]'
+                                ? 'font-arab text-right text-[13px] leading-snug sm:text-[14.5px]'
+                                : 'text-left text-[11.5px] sm:text-[13px]'
                             }`}
                           >
                             {authorText}
                           </p>
                         </div>
 
-                        <div className="mt-3 flex items-center justify-between border-t border-parchment-200 pt-2.5 text-[11.5px] text-ink-500">
-                          <span className="truncate pr-2">
+                        <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-[10.5px] text-fg-muted sm:text-[11.5px]">
+                          <span className="truncate pr-1.5">
                             {item.totalPages > 1
                               ? `${item.totalPages.toLocaleString('id-ID')} hlm`
                               : item.categoryNameId}
                           </span>
-                          <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-800">
+                          <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand">
                             {isOpening ? (
                               <>
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Membuka…
+                                <Loader2 className="h-3 w-3 animate-spin sm:h-3.5 sm:w-3.5" />
+                                <span className="hidden sm:inline">Membuka…</span>
                               </>
                             ) : (
                               <>
-                                <BookOpen className="h-3.5 w-3.5" />
+                                <BookOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                                 Baca
                               </>
                             )}
@@ -664,7 +651,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                         key={item.key}
                         href={`/kitab/${item.slug}`}
                         onClick={() => setOpeningKey(item.key)}
-                        className="group flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs transition hover:border-gold-400 hover:shadow-sm"
+                        className="group flex flex-col rounded-2xl border border-line bg-surface p-3 shadow-xs transition hover:border-line-strong hover:shadow-md sm:p-4"
                       >
                         {cardInner}
                       </Link>
@@ -677,7 +664,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                       type="button"
                       disabled={isOpening}
                       onClick={() => void handleOpenRemoteBook(item)}
-                      className="group flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 text-left shadow-xs transition hover:border-gold-400 hover:shadow-sm disabled:opacity-60"
+                      className="group flex cursor-pointer flex-col rounded-2xl border border-line bg-surface p-3 text-left shadow-xs transition hover:border-line-strong hover:shadow-md disabled:opacity-60 sm:p-4"
                     >
                       {cardInner}
                     </button>
@@ -689,20 +676,20 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
               {activeCatalog.totalPages > 1 ? (
                 <nav
                   aria-label="Navigasi halaman katalog"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-parchment-300 bg-parchment-50 px-4 py-3 text-xs"
+                  className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-xs sm:flex-row"
                 >
-                  <span className="text-ink-500">
-                    Halaman <strong className="text-emerald-950">{page}</strong> dari{' '}
-                    <strong className="text-emerald-950">{activeCatalog.totalPages}</strong> (
+                  <span className="text-fg-muted">
+                    Halaman <strong className="text-fg tabular-nums">{page}</strong> dari{' '}
+                    <strong className="text-fg tabular-nums">{activeCatalog.totalPages}</strong> (
                     {activeCatalog.total.toLocaleString('id-ID')} kitab)
                   </span>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-center gap-1">
                     <button
                       type="button"
                       disabled={page <= 1 || isFetchingCatalog}
                       onClick={() => handlePageChange(page - 1)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-parchment-300 bg-white px-2.5 font-semibold text-emerald-950 transition hover:border-gold-400 disabled:opacity-40"
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 font-semibold text-fg transition hover:border-accent-gold disabled:opacity-40"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Sebelumnya</span>
@@ -714,10 +701,10 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                         type="button"
                         onClick={() => handlePageChange(n)}
                         aria-current={n === page ? 'page' : undefined}
-                        className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 font-semibold tabular-nums transition ${
+                        className={`inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg px-2 font-semibold tabular-nums transition ${
                           n === page
-                            ? 'bg-emerald-900 text-parchment-50 shadow-xs'
-                            : 'border border-parchment-300 bg-white text-ink-700 hover:border-gold-400'
+                            ? 'bg-brand text-brand-fg shadow-xs'
+                            : 'border border-line bg-surface-soft text-fg-secondary hover:border-accent-gold hover:text-fg'
                         }`}
                       >
                         {n}
@@ -728,7 +715,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                       type="button"
                       disabled={page >= activeCatalog.totalPages || isFetchingCatalog}
                       onClick={() => handlePageChange(page + 1)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-parchment-300 bg-white px-2.5 font-semibold text-emerald-950 transition hover:border-gold-400 disabled:opacity-40"
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 font-semibold text-fg transition hover:border-accent-gold disabled:opacity-40"
                     >
                       <span className="hidden sm:inline">Berikutnya</span>
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -744,23 +731,21 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
       {/* Mobile / Tablet Bottom-Sheet Category Filter */}
       {mobileFilterOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileFilterOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Filter Kategori Kitab"
-            className="absolute inset-x-0 bottom-0 flex max-h-[82dvh] flex-col rounded-t-3xl border-t border-parchment-300 bg-parchment-50 shadow-2xl"
+            className="absolute inset-x-0 bottom-0 flex max-h-[84dvh] flex-col rounded-t-3xl border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] text-fg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mt-2.5 h-1.5 w-12 rounded-full bg-parchment-300" />
-            <div className="flex items-center justify-between border-b border-parchment-200 px-5 py-3.5">
+            <div className="mx-auto mt-2.5 h-1.5 w-12 rounded-full bg-line" />
+            <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <div>
-                <h2 className="font-serif text-lg font-semibold text-emerald-950">
-                  Klasifikasi Ilmu
-                </h2>
-                <p className="text-[11px] text-ink-500">
+                <h2 className="font-serif text-lg font-semibold text-fg">Klasifikasi Ilmu</h2>
+                <p className="text-[11px] text-fg-muted">
                   {MAKTABAH_RUMPUN.length} rumpun · {categories.length} disiplin ilmu
                 </p>
               </div>
@@ -768,7 +753,7 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
                 aria-label="Tutup filter kategori"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-parchment-300 bg-white text-ink-700"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line bg-surface-soft text-fg"
               >
                 <X className="h-4 w-4" />
               </button>

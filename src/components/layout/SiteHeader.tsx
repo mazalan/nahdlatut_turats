@@ -114,7 +114,7 @@ export function SiteHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative py-2.5 whitespace-nowrap transition hover:text-brand ${
+                  className={`relative rounded-md py-2.5 whitespace-nowrap outline-none transition hover:text-brand focus-visible:ring-2 focus-visible:ring-accent-gold/60 ${
                     isActive ? 'font-bold text-brand' : ''
                   }`}
                 >

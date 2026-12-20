@@ -4,7 +4,10 @@ import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, Save, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { deletePageAction, savePageAction } from '@/app/admin/cms/actions';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { AdminPageDetail } from '@/lib/dal/cms';
 import { isReservedSlug, slugifyTitle } from '@/lib/validators/cms';
 import { TiptapEditor, type TiptapEditorValue } from './editor/TiptapEditor';
@@ -16,7 +19,7 @@ interface PageEditorClientProps {
 export function PageEditorClient({ initialPage }: PageEditorClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const [title, setTitle] = useState(initialPage?.title ?? '');
   const [slug, setSlug] = useState(initialPage?.slug ?? '');
@@ -39,7 +42,6 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
   const reservedWarning = slug.length > 0 && isReservedSlug(slug);
 
   function handleSave(targetStatus?: typeof status): void {
-    setFeedback(null);
     const effectiveStatus = targetStatus ?? status;
     startTransition(async () => {
       const res = await savePageAction({
@@ -55,45 +57,50 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
         canonicalUrl: canonicalUrl.trim(),
         noIndex,
       });
-      setFeedback({ ok: res.ok, message: res.message });
       if (res.ok) {
+        toast.success(res.message);
         setStatus(effectiveStatus);
         if (!initialPage && res.id) {
           router.push(`/admin/pages/${res.id}`);
         } else {
           router.refresh();
         }
+      } else {
+        toast.error(res.message);
       }
     });
   }
 
-  function handleDelete(): void {
+  function confirmDelete(): void {
     if (!initialPage) return;
     startTransition(async () => {
       const res = await deletePageAction(initialPage.id);
-      setFeedback({ ok: res.ok, message: res.message });
       if (res.ok) {
+        toast.success(res.message);
         router.push('/admin/pages');
+      } else {
+        toast.error(res.message);
       }
+      setDeleteOpen(false);
     });
   }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/admin/pages"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-parchment-300 bg-white text-ink-700 hover:bg-parchment-50"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-fg-secondary hover:bg-surface-elevated"
             aria-label="Kembali ke daftar laman"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
-            <h1 className="font-serif text-2xl font-semibold text-emerald-950">
+          <div className="min-w-0">
+            <h1 className="font-serif truncate text-2xl font-semibold text-fg">
               {initialPage ? 'Sunting Laman Statis' : 'Buat Laman Statis Baru'}
             </h1>
-            <p className="text-xs text-ink-500">
+            <p className="text-xs text-fg-muted">
               Route publik otomatis: <span className="font-mono">/{slug || 'nama-laman'}</span>
             </p>
           </div>
@@ -101,53 +108,42 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           {initialPage ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/15"
               disabled={isPending}
-              onClick={handleDelete}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
+              onClick={() => setDeleteOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               Hapus
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={isPending || reservedWarning}
             onClick={() => handleSave('draft')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-parchment-300 bg-white px-4 text-xs font-semibold text-ink-800 hover:bg-parchment-50 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             Simpan Draf
-          </button>
-          <button
-            type="button"
-            disabled={isPending || reservedWarning}
+          </Button>
+          <Button
+            size="sm"
+            loading={isPending}
+            disabled={reservedWarning}
             onClick={() => handleSave('published')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-900 px-4 text-xs font-semibold text-parchment-50 hover:bg-emerald-800 disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            {isPending ? 'Menyimpan…' : 'Terbitkan'}
-          </button>
+            Terbitkan
+          </Button>
         </div>
       </div>
 
-      {feedback ? (
-        <div
-          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
-            feedback.ok
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-              : 'border-red-300 bg-red-50 text-red-800'
-          }`}
-        >
-          {feedback.message}
-        </div>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <div className="space-y-4">
-          <div className="rounded-xl border border-parchment-300 bg-white p-4 shadow-xs">
-            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-4">
+          <div className="rounded-xl border border-line bg-surface p-4 shadow-xs">
+            <label className="mb-1.5 block text-[11px] font-semibold tracking-wide text-fg-muted uppercase">
               Judul Laman
             </label>
             <input
@@ -158,11 +154,11 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
                 if (!slugEdited) setSlug(slugifyTitle(e.target.value));
               }}
               placeholder="Contoh: Tentang Nahdlatut Turats"
-              className="font-serif h-12 w-full rounded-lg border border-parchment-300 bg-parchment-50/50 px-3.5 text-xl font-semibold text-emerald-950 outline-none focus:border-emerald-700"
+              className="font-serif h-12 w-full rounded-lg border border-line bg-surface-soft px-3.5 text-lg font-semibold text-fg placeholder:text-fg-muted outline-none focus:border-brand sm:text-xl"
             />
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-ink-500">URL Laman:</span>
-              <span className="rounded bg-parchment-100 px-2 py-1 font-mono text-[11px] text-ink-700">
+              <span className="text-fg-muted">URL Laman:</span>
+              <span className="rounded bg-surface-elevated px-2 py-1 font-mono text-[11px] text-fg-secondary">
                 /
               </span>
               <input
@@ -172,11 +168,11 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
                   setSlugEdited(true);
                   setSlug(slugifyTitle(e.target.value));
                 }}
-                className="h-7 flex-1 rounded-md border border-parchment-300 px-2 font-mono text-[11px] outline-none focus:border-emerald-700"
+                className="h-8 min-w-[140px] flex-1 rounded-md border border-line bg-surface-soft px-2 font-mono text-[11px] text-fg outline-none focus:border-brand"
               />
             </div>
             {reservedWarning ? (
-              <p className="mt-2 text-[11px] font-semibold text-red-700">
+              <p className="mt-2 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
                 Slug &ldquo;{slug}&rdquo; dicadangkan oleh route sistem. Pilih slug lain.
               </p>
             ) : null}
@@ -186,14 +182,14 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
         </div>
 
         <aside className="space-y-4">
-          <div className="space-y-3 rounded-xl border border-parchment-300 bg-white p-4 text-xs shadow-xs">
-            <h2 className="font-bold uppercase tracking-wide text-emerald-950">Pengaturan Laman</h2>
+          <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs">
+            <h2 className="font-bold tracking-wide text-fg uppercase">Pengaturan Laman</h2>
             <div>
-              <label className="mb-1 block font-medium text-ink-700">Status</label>
+              <label className="mb-1 block font-medium text-fg-secondary">Status</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as typeof status)}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2.5"
+                className="h-9 w-full rounded-lg border border-line bg-surface-soft px-2.5 text-fg outline-none focus:border-brand"
               >
                 <option value="draft">Draf</option>
                 <option value="published">Terbit</option>
@@ -201,54 +197,65 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-medium text-ink-700">Template Tata Letak</label>
+              <label className="mb-1 block font-medium text-fg-secondary">Template Tata Letak</label>
               <select
                 value={template}
                 onChange={(e) => setTemplate(e.target.value as typeof template)}
-                className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-2.5"
+                className="h-9 w-full rounded-lg border border-line bg-surface-soft px-2.5 text-fg outline-none focus:border-brand"
               >
                 <option value="default">Default Editorial</option>
                 <option value="landing">Landing / Profil</option>
                 <option value="legal">Dokumen Legal</option>
               </select>
             </div>
-            <label className="flex items-center gap-2 pt-1 font-medium text-ink-700">
+            <label className="flex items-center gap-2 pt-1 font-medium text-fg-secondary">
               <input
                 type="checkbox"
                 checked={noIndex}
                 onChange={(e) => setNoIndex(e.target.checked)}
-                className="h-4 w-4 accent-emerald-900"
+                className="h-4 w-4 accent-[#0c3b2e] dark:accent-[#2ea07d]"
               />
               Sembunyikan dari Mesin Pencari (noindex)
             </label>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-parchment-300 bg-white p-4 text-xs shadow-xs">
-            <h2 className="font-bold uppercase tracking-wide text-emerald-950">Metadata SEO</h2>
+          <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs shadow-xs">
+            <h2 className="font-bold tracking-wide text-fg uppercase">Metadata SEO</h2>
             <input
               type="text"
               value={seoTitle}
               onChange={(e) => setSeoTitle(e.target.value)}
               placeholder="SEO Title (opsional)"
-              className="h-9 w-full rounded-lg border border-parchment-300 px-2.5"
+              className="h-9 w-full rounded-lg border border-line bg-surface-soft px-2.5 text-fg placeholder:text-fg-muted outline-none focus:border-brand"
             />
             <textarea
               rows={3}
               value={seoDescription}
               onChange={(e) => setSeoDescription(e.target.value)}
               placeholder="Meta description"
-              className="w-full rounded-lg border border-parchment-300 px-2.5 py-2"
+              className="w-full rounded-lg border border-line bg-surface-soft px-2.5 py-2 text-fg placeholder:text-fg-muted outline-none focus:border-brand"
             />
             <input
               type="url"
               value={canonicalUrl}
               onChange={(e) => setCanonicalUrl(e.target.value)}
               placeholder="Canonical URL (opsional)"
-              className="h-9 w-full rounded-lg border border-parchment-300 px-2.5"
+              className="h-9 w-full rounded-lg border border-line bg-surface-soft px-2.5 text-fg placeholder:text-fg-muted outline-none focus:border-brand"
             />
           </div>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        tone="danger"
+        title={`Hapus laman "${title || 'ini'}"?`}
+        description="Laman statis ini akan dihapus permanen dan URL publiknya akan mengembalikan 404."
+        confirmLabel="Ya, Hapus Laman"
+        loading={isPending}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

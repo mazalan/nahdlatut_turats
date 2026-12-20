@@ -99,17 +99,17 @@ export default async function WacanaDetailPage({ params }: PageProps) {
       </section>
 
       <main className="mx-auto grid max-w-[1320px] gap-6 px-5 py-9 lg:grid-cols-[1fr_300px]">
-        <article className="rounded-2xl border border-parchment-300 bg-parchment-50 p-6 shadow-sm sm:p-9">
+        <article className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-9">
           <Image
             src={article.imagePath}
             alt={article.title}
             width={960}
             height={540}
             priority
-            className="mb-6 h-[240px] w-full rounded-xl object-cover sm:h-[320px]"
+            className="mb-6 h-[220px] w-full rounded-xl object-cover sm:h-[320px]"
           />
 
-          <p className="text-[16px] leading-[1.85] text-ink-900">{article.excerpt}</p>
+          <p className="text-[16px] leading-[1.85] text-fg">{article.excerpt}</p>
 
           {safeBodyHtml ? (
             <div className="cms-prose mt-6" dangerouslySetInnerHTML={{ __html: safeBodyHtml }} />
@@ -118,13 +118,13 @@ export default async function WacanaDetailPage({ params }: PageProps) {
               <blockquote
                 lang="ar"
                 dir="rtl"
-                className="font-arab my-6 rounded-xl border-r-4 border-gold-500 bg-parchment-100 px-6 py-5 text-right text-2xl text-emerald-950"
+                className="font-arab my-6 rounded-xl border-r-4 border-accent-gold bg-surface-soft px-5 py-4 text-right text-xl text-fg sm:px-6 sm:py-5 sm:text-2xl"
               >
                 {fallback.arabicQuote}
                 <p
                   lang="id"
                   dir="ltr"
-                  className="font-sans mt-2 text-left text-xs leading-relaxed text-ink-500"
+                  className="font-sans mt-2 text-left text-xs leading-relaxed text-fg-muted"
                 >
                   “{fallback.arabicQuoteTranslation}”
                 </p>
@@ -132,13 +132,11 @@ export default async function WacanaDetailPage({ params }: PageProps) {
 
               {fallback.sections.map((section) => (
                 <section key={section.id} id={section.id} className="mt-7">
-                  <h2 className="font-serif text-2xl font-semibold text-emerald-950">
-                    {section.heading}
-                  </h2>
+                  <h2 className="font-serif text-2xl font-semibold text-fg">{section.heading}</h2>
                   {section.paragraphs.map((p) => (
                     <p
                       key={p.slice(0, 24)}
-                      className="mt-3 text-[15.5px] leading-[1.85] text-ink-700"
+                      className="mt-3 text-[15.5px] leading-[1.85] text-fg-secondary"
                     >
                       {p}
                     </p>
@@ -148,9 +146,9 @@ export default async function WacanaDetailPage({ params }: PageProps) {
             </>
           ) : null}
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gold-400 bg-parchment-100 p-4">
-            <p className="text-xs text-ink-700">
-              <strong>Sitasi:</strong> {citation}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gold-400/70 bg-surface-soft p-4">
+            <p className="text-xs text-fg-secondary">
+              <strong className="text-fg">Sitasi:</strong> {citation}
             </p>
             <CopyCitationButton citation={citation} />
           </div>
@@ -158,16 +156,14 @@ export default async function WacanaDetailPage({ params }: PageProps) {
 
         <aside className="flex flex-col gap-5">
           {fallback && fallback.sections.length > 0 ? (
-            <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5">
-              <h3 className="font-serif mb-3 text-lg font-semibold text-emerald-950">
-                Daftar Isi
-              </h3>
-              <ul className="space-y-2 text-xs text-ink-700">
+            <div className="rounded-2xl border border-line bg-surface p-5">
+              <h3 className="font-serif mb-3 text-lg font-semibold text-fg">Daftar Isi</h3>
+              <ul className="space-y-2 text-xs text-fg-secondary">
                 {fallback.sections.map((section) => (
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
-                      className="block border-b border-dashed border-parchment-200 pb-2 hover:font-semibold hover:text-emerald-900"
+                      className="block border-b border-dashed border-line pb-2 hover:font-semibold hover:text-brand"
                     >
                       {section.heading}
                     </a>
@@ -177,7 +173,7 @@ export default async function WacanaDetailPage({ params }: PageProps) {
             </div>
           ) : null}
 
-          <div className="flex items-center gap-3 rounded-2xl border border-parchment-300 bg-parchment-50 p-5">
+          <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-5">
             <Image
               src={article.authorPortrait}
               alt={article.authorName}
@@ -186,8 +182,8 @@ export default async function WacanaDetailPage({ params }: PageProps) {
               className="h-14 w-14 rounded-full border border-gold-400 object-cover object-top"
             />
             <div>
-              <strong className="block text-sm text-emerald-950">{article.authorName}</strong>
-              <span className="text-[11.5px] text-ink-500">{article.authorRole}</span>
+              <strong className="block text-sm text-fg">{article.authorName}</strong>
+              <span className="text-[11.5px] text-fg-muted">{article.authorRole}</span>
             </div>
           </div>
         </aside>

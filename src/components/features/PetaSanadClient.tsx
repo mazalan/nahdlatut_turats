@@ -71,27 +71,25 @@ export function PetaSanadClient({ hubs }: { hubs: readonly SanadHub[] }) {
       </div>
 
       {active ? (
-        <section className="rounded-2xl border border-gold-400 bg-parchment-50 p-6 shadow-sm">
-          <p className="text-xs font-bold tracking-wider text-gold-600 uppercase">
+        <section className="rounded-2xl border border-gold-400/70 bg-surface p-6 shadow-sm">
+          <p className="text-xs font-bold tracking-wider text-accent-gold uppercase">
             Detail Simpul Terpilih
           </p>
-          <h3 className="font-serif mt-1 text-2xl font-semibold text-emerald-950">
-            {active.title}
-          </h3>
-          <p className="mt-2 text-sm text-ink-500">{active.description}</p>
+          <h3 className="font-serif mt-1 text-2xl font-semibold text-fg">{active.title}</h3>
+          <p className="mt-2 text-sm text-fg-muted">{active.description}</p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl bg-parchment-100 p-4 text-xs">
-              <strong className="block text-emerald-950">Tokoh Kunci</strong>
-              <span className="mt-1 block text-ink-700">{active.keyFigures}</span>
+            <div className="rounded-xl border border-line bg-surface-soft p-4 text-xs">
+              <strong className="block text-fg">Tokoh Kunci</strong>
+              <span className="mt-1 block text-fg-secondary">{active.keyFigures}</span>
             </div>
-            <div className="rounded-xl bg-parchment-100 p-4 text-xs">
-              <strong className="block text-emerald-950">Naskah Unggulan</strong>
-              <span className="mt-1 block text-ink-700">{active.manuscripts}</span>
+            <div className="rounded-xl border border-line bg-surface-soft p-4 text-xs">
+              <strong className="block text-fg">Naskah Unggulan</strong>
+              <span className="mt-1 block text-fg-secondary">{active.manuscripts}</span>
             </div>
           </div>
           <Link
             href="/ulama"
-            className="mt-5 inline-flex h-9 items-center rounded-full bg-emerald-900 px-4 text-xs font-semibold text-parchment-50 transition hover:bg-emerald-800"
+            className="mt-5 inline-flex h-9 items-center rounded-full bg-brand px-4 text-xs font-semibold text-brand-fg transition hover:bg-brand-hover"
           >
             Lihat Semua Ulama di Wilayah Ini →
           </Link>
