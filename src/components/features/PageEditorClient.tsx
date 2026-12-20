@@ -1,16 +1,30 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Save, Trash2 } from 'lucide-react';
+import type { Data } from '@puckeditor/core';
+import { ArrowLeft, CheckCircle2, FileText, LayoutGrid, Loader2, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { deletePageAction, savePageAction } from '@/app/admin/cms/actions';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import type { PageEditorMode } from '@/db/schema';
 import type { AdminPageDetail } from '@/lib/dal/cms';
+import { INITIAL_PUCK_DATA, isValidPuckData } from '@/lib/puck/config';
 import { isReservedSlug, slugifyTitle } from '@/lib/validators/cms';
 import { TiptapEditor, type TiptapEditorValue } from './editor/TiptapEditor';
+
+const PuckPageEditorClient = dynamic(() => import('./PuckPageEditorClient'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[540px] items-center justify-center rounded-2xl border border-line bg-surface text-xs text-fg-muted">
+      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+      Memuat Visual Page Builder (Puck)…
+    </div>
+  ),
+});
 
 interface PageEditorClientProps {
   initialPage?: AdminPageDetail | null;
@@ -24,6 +38,9 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
   const [title, setTitle] = useState(initialPage?.title ?? '');
   const [slug, setSlug] = useState(initialPage?.slug ?? '');
   const [slugEdited, setSlugEdited] = useState(Boolean(initialPage));
+  const [editorMode, setEditorMode] = useState<PageEditorMode>(
+    initialPage?.editorMode ?? 'editorial',
+  );
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>(
     initialPage?.status ?? 'draft',
   );
@@ -38,18 +55,27 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
     html: initialPage?.bodyHtml ?? '<p></p>',
     json: initialPage?.bodyJson ?? {},
   });
+  const [puckData, setPuckData] = useState<Data>(
+    isValidPuckData(initialPage?.bodyJson) ? initialPage.bodyJson : INITIAL_PUCK_DATA,
+  );
 
   const reservedWarning = slug.length > 0 && isReservedSlug(slug);
 
-  function handleSave(targetStatus?: typeof status): void {
+  function handleSave(targetStatus?: typeof status, overridePuck?: Data): void {
     const effectiveStatus = targetStatus ?? status;
+    const effectiveJson =
+      editorMode === 'visual'
+        ? ((overridePuck ?? puckData) as unknown as Record<string, unknown>)
+        : body.json;
+
     startTransition(async () => {
       const res = await savePageAction({
         id: initialPage?.id,
         title,
         slug,
-        bodyHtml: body.html,
-        bodyJson: body.json,
+        editorMode,
+        bodyHtml: body.html || '<p></p>',
+        bodyJson: effectiveJson,
         status: effectiveStatus,
         template,
         seoTitle: seoTitle.trim() || null,
@@ -178,7 +204,48 @@ export function PageEditorClient({ initialPage }: PageEditorClientProps) {
             ) : null}
           </div>
 
-          <TiptapEditor initialHtml={body.html} onChange={setBody} />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3 shadow-xs">
+            <span className="text-xs font-semibold text-fg">Mode Penyuntingan Laman</span>
+            <div className="inline-flex rounded-xl bg-surface-soft p-1">
+              <button
+                type="button"
+                onClick={() => setEditorMode('editorial')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  editorMode === 'editorial'
+                    ? 'bg-brand text-brand-fg shadow-xs'
+                    : 'text-fg-secondary hover:text-fg'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Editorial (Tiptap Pro)
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorMode('visual')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  editorMode === 'visual'
+                    ? 'bg-brand text-brand-fg shadow-xs'
+                    : 'text-fg-secondary hover:text-fg'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Visual Builder (Puck)
+              </button>
+            </div>
+          </div>
+
+          {editorMode === 'editorial' ? (
+            <TiptapEditor initialHtml={body.html} onChange={setBody} />
+          ) : (
+            <PuckPageEditorClient
+              initialData={puckData as unknown as Record<string, unknown>}
+              onChange={(nextData) => setPuckData(nextData)}
+              onPublish={(nextData) => {
+                setPuckData(nextData);
+                handleSave('published', nextData);
+              }}
+            />
+          )}
         </div>
 
         <aside className="space-y-4">

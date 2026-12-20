@@ -4,13 +4,27 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { mediaAssets, pages, postRevisions, posts, postTags, tags } from '@/db/schema';
-import { getExistingTagsBySlugs } from '@/lib/dal/cms';
+import {
+  categories,
+  mediaAssets,
+  pages,
+  postCategories,
+  postRevisions,
+  posts,
+  postTags,
+  tags,
+} from '@/db/schema';
+import { getExistingTagsBySlugs, type CategoryOption } from '@/lib/dal/cms';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
 import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { deleteR2Object } from '@/lib/storage/r2';
-import { pageSaveSchema, postSaveSchema, slugifyTitle } from '@/lib/validators/cms';
+import {
+  pageSaveSchema,
+  postSaveSchema,
+  quickCategorySchema,
+  slugifyTitle,
+} from '@/lib/validators/cms';
 
 export interface CmsActionResult {
   ok: boolean;
@@ -67,6 +81,8 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
           slug: parsed.data.slug,
           title: parsed.data.title,
           categoryId: parsed.data.categoryId,
+          postFormat: parsed.data.postFormat,
+          meta: parsed.data.meta ?? {},
           excerpt: parsed.data.excerpt,
           bodyHtml: safeHtml,
           bodyJson,
@@ -87,6 +103,8 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
         slug: parsed.data.slug,
         title: parsed.data.title,
         categoryId: parsed.data.categoryId,
+        postFormat: parsed.data.postFormat,
+        meta: parsed.data.meta ?? {},
         authorId: actor.userId,
         excerpt: parsed.data.excerpt,
         bodyHtml: safeHtml,
@@ -100,6 +118,29 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
         seoDescription: parsed.data.seoDescription ?? null,
         canonicalUrl: parsed.data.canonicalUrl,
       });
+    }
+
+    // Sync multi-categories (post_categories junction table)
+    const uniqueCategoryIds = Array.from(
+      new Set([parsed.data.categoryId, ...(parsed.data.categoryIds ?? [])]),
+    );
+    await db
+      .delete(postCategories)
+      .where(eq(postCategories.postId, postId))
+      .catch(() => undefined);
+    if (uniqueCategoryIds.length > 0) {
+      await db
+        .insert(postCategories)
+        .values(
+          uniqueCategoryIds.map((catId) => ({
+            id: `pc-${randomUUID()}`,
+            postId,
+            categoryId: catId,
+            isPrimary: catId === parsed.data.categoryId,
+          })),
+        )
+        .onConflictDoNothing()
+        .catch(() => undefined);
     }
 
     // Sync tags cleanly without N+1 selects.
@@ -228,6 +269,7 @@ export async function savePageAction(raw: unknown): Promise<CmsActionResult> {
         .set({
           slug: parsed.data.slug,
           title: parsed.data.title,
+          editorMode: parsed.data.editorMode,
           bodyHtml: safeHtml,
           bodyJson,
           status: parsed.data.status,
@@ -245,6 +287,7 @@ export async function savePageAction(raw: unknown): Promise<CmsActionResult> {
         id: pageId,
         slug: parsed.data.slug,
         title: parsed.data.title,
+        editorMode: parsed.data.editorMode,
         bodyHtml: safeHtml,
         bodyJson,
         status: parsed.data.status,
@@ -329,6 +372,70 @@ export async function deleteMediaAssetAction(mediaId: string): Promise<CmsAction
 
     revalidatePath('/admin/media');
     return { ok: true, message: `Media "${existing.fileName}" dihapus.` };
+  } catch (err: unknown) {
+    return mapError(err);
+  }
+}
+
+export async function quickCreateCategoryAction(raw: unknown): Promise<{
+  ok: boolean;
+  message: string;
+  category?: CategoryOption;
+}> {
+  try {
+    const actor = await requireMenuPermission('posts', 'create');
+    const parsed = quickCategorySchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        message: parsed.error.issues[0]?.message ?? 'Nama kategori tidak valid.',
+      };
+    }
+
+    const baseSlug = slugifyTitle(parsed.data.name) || `kategori-${Date.now()}`;
+    const [existing] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.slug, baseSlug))
+      .limit(1);
+
+    const finalSlug = existing ? `${baseSlug}-${randomUUID().slice(0, 4)}` : baseSlug;
+    const catId = `cat-${randomUUID().slice(0, 12)}`;
+
+    await db.insert(categories).values({
+      id: catId,
+      slug: finalSlug,
+      name: parsed.data.name,
+      type: parsed.data.type,
+      parentId: parsed.data.parentId || null,
+      color: parsed.data.color,
+      description: parsed.data.description || null,
+    });
+
+    await writeAuditLog({
+      actorId: actor.userId,
+      action: 'cms.category_quick_created',
+      targetType: 'categories',
+      targetId: catId,
+      metadata: `name=${parsed.data.name}, slug=${finalSlug}`,
+    });
+
+    revalidatePath('/admin/posts');
+    revalidatePath('/admin/categories');
+    revalidatePath('/wacana');
+
+    return {
+      ok: true,
+      message: `Kategori "${parsed.data.name}" ditambahkan.`,
+      category: {
+        id: catId,
+        slug: finalSlug,
+        name: parsed.data.name,
+        type: parsed.data.type,
+        parentId: parsed.data.parentId || null,
+        color: parsed.data.color,
+      },
+    };
   } catch (err: unknown) {
     return mapError(err);
   }

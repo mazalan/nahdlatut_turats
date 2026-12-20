@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Render } from '@puckeditor/core';
 import { getPublicPageBySlug } from '@/lib/dal/cms';
+import { isValidPuckData, turatsPuckConfig } from '@/lib/puck/config';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 import { isReservedSlug } from '@/lib/validators/cms';
@@ -52,6 +54,20 @@ export default async function StaticCmsPage({ params }: PageProps) {
     { name: 'Beranda', path: '/' },
     { name: page.title, path: `/${page.slug}` },
   ]);
+
+  if (page.editorMode === 'visual' && isValidPuckData(page.bodyJson)) {
+    return (
+      <>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        />
+        <main className="min-h-[60vh]">
+          <Render config={turatsPuckConfig} data={page.bodyJson} />
+        </main>
+      </>
+    );
+  }
 
   const containerClass =
     page.template === 'legal'

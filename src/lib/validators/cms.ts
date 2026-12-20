@@ -52,6 +52,33 @@ const optionalHttpsUrl = z
 
 const jsonRecordSchema = z.record(z.string(), z.unknown()).nullable().optional();
 
+export const POST_FORMAT_VALUES = [
+  'artikel',
+  'berita',
+  'resensi',
+  'kajian_sanad',
+  'biografi',
+  'opini',
+  'galeri',
+] as const;
+
+export const postMetaSchema = z
+  .object({
+    rating: z.number().min(0).max(5).optional(),
+    bookTitle: z.string().trim().max(200).optional(),
+    bookAuthor: z.string().trim().max(160).optional(),
+    bookSlug: z.string().trim().max(140).optional(),
+    publisher: z.string().trim().max(160).optional(),
+    isbn: z.string().trim().max(40).optional(),
+    pageCount: z.number().int().min(1).max(20000).optional(),
+    location: z.string().trim().max(140).optional(),
+    sourceName: z.string().trim().max(140).optional(),
+    era: z.string().trim().max(80).optional(),
+    regionName: z.string().trim().max(140).optional(),
+  })
+  .optional()
+  .default({});
+
 export const postSaveSchema = z.object({
   id: z.string().min(1).max(120).optional(),
   title: z.string().trim().min(4, 'Judul minimal 4 karakter').max(220),
@@ -61,9 +88,12 @@ export const postSaveSchema = z.object({
     .min(3, 'Slug minimal 3 karakter')
     .max(140)
     .regex(slugPattern, 'Slug hanya huruf kecil, angka, dan tanda hubung'),
-  categoryId: z.string().trim().min(1, 'Kategori wajib dipilih').max(120),
+  categoryId: z.string().trim().min(1, 'Kategori utama wajib dipilih').max(120),
+  categoryIds: z.array(z.string().trim().min(1).max(120)).max(10).optional().default([]),
+  postFormat: z.enum(POST_FORMAT_VALUES).optional().default('artikel'),
+  meta: postMetaSchema,
   excerpt: z.string().trim().min(10, 'Ringkasan minimal 10 karakter').max(500),
-  bodyHtml: z.string().max(500_000),
+  bodyHtml: z.string().max(600_000),
   bodyJson: jsonRecordSchema,
   coverKey: optionalHttpsUrl,
   status: z.enum(['draft', 'review', 'revision', 'scheduled', 'published']),
@@ -72,8 +102,21 @@ export const postSaveSchema = z.object({
   seoTitle: z.string().trim().max(160).optional().nullable(),
   seoDescription: z.string().trim().max(320).optional().nullable(),
   canonicalUrl: optionalHttpsUrl,
-  tagNames: z.array(z.string().trim().min(1).max(60)).max(15).default([]),
+  tagNames: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   revisionNote: z.string().trim().max(160).optional().default('Pembaruan naskah'),
+});
+
+export const quickCategorySchema = z.object({
+  name: z.string().trim().min(2, 'Nama kategori minimal 2 karakter').max(80),
+  type: z.enum(['artikel', 'berita', 'resensi', 'kajian_sanad']).default('artikel'),
+  parentId: z.string().trim().max(120).nullable().optional().default(null),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-f]{6}$/i, 'Format warna hex tidak valid')
+    .optional()
+    .default('#14533b'),
+  description: z.string().trim().max(300).optional().default(''),
 });
 
 export const pageSaveSchema = z.object({
@@ -86,7 +129,8 @@ export const pageSaveSchema = z.object({
     .max(120)
     .regex(slugPattern, 'Slug hanya huruf kecil, angka, dan tanda hubung')
     .refine((v) => !isReservedSlug(v), 'Slug ini dicadangkan oleh sistem'),
-  bodyHtml: z.string().max(500_000),
+  editorMode: z.enum(['editorial', 'visual']).optional().default('editorial'),
+  bodyHtml: z.string().max(600_000),
   bodyJson: jsonRecordSchema,
   status: z.enum(['draft', 'published', 'archived']),
   template: z.enum(['default', 'landing', 'legal']),
