@@ -21,6 +21,7 @@ export function AiSettingsClient({ initialConfig }: AiSettingsClientProps) {
   const [name, setName] = useState(initialConfig?.name ?? 'OpenAI-Compatible Provider');
   const [baseUrl, setBaseUrl] = useState(initialConfig?.baseUrl ?? 'https://api.openai.com/v1');
   const [modelName, setModelName] = useState(initialConfig?.modelName ?? 'gpt-4o-mini');
+  const [visionModelName, setVisionModelName] = useState(initialConfig?.visionModelName ?? '');
   const [apiKey, setApiKey] = useState('');
   const [maxTokensPerReq, setMaxTokensPerReq] = useState(
     String(initialConfig?.maxTokensPerReq ?? 2000),
@@ -36,6 +37,7 @@ export function AiSettingsClient({ initialConfig }: AiSettingsClientProps) {
         name,
         baseUrl,
         modelName,
+        visionModelName: visionModelName.trim() || null,
         apiKey: apiKey.trim() || undefined,
         maxTokensPerReq: Number(maxTokensPerReq) || 2000,
         dailyQuotaPerUser: Number(dailyQuotaPerUser) || 25,
@@ -97,7 +99,7 @@ export function AiSettingsClient({ initialConfig }: AiSettingsClientProps) {
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-ink-700">Model ID</label>
+            <label className="mb-1 block font-semibold text-ink-700">Model ID (Teks &amp; Terjemah)</label>
             <input
               type="text"
               value={modelName}
@@ -106,6 +108,23 @@ export function AiSettingsClient({ initialConfig }: AiSettingsClientProps) {
               className="h-10 w-full rounded-lg border border-parchment-300 px-3 font-mono outline-none focus:border-emerald-700"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block font-semibold text-ink-700">
+            Model Vision OCR (Studio Digitalisasi — opsional)
+          </label>
+          <input
+            type="text"
+            value={visionModelName}
+            onChange={(e) => setVisionModelName(e.target.value)}
+            placeholder="gemini-2.5-flash / gpt-4o / qwen2.5-vl-72b-instruct (kosong = pakai Model ID di atas)"
+            className="h-10 w-full rounded-lg border border-parchment-300 px-3 font-mono outline-none focus:border-emerald-700"
+          />
+          <p className="mt-1 text-[11px] text-ink-500">
+            Digunakan khusus oleh <strong>/admin/digitize</strong> untuk membaca scan kitab tua
+            Arab, Pegon, dan Jawi menjadi teks terstruktur.
+          </p>
         </div>
 
         <div>

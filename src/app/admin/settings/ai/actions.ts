@@ -14,6 +14,7 @@ const aiConfigSchema = z.object({
   name: z.string().trim().min(2).max(100),
   baseUrl: z.string().trim().min(10).max(260),
   modelName: z.string().trim().min(2).max(120),
+  visionModelName: z.string().trim().max(120).optional().nullable(),
   apiKey: z.string().trim().max(400).optional(),
   maxTokensPerReq: z.number().int().min(256).max(16_000).default(2000),
   dailyQuotaPerUser: z.number().int().min(1).max(500).default(25),
@@ -94,6 +95,8 @@ export async function saveAiProviderConfigAction(raw: unknown): Promise<AiAction
       return { ok: false, message: 'API Key wajib diisi saat konfigurasi pertama.' };
     }
 
+    const visionModel = parsed.data.visionModelName?.trim() || null;
+
     await db
       .insert(aiProviderConfigs)
       .values({
@@ -101,6 +104,7 @@ export async function saveAiProviderConfigAction(raw: unknown): Promise<AiAction
         name: parsed.data.name,
         baseUrl: ssrfCheck.normalizedUrl,
         modelName: parsed.data.modelName,
+        visionModelName: visionModel,
         ...keyCols,
         maxTokensPerReq: parsed.data.maxTokensPerReq,
         dailyQuotaPerUser: parsed.data.dailyQuotaPerUser,
@@ -114,6 +118,7 @@ export async function saveAiProviderConfigAction(raw: unknown): Promise<AiAction
           name: parsed.data.name,
           baseUrl: ssrfCheck.normalizedUrl,
           modelName: parsed.data.modelName,
+          visionModelName: visionModel,
           ...keyCols,
           maxTokensPerReq: parsed.data.maxTokensPerReq,
           dailyQuotaPerUser: parsed.data.dailyQuotaPerUser,
@@ -128,7 +133,7 @@ export async function saveAiProviderConfigAction(raw: unknown): Promise<AiAction
       action: 'settings.ai_provider_updated',
       targetType: 'ai_provider_configs',
       targetId: 'default-ai-provider',
-      metadata: `baseUrl=${ssrfCheck.normalizedUrl}, model=${parsed.data.modelName}, key=${keyCols.apiKeyMasked}`,
+      metadata: `baseUrl=${ssrfCheck.normalizedUrl}, model=${parsed.data.modelName}, vision=${visionModel ?? 'same'}, key=${keyCols.apiKeyMasked}`,
     });
 
     revalidatePath('/admin/settings/ai');

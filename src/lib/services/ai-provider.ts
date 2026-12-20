@@ -6,12 +6,17 @@ import { aiProviderConfigs, aiUsageLogs } from '@/db/schema';
 import { hasSameConsonants } from '@/lib/arabic';
 import { decryptSecret } from '@/lib/crypto';
 import { assertSafeResolvedHost } from '@/lib/security/ssrf';
+import {
+  parseVisionOcrJson,
+  type ParsedVisionOcrOutput,
+} from '@/lib/validators/digitization';
 
 export interface MaskedAiConfig {
   id: string;
   name: string;
   baseUrl: string;
   modelName: string;
+  visionModelName: string | null;
   apiKeyMasked: string;
   maxTokensPerReq: number;
   dailyQuotaPerUser: number;
@@ -24,6 +29,7 @@ export interface DecryptedAiConfig {
   name: string;
   baseUrl: string;
   modelName: string;
+  visionModelName: string | null;
   apiKey: string;
   maxTokensPerReq: number;
   dailyQuotaPerUser: number;
@@ -42,6 +48,7 @@ export async function getMaskedAiConfig(): Promise<MaskedAiConfig | null> {
         name: aiProviderConfigs.name,
         baseUrl: aiProviderConfigs.baseUrl,
         modelName: aiProviderConfigs.modelName,
+        visionModelName: aiProviderConfigs.visionModelName,
         apiKeyMasked: aiProviderConfigs.apiKeyMasked,
         maxTokensPerReq: aiProviderConfigs.maxTokensPerReq,
         dailyQuotaPerUser: aiProviderConfigs.dailyQuotaPerUser,
@@ -66,6 +73,7 @@ export async function getActiveAiConfig(): Promise<DecryptedAiConfig | null> {
       name: aiProviderConfigs.name,
       baseUrl: aiProviderConfigs.baseUrl,
       modelName: aiProviderConfigs.modelName,
+      visionModelName: aiProviderConfigs.visionModelName,
       apiKeyEncrypted: aiProviderConfigs.apiKeyEncrypted,
       apiKeyIv: aiProviderConfigs.apiKeyIv,
       apiKeyAuthTag: aiProviderConfigs.apiKeyAuthTag,
@@ -89,6 +97,7 @@ export async function getActiveAiConfig(): Promise<DecryptedAiConfig | null> {
     name: row.name,
     baseUrl: row.baseUrl,
     modelName: row.modelName,
+    visionModelName: row.visionModelName,
     apiKey,
     maxTokensPerReq: row.maxTokensPerReq,
     dailyQuotaPerUser: row.dailyQuotaPerUser,
@@ -109,7 +118,7 @@ export async function checkDailyQuota(userId: string, limit: number): Promise<bo
 
 export async function recordAiUsage(input: {
   userId: string;
-  feature: 'translate' | 'diacritize';
+  feature: 'translate' | 'diacritize' | 'ocr';
   bookId?: string | null;
   pageId?: string | null;
   modelUsed: string;
@@ -213,5 +222,87 @@ export async function diacritizeArabicText(
     diacritizedText: result.text,
     promptTokens: result.promptTokens,
     completionTokens: result.completionTokens,
+  };
+}
+
+const SCRIPT_INSTRUCTIONS: Readonly<Record<'arab' | 'pegon' | 'jawi', string>> = {
+  arab: 'Teks ini adalah kitab klasik/cetakan tua berbahasa Arab (gundul atau berharakat). Transkripsikan seluruh huruf, hamzah, titik, dan harakat yang tampak secara tepat.',
+  pegon:
+    'Teks ini adalah aksara Arab Pegon (Jawa/Sunda/Madura berhuruf Arab seperti ڠ، چ، ڤ، گ، ڽ). Pertahankan seluruh titik & bentuk huruf Pegon apa adanya tanpa men-Arabkannya.',
+  jawi: 'Teks ini adalah aksara Jawi Melayu klasik (چ، ڠ، ڤ، گ، ڽ). Pertahankan seluruh ejaan Jawi klasik tanpa mengubah kata.',
+};
+
+export async function callOpenAiCompatibleVision(
+  config: DecryptedAiConfig,
+  input: { scriptType: 'arab' | 'pegon' | 'jawi'; imageDataUrl: string },
+): Promise<{
+  parsed: ParsedVisionOcrOutput;
+  modelUsed: string;
+  promptTokens: number;
+  completionTokens: number;
+}> {
+  const safeBaseUrl = await assertSafeResolvedHost(config.baseUrl);
+  const endpoint = `${safeBaseUrl}/chat/completions`;
+  const modelUsed = config.visionModelName?.trim() || config.modelName;
+
+  const systemPrompt = [
+    'Anda adalah ahli filologi & kodikologi manuskrip Islam Nusantara.',
+    SCRIPT_INSTRUCTIONS[input.scriptType],
+    'Pisahkan bagian halaman secara rapi ke dalam JSON murni dengan kunci:',
+    '{"headingAr": string|null, "matanAr": string|null, "syarahAr": string|null, "footnotesAr": string|null, "uncertainWords": string[]}',
+    'Aturan:',
+    '- headingAr: judul bab/fasal utama pada halaman (atau null jika tidak ada).',
+    '- matanAr: blok matan terpisah/di dalam kurung utama atau atas garis pemisah (atau null jika bukan kitab bermatan).',
+    '- syarahAr: isi teks utama halaman (wajib terisi jika halaman memiliki isi).',
+    '- footnotesAr: catatan kaki/hasyiyah di bawah garis pemisah (atau null jika tidak ada).',
+    '- uncertainWords: daftar kata yang buram/terpotong/kurang jelas untuk dicek pentashih.',
+    'Jangan mengarang kata yang tidak ada di gambar. Keluarkan HANYA objek JSON valid tanpa teks tambahan.',
+  ].join('\n');
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: modelUsed,
+      temperature: 0.1,
+      max_tokens: Math.max(config.maxTokensPerReq, 3000),
+      messages: [
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: 'Transkripsikan halaman kitab pada gambar ini ke JSON terstruktur sesuai aturan kodikologi.',
+            },
+            {
+              type: 'image_url',
+              image_url: { url: input.imageDataUrl, detail: 'high' },
+            },
+          ],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Endpoint Vision AI menolak permintaan (HTTP ${res.status}).`);
+  }
+
+  const json = (await res.json()) as ChatCompletionResponse;
+  const rawContent = json.choices?.[0]?.message?.content?.trim();
+  if (!rawContent) {
+    throw new Error('Model Vision AI tidak mengembalikan teks hasil OCR.');
+  }
+
+  return {
+    parsed: parseVisionOcrJson(rawContent),
+    modelUsed,
+    promptTokens: json.usage?.prompt_tokens ?? 0,
+    completionTokens: json.usage?.completion_tokens ?? 0,
   };
 }

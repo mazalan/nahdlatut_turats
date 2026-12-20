@@ -130,3 +130,32 @@ export async function deleteR2Object(r2Key: string): Promise<void> {
   const { client, bucket } = getR2Client();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: r2Key }));
 }
+
+const MAX_VISION_FETCH_BYTES = 8 * 1024 * 1024;
+const SAFE_UPLOAD_IMAGE_KEY_RE = /^uploads\/\d{4}\/\d{2}\/[0-9a-f-]+\.(jpg|png|webp)$/;
+
+/**
+ * Fetches an uploaded scan image directly from R2 via authenticated SDK
+ * and returns a base64 data URL so Vision AI works even for private buckets
+ * without exposing raw public URLs to SSRF or third-party hotlinking.
+ */
+export async function readR2ObjectAsDataUrl(r2Key: string): Promise<string> {
+  if (!SAFE_UPLOAD_IMAGE_KEY_RE.test(r2Key)) {
+    throw new Error('Kunci objek scan R2 tidak valid.');
+  }
+  const { client, bucket } = getR2Client();
+  const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: r2Key }));
+  if (typeof res.ContentLength === 'number' && res.ContentLength > MAX_VISION_FETCH_BYTES) {
+    throw new Error('Ukuran gambar scan melebihi batas maksimum OCR (8 MB).');
+  }
+  const bytes = res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_VISION_FETCH_BYTES) {
+    throw new Error('Isi file scan kosong atau melebihi batas 8 MB.');
+  }
+  const mime = r2Key.endsWith('.png')
+    ? 'image/png'
+    : r2Key.endsWith('.jpg')
+      ? 'image/jpeg'
+      : 'image/webp';
+  return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+}
