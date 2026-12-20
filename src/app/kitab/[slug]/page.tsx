@@ -57,7 +57,11 @@ export default async function KitabReaderPage({ params, searchParams }: PageProp
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
       />
-      <WhitePaperReaderClient payload={payload} isAuthenticated={Boolean(session)} />
+      <WhitePaperReaderClient
+        payload={payload}
+        isAuthenticated={Boolean(session)}
+        startAtCover={!sp.p}
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Copy,
   FileText,
+  Info,
   Languages,
   List,
   Maximize2,
@@ -22,67 +23,69 @@ import {
 import { stripArabicDiacritics } from '@/lib/arabic';
 import { toArabicIndicNumber } from '@/lib/maktabah/parser';
 import type { BookReaderPayload, ReaderPageData } from '@/lib/maktabah/reader-service';
+import { BookCover } from './BookCover';
 
 type ReaderTheme = 'white' | 'cream' | 'dark';
 type ViewMode = '2up' | '1up' | 'scroll';
 type TranslationMode = 'modern_id' | 'tahqiq_pesantren';
+type FlipDirection = 'next' | 'prev' | 'cover';
 
 interface ThemePalette {
   desk: string;
   bar: string;
   barBorder: string;
-  barText: string;
   barMuted: string;
   paper: string;
   paperText: string;
   paperMuted: string;
   rule: string;
   matanText: string;
+  dockBg: string;
+  dockBorder: string;
 }
 
 const THEME_PALETTES: Readonly<Record<ReaderTheme, ThemePalette>> = {
   white: {
     desk: 'bg-[#dad7d0]',
-    bar: 'bg-[#222423] text-[#f2f0eb]',
-    barBorder: 'border-[#3a3d3b]',
-    barText: 'text-[#f2f0eb]',
-    barMuted: 'text-[#a8aba8]',
+    bar: 'bg-[#202322] text-[#f2f0eb]',
+    barBorder: 'border-[#383c3a]',
+    barMuted: 'text-[#a5a9a6]',
     paper: 'bg-[#ffffff]',
     paperText: 'text-[#1c1b18]',
     paperMuted: 'text-[#55524b]',
-    rule: 'border-[#2f2d28]/35',
+    rule: 'border-[#2f2d28]/30',
     matanText: 'text-[#0e0d0b]',
+    dockBg: 'bg-[#f8f6f1]',
+    dockBorder: 'border-[#cdc7ba]',
   },
   cream: {
     desk: 'bg-[#cfc6b2]',
     bar: 'bg-[#242018] text-[#f5efe2]',
     barBorder: 'border-[#403729]',
-    barText: 'text-[#f5efe2]',
     barMuted: 'text-[#b5aa94]',
     paper: 'bg-[#faf4e4]',
     paperText: 'text-[#241e15]',
     paperMuted: 'text-[#685b47]',
     rule: 'border-[#5a4a30]/35',
     matanText: 'text-[#14100a]',
+    dockBg: 'bg-[#f2e9d4]',
+    dockBorder: 'border-[#cbbca0]',
   },
   dark: {
     desk: 'bg-[#090c0a]',
     bar: 'bg-[#121614] text-[#e7e2d6]',
     barBorder: 'border-[#28312c]',
-    barText: 'text-[#e7e2d6]',
     barMuted: 'text-[#8e9892]',
     paper: 'bg-[#161c19]',
     paperText: 'text-[#e8e2d5]',
     paperMuted: 'text-[#9aa59f]',
     rule: 'border-[#b99b56]/30',
     matanText: 'text-[#f6f1e5]',
+    dockBg: 'bg-[#121815]',
+    dockBorder: 'border-[#2a3630]',
   },
 };
 
-/**
- * Splits classical Arabic text and promotes inline footnote markers like `(١)` or `(2)`
- * into refined typographic superscripts, preserving exact printed kitab feel.
- */
 function renderWithSuperscriptMarkers(text: string): React.ReactNode {
   const tokens = text.split(/(\([٠-٩0-9]+\))/g);
   return tokens.map((token, idx) => {
@@ -106,7 +109,7 @@ interface PrintedKitabSheetProps {
   showHarakat: boolean;
   diacritizedOverride?: string | null;
   fontSize: number;
-  fixedAspect: boolean;
+  fitViewport: boolean;
 }
 
 function PrintedKitabSheet({
@@ -118,18 +121,14 @@ function PrintedKitabSheet({
   showHarakat,
   diacritizedOverride,
   fontSize,
-  fixedAspect,
+  fitViewport,
 }: PrintedKitabSheetProps) {
   const isLeftPage = side === 'left';
   const matanRaw = pageData.matanAr;
   const syarahRaw = diacritizedOverride ?? pageData.bodyDiacritizedAr ?? pageData.syarahAr;
   const footnotesRaw = pageData.footnotesAr;
 
-  const matan = matanRaw
-    ? showHarakat
-      ? matanRaw
-      : stripArabicDiacritics(matanRaw)
-    : null;
+  const matan = matanRaw ? (showHarakat ? matanRaw : stripArabicDiacritics(matanRaw)) : null;
   const syarah = showHarakat ? syarahRaw : stripArabicDiacritics(pageData.syarahAr);
   const footnotes = footnotesRaw
     ? showHarakat
@@ -151,9 +150,9 @@ function PrintedKitabSheet({
 
   const spineShadow =
     side === 'right'
-      ? 'shadow-[inset_18px_0_24px_-18px_rgba(0,0,0,0.22)]'
+      ? 'shadow-[inset_20px_0_26px_-18px_rgba(0,0,0,0.22)]'
       : side === 'left'
-        ? 'shadow-[inset_-18px_0_24px_-18px_rgba(0,0,0,0.22)]'
+        ? 'shadow-[inset_-20px_0_26px_-18px_rgba(0,0,0,0.22)]'
         : '';
 
   const sideBorder =
@@ -168,23 +167,22 @@ function PrintedKitabSheet({
       aria-label={`Halaman ${pageData.pageNumber}`}
       dir="rtl"
       lang="ar"
-      className={`relative flex w-full flex-col rounded-[2px] px-7 py-6 sm:px-10 sm:py-8 md:px-12 md:py-9 ${palette.paper} ${palette.paperText} ${spineShadow} ${sideBorder} ${
-        fixedAspect ? 'min-h-[640px] lg:min-h-[700px] lg:aspect-[1/1.38]' : 'min-h-[620px]'
+      className={`relative flex w-full flex-col overflow-y-auto rounded-[2px] px-6 py-5 sm:px-9 sm:py-6 md:px-10 md:py-7 ${palette.paper} ${palette.paperText} ${spineShadow} ${sideBorder} ${
+        fitViewport ? 'h-full max-h-[calc(100dvh-132px)]' : 'h-full min-h-[540px]'
       }`}
     >
       {/* Classical Tarwisah (Running Header) */}
-      <header className={`mb-6 flex items-center justify-between border-b pb-2.5 ${palette.rule}`}>
-        <span className={`font-arab text-[15px] font-semibold leading-none ${palette.paperMuted}`}>
+      <header className={`mb-4 flex shrink-0 items-center justify-between border-b pb-2 ${palette.rule}`}>
+        <span className={`font-arab text-[14px] font-semibold leading-none ${palette.paperMuted}`}>
           {toArabicIndicNumber(pageData.pageNumber)}
         </span>
 
         <span
-          className={`font-arab px-3 text-center text-[15px] leading-none tracking-wide ${palette.paperMuted}`}
+          className={`font-arab px-2 text-center text-[13.5px] leading-none tracking-wide ${palette.paperMuted}`}
         >
           {isLeftPage ? authorNameAr : `﴿ ${bookTitleAr} ﴾`}
         </span>
 
-        {/* Invisible balance spacer for true centered title */}
         <span className="w-6 text-left text-[11px] opacity-0" aria-hidden="true">
           {toArabicIndicNumber(pageData.pageNumber)}
         </span>
@@ -192,43 +190,39 @@ function PrintedKitabSheet({
 
       {/* Main Typeset Column */}
       <div className="flex flex-1 flex-col">
-        {/* Matan (Top of printed page — larger, NO SaaS box!) */}
         {matan ? (
           <section aria-label="Matan">
             <p
-              style={{ fontSize: `${Math.round(fontSize * 1.12)}px` }}
-              className={`font-arab text-justify leading-[2.05] font-semibold ${palette.matanText}`}
+              style={{ fontSize: `${Math.round(fontSize * 1.1)}px` }}
+              className={`font-arab text-justify leading-[1.95] font-semibold ${palette.matanText}`}
             >
               {renderWithSuperscriptMarkers(matan)}
             </p>
-            {/* Traditional printed horizontal separator between Matan & Syarah */}
-            <div className={`mx-auto my-5 w-[44%] border-t ${palette.rule}`} />
+            <div className={`mx-auto my-3.5 w-[44%] border-t ${palette.rule}`} />
           </section>
         ) : null}
 
-        {/* Syarah (Justified, traditional first-line indent) */}
-        <section aria-label="Syarah" className="space-y-3">
+        <section aria-label="Syarah" className="space-y-2.5">
           {syarahParagraphs.map((para, idx) => (
             <p
               key={idx}
-              style={{ fontSize: `${fontSize}px`, textIndent: '1.65em' }}
-              className="font-arab text-justify leading-[2.12]"
+              style={{ fontSize: `${fontSize}px`, textIndent: '1.5em' }}
+              className="font-arab text-justify leading-[2.02]"
             >
               {renderWithSuperscriptMarkers(para)}
             </p>
           ))}
         </section>
 
-        {/* Hasyiyah / Footnotes pinned cleanly to bottom of physical page */}
         {footnoteLines.length > 0 ? (
-          <footer aria-label="Hasyiyah" className="mt-auto pt-8">
-            <div className={`mb-2.5 w-[34%] border-t ${palette.rule}`} />
+          <footer aria-label="Hasyiyah" className="mt-auto pt-5">
+            <div className={`mb-2 w-[34%] border-t ${palette.rule}`} />
             <div className="space-y-1">
               {footnoteLines.map((line, idx) => (
                 <p
                   key={idx}
-                  style={{ fontSize: `${Math.max(12, Math.round(fontSize * 0.72))}px` }}
-                  className={`font-arab text-justify leading-[1.85] ${palette.paperMuted}`}
+                  style={{ fontSize: `${Math.max(11, Math.round(fontSize * 0.72))}px` }}
+                  className={`font-arab text-justify leading-[1.72] ${palette.paperMuted}`}
                 >
                   {line}
                 </p>
@@ -241,18 +235,108 @@ function PrintedKitabSheet({
   );
 }
 
+interface BookInfoSheetProps {
+  book: BookReaderPayload['book'];
+  tocCount: number;
+  palette: ThemePalette;
+  onStartReading: () => void;
+  fitViewport: boolean;
+}
+
+function BookInfoSheet({
+  book,
+  tocCount,
+  palette,
+  onStartReading,
+  fitViewport,
+}: BookInfoSheetProps) {
+  return (
+    <article
+      aria-label="Informasi Kitab"
+      className={`relative flex w-full flex-col justify-between overflow-y-auto rounded-[2px] px-7 py-6 sm:px-10 sm:py-8 ${palette.paper} ${palette.paperText} ${
+        fitViewport ? 'h-full max-h-[calc(100dvh-132px)]' : 'h-full min-h-[540px]'
+      }`}
+    >
+      {/* Decorative classical inner border */}
+      <div className={`flex flex-1 flex-col items-center justify-between border border-double p-5 sm:p-7 ${palette.rule}`}>
+        <div className="text-center">
+          <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${palette.paperMuted}`}>
+            بِطَاقَةُ الْكِتَابِ · IDENTITAS CETAKAN
+          </p>
+          <p lang="ar" dir="rtl" className={`font-arab mt-3 text-2xl font-bold leading-relaxed sm:text-3xl ${palette.matanText}`}>
+            {book.titleAr}
+          </p>
+          <h1 className="font-serif mt-1.5 text-lg font-semibold sm:text-xl">
+            {book.titleLatin}
+          </h1>
+          <div className={`mx-auto my-3 w-24 border-t ${palette.rule}`} />
+          <p lang="ar" dir="rtl" className={`font-arab text-base ${palette.paperMuted}`}>
+            تأليف: {book.authorNameAr}
+          </p>
+          <p className={`mt-0.5 text-xs ${palette.paperMuted}`}>{book.authorNameLatin}</p>
+        </div>
+
+        {/* Bibliographic Table */}
+        <dl className={`my-5 grid w-full max-w-md grid-cols-2 gap-x-4 gap-y-2.5 border-y py-4 text-xs ${palette.rule}`}>
+          <div>
+            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Disiplin Ilmu</dt>
+            <dd className="font-semibold">{book.categoryNameId}</dd>
+          </div>
+          <div>
+            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Edisi / Tahqiq</dt>
+            <dd className="font-semibold">{book.editionInfo ?? 'Edisi Digital Turats'}</dd>
+          </div>
+          <div>
+            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Jumlah Jilid</dt>
+            <dd className="font-semibold">{book.totalVolumes} Jilid</dd>
+          </div>
+          <div>
+            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Total Halaman</dt>
+            <dd className="font-semibold">{book.totalPages} Halaman</dd>
+          </div>
+          <div>
+            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Entri Fihris</dt>
+            <dd className="font-semibold">{tocCount} Bab / Pasal</dd>
+          </div>
+          <div>
+            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Status Arsip</dt>
+            <dd className="font-semibold capitalize">{book.syncStatus === 'complete' ? 'Tersedia Lengkap' : 'Sebagian Tersimpan'}</dd>
+          </div>
+        </dl>
+
+        <div className="flex flex-col items-center gap-2 text-center">
+          <p className={`max-w-sm text-[11px] leading-relaxed ${palette.paperMuted}`}>
+            Disajikan oleh <strong>Maktabah Nahdlatut Turats</strong> dengan tata letak kitab cetak
+            kertas putih modern, mendukung navigasi Fihris RTL, mode gundul/berharakat, serta
+            terjemahan ilmiah &amp; pesantren.
+          </p>
+          <button
+            type="button"
+            onClick={onStartReading}
+            className="mt-2 inline-flex h-9 items-center gap-2 rounded-full bg-emerald-900 px-5 text-xs font-semibold text-parchment-50 transition hover:bg-emerald-800 active:scale-95"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Mulai Membaca Isi Kitab
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 interface WhitePaperReaderClientProps {
   payload: BookReaderPayload;
   isAuthenticated?: boolean;
+  startAtCover?: boolean;
 }
 
 export function WhitePaperReaderClient({
   payload,
   isAuthenticated = false,
+  startAtCover = true,
 }: WhitePaperReaderClientProps) {
   const { book, toc } = payload;
 
-  // Merge all available pages cleanly by pageNumber.
   const pageMap = useMemo(() => {
     const map = new Map<number, ReaderPageData>();
     for (const p of payload.allPages) {
@@ -270,25 +354,26 @@ export function WhitePaperReaderClient({
   );
 
   const minPage = sortedPages[0]?.pageNumber ?? 1;
-  const maxPage = Math.max(
-    book.totalPages,
-    sortedPages[sortedPages.length - 1]?.pageNumber ?? 1,
-  );
+  const maxPage = Math.max(book.totalPages, sortedPages[sortedPages.length - 1]?.pageNumber ?? 1);
 
-  const [currentPageNum, setCurrentPageNum] = useState<number>(
-    payload.page?.pageNumber ?? minPage,
-  );
+  // Virtual cursor: 0 = Cover Depan, 1 = Halaman Informasi Kitab, 2..maxPage+1 = Isi Kitab (page = cursor - 1)
+  const maxCursor = maxPage + 1;
+  const initialCursor = startAtCover ? 0 : (payload.page?.pageNumber ?? 1) + 1;
+
+  const [cursor, setCursor] = useState<number>(initialCursor);
+  const [flipDir, setFlipDir] = useState<FlipDirection>('cover');
   const [viewMode, setViewMode] = useState<ViewMode>('2up');
   const [theme, setTheme] = useState<ReaderTheme>('white');
   const [showHarakat, setShowHarakat] = useState(true);
-  const [fontSize, setFontSize] = useState(20);
+  const [fontSize, setFontSize] = useState(17);
   const [fihrisOpen, setFihrisOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
   const [transMode, setTransMode] = useState<TranslationMode>('modern_id');
   const [copied, setCopied] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Per-page generated AI overrides
+  const scrollStripRef = useRef<HTMLDivElement | null>(null);
+
   const [aiTranslations, setAiTranslations] = useState<Record<string, string>>({});
   const [aiHarakat, setAiHarakat] = useState<Record<string, string>>({});
   const [aiBusy, setAiBusy] = useState(false);
@@ -296,13 +381,13 @@ export function WhitePaperReaderClient({
 
   const palette = THEME_PALETTES[theme];
 
-  // Auto-switch to 1-Up on narrow viewports so mobile feels native right away.
+  // Auto-switch to 1-Up on narrow viewports via matchMedia subscription.
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)');
     const apply = (matches: boolean): void => {
       if (matches) {
         setViewMode('1up');
-        setFontSize(19);
+        setFontSize(16);
       }
     };
     const raf = window.requestAnimationFrame(() => apply(mq.matches));
@@ -314,53 +399,74 @@ export function WhitePaperReaderClient({
     };
   }, []);
 
+  const currentContentPageNum = cursor >= 2 ? cursor - 1 : minPage;
+
   // Silent background prefetch for next pages in DB mode.
   useEffect(() => {
-    if (payload.source !== 'database') return;
+    if (payload.source !== 'database' || cursor < 2) return;
     const qs = new URLSearchParams({
       slug: book.slug,
-      page: String(currentPageNum),
+      page: String(currentContentPageNum),
       volume: String(payload.page?.volumeNumber ?? 1),
     });
     void fetch(`/api/maktabah/prefetch?${qs.toString()}`).catch(() => undefined);
-  }, [book.slug, currentPageNum, payload.page?.volumeNumber, payload.source]);
+  }, [book.slug, cursor, currentContentPageNum, payload.page?.volumeNumber, payload.source]);
 
-  // Compute RTL 2-Up spread: Right page = odd (e.g. 1, 3, 5), Left page = even (e.g. 2, 4, 6).
-  const rightPageNum =
-    viewMode === '2up'
-      ? currentPageNum % 2 === 1
-        ? currentPageNum
-        : currentPageNum - 1
-      : currentPageNum;
-  const leftPageNum = viewMode === '2up' ? rightPageNum + 1 : null;
-
-  const rightPage = pageMap.get(rightPageNum) ?? null;
-  const leftPage = leftPageNum ? (pageMap.get(leftPageNum) ?? null) : null;
-  const activePage = rightPage ?? payload.page;
-
-  const goToPage = useCallback(
+  const navigateToCursor = useCallback(
     (next: number) => {
-      const clamped = Math.max(minPage, Math.min(maxPage, next));
-      setCurrentPageNum(clamped);
+      const clamped = Math.max(0, Math.min(maxCursor, next));
+      setFlipDir(clamped === 0 ? 'cover' : clamped > cursor ? 'next' : 'prev');
+      setCursor(clamped);
       setAiNotice(null);
+
       if (viewMode === 'scroll') {
-        const el = document.getElementById(`kitab-page-${clamped}`);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const targetId =
+          clamped === 0
+            ? 'kitab-slot-cover'
+            : clamped === 1
+              ? 'kitab-slot-info'
+              : `kitab-page-${clamped - 1}`;
+        document.getElementById(targetId)?.scrollIntoView({
+          behavior: 'smooth',
+          inline: 'center',
+          block: 'nearest',
+        });
       }
     },
-    [maxPage, minPage, viewMode],
+    [cursor, maxCursor, viewMode],
   );
 
-  const stepPage = useCallback(
+  const stepCursor = useCallback(
     (delta: number) => {
-      const step = viewMode === '2up' ? 2 : 1;
-      goToPage(currentPageNum + delta * step);
+      if (delta > 0) {
+        if (cursor === 0) {
+          navigateToCursor(1);
+          return;
+        }
+        if (cursor === 1) {
+          navigateToCursor(2);
+          return;
+        }
+        const step = viewMode === '2up' ? 2 : 1;
+        navigateToCursor(cursor + step);
+      } else {
+        if (cursor <= 1) {
+          navigateToCursor(0);
+          return;
+        }
+        if (cursor === 2) {
+          navigateToCursor(1);
+          return;
+        }
+        const step = viewMode === '2up' ? 2 : 1;
+        navigateToCursor(Math.max(2, cursor - step));
+      }
     },
-    [currentPageNum, goToPage, viewMode],
+    [cursor, navigateToCursor, viewMode],
   );
 
-  // Keyboard navigation matching Arabic RTL book direction:
-  // ArrowLeft = forward (next page), ArrowRight = backward (prev page).
+  // Keyboard navigation matching authentic Arabic RTL book direction:
+  // ArrowLeft = forward (next page/spread), ArrowRight = back (toward cover).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -368,14 +474,52 @@ export function WhitePaperReaderClient({
         setFihrisOpen(false);
         setTranslateOpen(false);
       } else if (e.key === 'ArrowLeft') {
-        stepPage(1);
+        stepCursor(1);
       } else if (e.key === 'ArrowRight') {
-        stepPage(-1);
+        stepCursor(-1);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stepPage]);
+  }, [stepCursor]);
+
+  // Compute RTL 2-Up spread: Right = odd page (1, 3, 5), Left = even page (2, 4, 6).
+  const rightPageNum =
+    cursor >= 2
+      ? viewMode === '2up'
+        ? currentContentPageNum % 2 === 1
+          ? currentContentPageNum
+          : currentContentPageNum - 1
+        : currentContentPageNum
+      : null;
+  const leftPageNum =
+    cursor >= 2 && viewMode === '2up' && rightPageNum !== null ? rightPageNum + 1 : null;
+
+  const rightPage = rightPageNum ? (pageMap.get(rightPageNum) ?? null) : null;
+  const leftPage = leftPageNum ? (pageMap.get(leftPageNum) ?? null) : null;
+  const activePage = rightPage ?? payload.page;
+
+  const canGoPrev = cursor > 0;
+  const canGoNext =
+    cursor === 0 ||
+    cursor === 1 ||
+    (viewMode === '2up' && leftPageNum !== null ? leftPageNum < maxPage : currentContentPageNum < maxPage);
+
+  const flipClass =
+    flipDir === 'cover'
+      ? 'animate-kitab-cover'
+      : flipDir === 'next'
+        ? 'animate-kitab-flip-next'
+        : 'animate-kitab-flip-prev';
+
+  const statusLabel =
+    cursor === 0
+      ? 'Sampul Depan'
+      : cursor === 1
+        ? 'Info Kitab'
+        : viewMode === '2up' && leftPageNum && leftPageNum <= maxPage
+          ? `Hlm ${rightPageNum}–${leftPageNum} / ${maxPage}`
+          : `Hlm ${currentContentPageNum} / ${maxPage}`;
 
   function toggleFullscreen(): void {
     if (typeof document === 'undefined') return;
@@ -460,17 +604,94 @@ export function WhitePaperReaderClient({
         : activePage.cachedTranslationPesantren))
     : null;
 
-  const canGoPrev = rightPageNum > minPage;
-  const canGoNext = (viewMode === '2up' ? (leftPageNum ?? rightPageNum) : rightPageNum) < maxPage;
+  const fihrisListContent = (
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3 ${palette.dockBorder}`}>
+        <div>
+          <h2 className="font-arab text-lg font-bold leading-none" lang="ar" dir="rtl">
+            فهرس الكتاب
+          </h2>
+          <p className={`mt-1 text-[10.5px] ${palette.paperMuted}`}>Daftar Isi &amp; Navigasi</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFihrisOpen(false)}
+          className="rounded-md p-1.5 transition hover:bg-black/10 active:scale-95"
+          aria-label="Tutup daftar isi"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
+        {/* Quick shortcuts: Cover & Info */}
+        <button
+          type="button"
+          onClick={() => navigateToCursor(0)}
+          className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
+            cursor === 0
+              ? 'border-emerald-800 bg-emerald-900 text-parchment-50'
+              : `${palette.dockBorder} ${palette.paper} hover:border-gold-500`
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          <span>Sampul Depan Kitab</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigateToCursor(1)}
+          className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
+            cursor === 1
+              ? 'border-emerald-800 bg-emerald-900 text-parchment-50'
+              : `${palette.dockBorder} ${palette.paper} hover:border-gold-500`
+          }`}
+        >
+          <Info className="h-3.5 w-3.5 shrink-0" />
+          <span>Identitas &amp; Info Cetakan</span>
+        </button>
+
+        <div className={`my-2 border-t ${palette.dockBorder}`} />
+
+        {toc.map((item) => {
+          const itemActive = cursor >= 2 && currentContentPageNum === item.pageNumber;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                navigateToCursor(item.pageNumber + 1);
+                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                  setFihrisOpen(false);
+                }
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-right text-sm transition active:scale-[0.98] ${
+                itemActive
+                  ? 'border-gold-500 bg-gold-soft/75 text-emerald-950'
+                  : `${palette.dockBorder} ${palette.paper} hover:border-gold-500`
+              }`}
+            >
+              <span lang="ar" dir="rtl" className="font-arab flex-1 font-semibold">
+                {item.titleAr}
+              </span>
+              <span className={`shrink-0 text-[11px] ${palette.paperMuted}`}>
+                ص {toArabicIndicNumber(item.pageNumber)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
-    <div className={`flex h-screen flex-col overflow-hidden transition-colors duration-300 ${palette.desk}`}>
-      {/* Ultra-slim Top Chrome (Archive.org feel) */}
-      <header className={`z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-5 ${palette.bar} ${palette.barBorder}`}>
+    <div className={`fixed inset-0 flex flex-col overflow-hidden transition-colors duration-300 ${palette.desk}`}>
+      {/* Slim Top Chrome (48px) */}
+      <header className={`z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}>
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/kitab"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 hover:bg-white/10"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 transition hover:bg-white/10 active:scale-95"
             aria-label="Kembali ke katalog kitab"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -491,7 +712,7 @@ export function WhitePaperReaderClient({
           <button
             type="button"
             onClick={() => setShowHarakat((v) => !v)}
-            className={`h-8 rounded-md border px-2.5 font-semibold transition ${
+            className={`h-8 rounded-md border px-2.5 font-semibold transition active:scale-95 ${
               showHarakat
                 ? 'border-gold-400/70 bg-gold-500/20 text-gold-300'
                 : 'border-white/15 hover:bg-white/10'
@@ -503,7 +724,7 @@ export function WhitePaperReaderClient({
           <button
             type="button"
             onClick={() => setTranslateOpen((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-semibold transition ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-semibold transition active:scale-95 ${
               translateOpen
                 ? 'border-gold-400 bg-gold-500 text-emerald-950'
                 : 'border-white/15 hover:bg-white/10'
@@ -515,8 +736,12 @@ export function WhitePaperReaderClient({
 
           <button
             type="button"
-            onClick={() => setFihrisOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/15 px-2.5 font-semibold hover:bg-white/10"
+            onClick={() => setFihrisOpen((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-semibold transition active:scale-95 ${
+              fihrisOpen
+                ? 'border-gold-400 bg-gold-500 text-emerald-950'
+                : 'border-white/15 hover:bg-white/10'
+            }`}
           >
             <List className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Fihris</span>
@@ -526,8 +751,7 @@ export function WhitePaperReaderClient({
             type="button"
             onClick={handleCopyCitation}
             title="Salin sitasi akademis"
-            aria-label="Salin sitasi akademis"
-            className="hidden h-8 items-center gap-1 rounded-md border border-white/15 px-2.5 hover:bg-white/10 md:inline-flex"
+            className="hidden h-8 items-center gap-1 rounded-md border border-white/15 px-2.5 transition hover:bg-white/10 active:scale-95 md:inline-flex"
           >
             <Copy className="h-3.5 w-3.5" />
             <span className="text-[11px]">{copied ? 'Tersalin' : 'Sitasi'}</span>
@@ -538,204 +762,285 @@ export function WhitePaperReaderClient({
             onClick={toggleFullscreen}
             title="Layar Penuh"
             aria-label="Layar Penuh"
-            className="hidden h-8 w-8 items-center justify-center rounded-md border border-white/15 hover:bg-white/10 md:inline-flex"
+            className="hidden h-8 w-8 items-center justify-center rounded-md border border-white/15 transition hover:bg-white/10 active:scale-95 md:inline-flex"
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
         </div>
       </header>
 
-      {/* Main Physical Desk Canvas */}
-      <main className="relative flex-1 overflow-y-auto px-3 py-5 sm:px-6 sm:py-7">
-        {/* Side Arrow Flippers (Desktop 2-Up / 1-Up) */}
-        {viewMode !== 'scroll' ? (
-          <>
-            <button
-              type="button"
-              disabled={!canGoNext}
-              onClick={() => stepPage(1)}
-              aria-label="Halaman berikutnya (ke kiri)"
-              title="Halaman berikutnya (←)"
-              className="fixed top-1/2 left-3 z-20 hidden h-12 w-10 -translate-y-1/2 items-center justify-center rounded-md bg-black/35 text-white backdrop-blur-xs transition hover:bg-black/60 disabled:opacity-20 lg:flex"
-            >
-              <ChevronLeft className="h-6 w-6" />
-            </button>
-            <button
-              type="button"
-              disabled={!canGoPrev}
-              onClick={() => stepPage(-1)}
-              aria-label="Halaman sebelumnya (ke kanan)"
-              title="Halaman sebelumnya (→)"
-              className="fixed top-1/2 right-3 z-20 hidden h-12 w-10 -translate-y-1/2 items-center justify-center rounded-md bg-black/35 text-white backdrop-blur-xs transition hover:bg-black/60 disabled:opacity-20 lg:flex"
-            >
-              <ChevronRight className="h-6 w-6" />
-            </button>
-          </>
-        ) : null}
-
-        {/* MODE: 2-UP AUTHENTIC OPEN BOOK SPREAD (RTL: Right = Odd, Left = Even) */}
-        {viewMode === '2up' ? (
-          <div className="mx-auto flex max-w-[1160px] items-stretch justify-center">
-            <div className="relative grid w-full grid-cols-1 rounded-[3px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)] lg:grid-cols-2">
-              {/* Physical stacked paper edges illusion */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-1.5 inset-y-1 hidden w-1.5 rounded-r-[2px] bg-[repeating-linear-gradient(90deg,#e9e5db_0px,#d4cec2_1px,#f4f1ea_2px)] shadow-sm lg:block"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -left-1.5 inset-y-1 hidden w-1.5 rounded-l-[2px] bg-[repeating-linear-gradient(90deg,#e9e5db_0px,#d4cec2_1px,#f4f1ea_2px)] shadow-sm lg:block"
-              />
-
-              {/* LEFT SIDE = NEXT PAGE (even page in Arabic RTL book) */}
-              <div className="order-2 lg:order-1">
-                {leftPage ? (
-                  <PrintedKitabSheet
-                    bookTitleAr={book.titleAr}
-                    authorNameAr={book.authorNameAr}
-                    pageData={leftPage}
-                    side="left"
-                    palette={palette}
-                    showHarakat={showHarakat}
-                    diacritizedOverride={aiHarakat[leftPage.id]}
-                    fontSize={fontSize}
-                    fixedAspect
-                  />
-                ) : (
-                  <div
-                    className={`flex h-full min-h-[640px] flex-col items-center justify-center rounded-l-[2px] p-10 text-center ${palette.paper} ${palette.paperMuted}`}
-                  >
-                    <BookOpen className="mb-3 h-10 w-10 opacity-30" />
-                    <p className="font-arab text-lg" lang="ar" dir="rtl">
-                      نهاية الجزء المتاح
-                    </p>
-                    <p className="mt-1 text-xs opacity-70">Akhir halaman yang tersedia</p>
-                  </div>
-                )}
-              </div>
-
-              {/* RIGHT SIDE = CURRENT ODD PAGE (e.g. page 1, 3, 5 in Arabic RTL book) */}
-              <div className="order-1 lg:order-2">
-                {rightPage ? (
-                  <PrintedKitabSheet
-                    bookTitleAr={book.titleAr}
-                    authorNameAr={book.authorNameAr}
-                    pageData={rightPage}
-                    side="right"
-                    palette={palette}
-                    showHarakat={showHarakat}
-                    diacritizedOverride={aiHarakat[rightPage.id]}
-                    fontSize={fontSize}
-                    fixedAspect
-                  />
-                ) : (
-                  <div className={`flex min-h-[640px] items-center justify-center ${palette.paper}`}>
-                    <p className="text-sm opacity-60">Halaman tidak ditemukan.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* MODE: 1-UP SINGLE BOOK PAGE */}
-        {viewMode === '1up' ? (
-          <div className="mx-auto max-w-[680px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)]">
-            {activePage ? (
-              <PrintedKitabSheet
-                bookTitleAr={book.titleAr}
-                authorNameAr={book.authorNameAr}
-                pageData={activePage}
-                side="single"
-                palette={palette}
-                showHarakat={showHarakat}
-                diacritizedOverride={aiHarakat[activePage.id]}
-                fontSize={fontSize}
-                fixedAspect
-              />
-            ) : (
-              <div className={`p-16 text-center ${palette.paper}`}>Halaman belum tersedia.</div>
-            )}
-          </div>
-        ) : null}
-
-        {/* MODE: CONTINUOUS VERTICAL SCROLL */}
-        {viewMode === 'scroll' ? (
-          <div className="mx-auto max-w-[700px] space-y-6 pb-8">
-            {sortedPages.map((pg) => (
-              <div
-                key={pg.id}
-                id={`kitab-page-${pg.pageNumber}`}
-                className="shadow-[0_18px_40px_-14px_rgba(0,0,0,0.38),0_0_0_1px_rgba(0,0,0,0.08)]"
+      {/* Main Split Workspace: [Book Desk (flex-1)] + [Docked Fihris Panel on RIGHT (Desktop)] */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Book Desk */}
+        <main className="kitab-perspective relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden p-3 sm:p-4">
+          {/* Lively Side Flip Buttons (RTL: Left = Next, Right = Prev) */}
+          {viewMode !== 'scroll' ? (
+            <>
+              <button
+                type="button"
+                disabled={!canGoNext}
+                onClick={() => stepCursor(1)}
+                aria-label="Halaman berikutnya (ke kiri)"
+                title="Halaman berikutnya (←)"
+                className="group absolute top-1/2 left-2.5 z-20 hidden h-12 w-10 -translate-y-1/2 items-center justify-center rounded-md bg-black/35 text-white backdrop-blur-xs transition hover:bg-black/65 active:scale-90 disabled:opacity-15 lg:flex"
               >
-                <PrintedKitabSheet
-                  bookTitleAr={book.titleAr}
-                  authorNameAr={book.authorNameAr}
-                  pageData={pg}
-                  side="single"
+                <ChevronLeft className="h-6 w-6 transition-transform group-hover:-translate-x-0.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!canGoPrev}
+                onClick={() => stepCursor(-1)}
+                aria-label="Halaman sebelumnya (ke kanan)"
+                title="Halaman sebelumnya (→)"
+                className="group absolute top-1/2 right-2.5 z-20 hidden h-12 w-10 -translate-y-1/2 items-center justify-center rounded-md bg-black/35 text-white backdrop-blur-xs transition hover:bg-black/65 active:scale-90 disabled:opacity-15 lg:flex"
+              >
+                <ChevronRight className="h-6 w-6 transition-transform group-hover:translate-x-0.5" />
+              </button>
+            </>
+          ) : null}
+
+          {/* MODE: 2-UP & 1-UP (Zero Clipping + 3D Page Flip) */}
+          {viewMode !== 'scroll' ? (
+            <div
+              key={`${cursor}-${viewMode}`}
+              className={`flex h-full w-full items-center justify-center ${flipClass}`}
+            >
+              {/* SLOT 0: CLOSED HARDCOVER FRONT COVER */}
+              {cursor === 0 ? (
+                <div className="flex h-full max-h-[calc(100dvh-132px)] flex-col items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigateToCursor(1)}
+                    className="group relative w-[min(390px,82vw,calc((100dvh-190px)*0.722))] cursor-pointer transition duration-300 hover:scale-[1.018] active:scale-[0.985]"
+                    aria-label="Buka sampul kitab"
+                  >
+                    <BookCover
+                      titleAr={book.titleAr}
+                      titleLatin={book.titleLatin}
+                      authorNameLatin={book.authorNameLatin}
+                      categoryLabel={book.categoryNameId}
+                      theme={book.coverTheme}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToCursor(1)}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-emerald-900 px-5 text-xs font-semibold text-parchment-50 shadow-md transition hover:bg-emerald-800 active:scale-95"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Buka Kitab (←)
+                  </button>
+                </div>
+              ) : null}
+
+              {/* SLOT 1: BOOK IDENTITY & BIBLIOGRAPHIC INFO PAGE */}
+              {cursor === 1 ? (
+                <div className="h-full max-h-[calc(100dvh-132px)] w-full max-w-[600px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)]">
+                  <BookInfoSheet
+                    book={book}
+                    tocCount={toc.length}
+                    palette={palette}
+                    onStartReading={() => navigateToCursor(2)}
+                    fitViewport
+                  />
+                </div>
+              ) : null}
+
+              {/* SLOT 2+: 2-UP RTL OPEN BOOK SPREAD */}
+              {cursor >= 2 && viewMode === '2up' ? (
+                <div className="relative grid h-full max-h-[calc(100dvh-132px)] w-full max-w-[1140px] grid-cols-1 rounded-[3px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)] lg:grid-cols-2">
+                  {/* Stacked physical paper edges */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-1.5 inset-y-1 hidden w-1.5 rounded-r-[2px] bg-[repeating-linear-gradient(90deg,#e9e5db_0px,#cfc8bc_1px,#f4f1ea_2px)] shadow-sm lg:block"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -left-1.5 inset-y-1 hidden w-1.5 rounded-l-[2px] bg-[repeating-linear-gradient(90deg,#e9e5db_0px,#cfc8bc_1px,#f4f1ea_2px)] shadow-sm lg:block"
+                  />
+
+                  {/* Left side = Even page (next page in RTL Arabic book) */}
+                  <div className="order-2 min-h-0 lg:order-1">
+                    {leftPage ? (
+                      <PrintedKitabSheet
+                        bookTitleAr={book.titleAr}
+                        authorNameAr={book.authorNameAr}
+                        pageData={leftPage}
+                        side="left"
+                        palette={palette}
+                        showHarakat={showHarakat}
+                        diacritizedOverride={aiHarakat[leftPage.id]}
+                        fontSize={fontSize}
+                        fitViewport
+                      />
+                    ) : (
+                      <div
+                        className={`flex h-full flex-col items-center justify-center rounded-l-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}
+                      >
+                        <BookOpen className="mb-3 h-10 w-10 opacity-25" />
+                        <p className="font-arab text-lg" lang="ar" dir="rtl">
+                          نهاية الجزء المتاح
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right side = Odd page (first page of spread in RTL Arabic book) */}
+                  <div className="order-1 min-h-0 lg:order-2">
+                    {rightPage ? (
+                      <PrintedKitabSheet
+                        bookTitleAr={book.titleAr}
+                        authorNameAr={book.authorNameAr}
+                        pageData={rightPage}
+                        side="right"
+                        palette={palette}
+                        showHarakat={showHarakat}
+                        diacritizedOverride={aiHarakat[rightPage.id]}
+                        fontSize={fontSize}
+                        fitViewport
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* SLOT 2+: 1-UP SINGLE BOOK PAGE */}
+              {cursor >= 2 && viewMode === '1up' ? (
+                <div className="h-full max-h-[calc(100dvh-132px)] w-full max-w-[620px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)]">
+                  {activePage ? (
+                    <PrintedKitabSheet
+                      bookTitleAr={book.titleAr}
+                      authorNameAr={book.authorNameAr}
+                      pageData={activePage}
+                      side="single"
+                      palette={palette}
+                      showHarakat={showHarakat}
+                      diacritizedOverride={aiHarakat[activePage.id]}
+                      fontSize={fontSize}
+                      fitViewport
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            /* MODE: AUTHENTIC RTL HORIZONTAL BOOK-STRIP SCROLL (Right -> Left) */
+            <div
+              ref={scrollStripRef}
+              dir="rtl"
+              className="flex h-full w-full snap-x snap-mandatory items-center gap-6 overflow-x-auto overflow-y-hidden px-4 py-1"
+            >
+              {/* Cover */}
+              <div
+                id="kitab-slot-cover"
+                className="flex h-full max-h-[calc(100dvh-132px)] w-[min(86vw,440px)] shrink-0 snap-center items-center justify-center"
+              >
+                <div className="w-full max-w-[390px]">
+                  <BookCover
+                    titleAr={book.titleAr}
+                    titleLatin={book.titleLatin}
+                    authorNameLatin={book.authorNameLatin}
+                    categoryLabel={book.categoryNameId}
+                    theme={book.coverTheme}
+                  />
+                </div>
+              </div>
+
+              {/* Info Kitab */}
+              <div
+                id="kitab-slot-info"
+                className="h-full max-h-[calc(100dvh-132px)] w-[min(90vw,560px)] shrink-0 snap-center shadow-[0_18px_40px_-14px_rgba(0,0,0,0.38)]"
+              >
+                <BookInfoSheet
+                  book={book}
+                  tocCount={toc.length}
                   palette={palette}
-                  showHarakat={showHarakat}
-                  diacritizedOverride={aiHarakat[pg.id]}
-                  fontSize={fontSize}
-                  fixedAspect={false}
+                  onStartReading={() => navigateToCursor(2)}
+                  fitViewport
                 />
               </div>
-            ))}
-          </div>
-        ) : null}
-      </main>
 
-      {/* Bottom Archive.org-Style Scrubber & View Mode Bar */}
+              {/* Content pages right -> left */}
+              {sortedPages.map((pg) => (
+                <div
+                  key={pg.id}
+                  id={`kitab-page-${pg.pageNumber}`}
+                  className="h-full max-h-[calc(100dvh-132px)] w-[min(90vw,580px)] shrink-0 snap-center shadow-[0_18px_40px_-14px_rgba(0,0,0,0.38)]"
+                >
+                  <PrintedKitabSheet
+                    bookTitleAr={book.titleAr}
+                    authorNameAr={book.authorNameAr}
+                    pageData={pg}
+                    side="single"
+                    palette={palette}
+                    showHarakat={showHarakat}
+                    diacritizedOverride={aiHarakat[pg.id]}
+                    fontSize={fontSize}
+                    fitViewport
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+
+        {/* DOCKED FIHRIS SIDEBAR ON THE RIGHT (Desktop lg+) — Never floats over kitab! */}
+        {fihrisOpen ? (
+          <aside
+            aria-label="Fihris Kitab"
+            className={`hidden h-full w-[290px] shrink-0 flex-col border-l transition-all duration-300 lg:flex xl:w-[320px] ${palette.dockBg} ${palette.dockBorder} ${palette.paperText}`}
+          >
+            {fihrisListContent}
+          </aside>
+        ) : null}
+      </div>
+
+      {/* Bottom Archive.org-Style Scrubber & View Mode Bar (52px, TRUE RTL Right -> Left!) */}
       <footer
-        className={`z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-3 py-2 text-xs sm:px-5 ${palette.bar} ${palette.barBorder}`}
+        className={`z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-t px-3 text-xs sm:gap-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}
       >
-        {/* Page Indicator */}
-        <div className="flex items-center gap-2 font-mono text-[11px]">
-          <span className={palette.barMuted}>Halaman</span>
-          <strong className="text-white">
-            {viewMode === '2up' && leftPageNum && leftPageNum <= maxPage
-              ? `${rightPageNum}–${leftPageNum}`
-              : currentPageNum}
-          </strong>
-          <span className={palette.barMuted}>/ {maxPage}</span>
+        <div className="shrink-0 font-mono text-[11px] font-semibold text-white">
+          {statusLabel}
         </div>
 
-        {/* Scrubber Slider (RTL-friendly feel) */}
-        <div className="flex min-w-[140px] flex-1 items-center gap-2 sm:max-w-[460px]">
+        {/* RTL Scrubber: Right (0 = Sampul) -> Left (maxCursor = Halaman Akhir) */}
+        <div className="flex min-w-[110px] flex-1 items-center gap-2 sm:max-w-[440px]">
           <button
             type="button"
             disabled={!canGoNext}
-            onClick={() => stepPage(1)}
-            aria-label="Halaman berikutnya"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 hover:bg-white/10 disabled:opacity-30"
+            onClick={() => stepCursor(1)}
+            aria-label="Lanjut ke kiri (halaman berikutnya)"
+            title="Berikutnya (←)"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 transition hover:bg-white/10 active:scale-90 disabled:opacity-30"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
 
           <input
             type="range"
-            min={minPage}
-            max={maxPage}
-            value={currentPageNum}
-            onChange={(e) => goToPage(Number(e.target.value))}
-            aria-label="Geser halaman kitab"
+            dir="rtl"
+            min={0}
+            max={maxCursor}
+            value={cursor}
+            onChange={(e) => navigateToCursor(Number(e.target.value))}
+            aria-label="Geser halaman kitab dari kanan ke kiri"
             className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-white/25 accent-[#d4b062]"
           />
 
           <button
             type="button"
             disabled={!canGoPrev}
-            onClick={() => stepPage(-1)}
-            aria-label="Halaman sebelumnya"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 hover:bg-white/10 disabled:opacity-30"
+            onClick={() => stepCursor(-1)}
+            aria-label="Kembali ke kanan (halaman sebelumnya)"
+            title="Sebelumnya (→)"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 transition hover:bg-white/10 active:scale-90 disabled:opacity-30"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
-        {/* View Mode + Zoom + Paper Theme */}
-        <div className="flex items-center gap-2">
-          {/* 1-Up / 2-Up / Scroll */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* 1 Hal / 2 Hal / Scroll */}
           <div className="flex items-center rounded-md border border-white/15 p-0.5">
             {(
               [
@@ -751,7 +1056,7 @@ export function WhitePaperReaderClient({
                   type="button"
                   onClick={() => setViewMode(m.id)}
                   title={m.label}
-                  className={`inline-flex h-6 items-center gap-1 rounded px-2 text-[10.5px] font-semibold transition ${
+                  className={`inline-flex h-6 items-center gap-1 rounded px-2 text-[10.5px] font-semibold transition active:scale-95 ${
                     viewMode === m.id ? 'bg-gold-500 text-emerald-950' : 'hover:bg-white/10'
                   }`}
                 >
@@ -762,12 +1067,12 @@ export function WhitePaperReaderClient({
             })}
           </div>
 
-          {/* Font Size Zoom */}
+          {/* Font Zoom */}
           <div className="hidden items-center rounded-md border border-white/15 px-1 sm:flex">
             <button
               type="button"
-              onClick={() => setFontSize((s) => Math.max(15, s - 1))}
-              className="inline-flex h-7 w-6 items-center justify-center hover:text-gold-300"
+              onClick={() => setFontSize((s) => Math.max(13, s - 1))}
+              className="inline-flex h-7 w-6 items-center justify-center transition hover:text-gold-300 active:scale-90"
               aria-label="Perkecil teks"
             >
               <Minus className="h-3 w-3" />
@@ -775,8 +1080,8 @@ export function WhitePaperReaderClient({
             <span className="px-1 text-[10px] font-semibold">{fontSize}</span>
             <button
               type="button"
-              onClick={() => setFontSize((s) => Math.min(30, s + 1))}
-              className="inline-flex h-7 w-6 items-center justify-center hover:text-gold-300"
+              onClick={() => setFontSize((s) => Math.min(28, s + 1))}
+              className="inline-flex h-7 w-6 items-center justify-center transition hover:text-gold-300 active:scale-90"
               aria-label="Perbesar teks"
             >
               <Plus className="h-3 w-3" />
@@ -798,7 +1103,7 @@ export function WhitePaperReaderClient({
                 onClick={() => setTheme(t.id)}
                 title={`Tema ${t.label}`}
                 aria-label={`Tema ${t.label}`}
-                className={`h-4 w-4 rounded-full border border-white/30 ${t.cls} ${
+                className={`h-4 w-4 rounded-full border border-white/30 transition active:scale-90 ${t.cls} ${
                   theme === t.id ? 'ring-2 ring-gold-400 ring-offset-1 ring-offset-[#222]' : ''
                 }`}
               />
@@ -807,58 +1112,22 @@ export function WhitePaperReaderClient({
         </div>
       </footer>
 
-      {/* Slide-over Fihris Drawer (RTL Right) */}
+      {/* Mobile-only Fihris Slide-over (Desktop uses docked panel above!) */}
       {fihrisOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs lg:hidden"
           onClick={() => setFihrisOpen(false)}
         >
           <aside
-            className={`absolute inset-y-0 right-0 flex w-[min(360px,88vw)] flex-col border-l p-5 shadow-2xl ${palette.paper} ${palette.paperText} ${palette.rule}`}
+            className={`absolute inset-y-0 right-0 flex w-[min(320px,86vw)] flex-col border-l shadow-2xl ${palette.dockBg} ${palette.dockBorder} ${palette.paperText}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className={`mb-4 flex items-center justify-between border-b pb-3 ${palette.rule}`}>
-              <h2 className="font-arab text-xl font-bold" lang="ar" dir="rtl">
-                فهرس الكتاب
-              </h2>
-              <button
-                type="button"
-                onClick={() => setFihrisOpen(false)}
-                className="rounded-md p-1.5 hover:bg-black/10"
-                aria-label="Tutup daftar isi"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex-1 space-y-1.5 overflow-y-auto">
-              {toc.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    goToPage(item.pageNumber);
-                    setFihrisOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-right text-sm transition hover:border-gold-500 ${
-                    currentPageNum === item.pageNumber
-                      ? 'border-emerald-700 bg-emerald-soft/45'
-                      : palette.rule
-                  }`}
-                >
-                  <span lang="ar" dir="rtl" className="font-arab flex-1 font-semibold">
-                    {item.titleAr}
-                  </span>
-                  <span className={`shrink-0 text-xs ${palette.paperMuted}`}>
-                    ص {toArabicIndicNumber(item.pageNumber)}
-                  </span>
-                </button>
-              ))}
-            </div>
+            {fihrisListContent}
           </aside>
         </div>
       ) : null}
 
-      {/* Slide-over Translation Drawer (Left on Desktop / Bottom Sheet on Mobile) */}
+      {/* Translation Drawer (Left Desktop / Bottom Sheet Mobile) */}
       {translateOpen && activePage ? (
         <div
           className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs"
