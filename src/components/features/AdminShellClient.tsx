@@ -1,11 +1,24 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react';
-import { useState } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  LogOut,
+  Menu,
+  Palette,
+  Search,
+  ShieldCheck,
+  UserCircle2,
+  X,
+} from 'lucide-react';
 import { AdminIcon } from '@/components/features/AdminIcon';
 import { CommandPalette } from '@/components/ui/CommandPalette';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { authClient } from '@/lib/auth/client';
 import type { AdminMenuTreeNode } from '@/lib/rbac-tree';
@@ -19,6 +32,31 @@ interface AdminShellProps {
   twoFactorEnabled: boolean;
   children: React.ReactNode;
 }
+
+const SEGMENT_LABELS: Readonly<Record<string, string>> = {
+  admin: 'Dashboard',
+  posts: 'Artikel & Wacana',
+  pages: 'Laman Statis',
+  media: 'Media Library',
+  ulama: 'Direktori Ulama',
+  maktabah: 'Maktabah Kitab',
+  digitize: 'Studio Digitalisasi',
+  inventaris: 'Inventarisasi',
+  store: 'Produk Store',
+  orders: 'Pesanan Store',
+  contributors: 'Kontributor',
+  agenda: 'Agenda',
+  categories: 'Kategori & Tag',
+  team: 'Profil Tim',
+  users: 'Manajemen User',
+  roles: 'Role & RBAC',
+  menus: 'Manajemen Menu',
+  'audit-logs': 'Audit Log',
+  settings: 'Pengaturan',
+  ai: 'AI & Vision OCR',
+  profile: 'Profil & MFA',
+  new: 'Tambah Baru',
+};
 
 export function AdminShellClient({
   menuTree,
@@ -34,6 +72,7 @@ export function AdminShellClient({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set());
 
   function toggleGroup(id: string) {
@@ -45,23 +84,31 @@ export function AdminShellClient({
     });
   }
 
-  async function handleSignOut() {
+  async function handleSignOut(): Promise<void> {
     await authClient.signOut();
     router.push('/login');
+    router.refresh();
   }
+
+  const segments = pathname.split('/').filter(Boolean);
+  const breadcrumbs = segments.map((seg, idx) => ({
+    label: SEGMENT_LABELS[seg] ?? (seg.length > 16 ? 'Detail' : seg),
+    href: '/' + segments.slice(0, idx + 1).join('/'),
+    isLast: idx === segments.length - 1,
+  }));
 
   return (
     <div className="flex min-h-screen bg-canvas text-fg">
       {mobileOpen ? (
         <div
-          className="fixed inset-0 z-40 bg-emerald-950/55 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-emerald-950/60 backdrop-blur-sm lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       ) : null}
 
       <aside
         aria-label="Menu Admin Dinamis"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-gold-400/35 bg-gradient-to-b from-emerald-950 to-emerald-900 p-3 text-parchment-50/85 transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-gold-400/30 bg-gradient-to-b from-emerald-950 to-emerald-900 p-3 text-parchment-50/85 transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           mobileOpen ? 'w-[274px] translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-[76px]' : 'lg:w-[268px]'}`}
       >
@@ -124,7 +171,7 @@ export function AdminShellClient({
                   type="button"
                   onClick={() => toggleGroup(group.id)}
                   title={group.label}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[10.5px] font-bold tracking-wider text-gold-300/90 uppercase transition hover:bg-white/5 ${
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[10.5px] font-bold tracking-wider text-gold-300/90 uppercase transition hover:bg-white/5 ${
                     collapsed ? 'lg:justify-center' : 'justify-between'
                   }`}
                 >
@@ -173,15 +220,23 @@ export function AdminShellClient({
 
         <div className="mt-3 space-y-1 border-t border-gold-400/20 pt-3 text-xs">
           <Link
-            href="/"
-            className={`block rounded-lg px-3 py-2 hover:bg-white/10 ${collapsed ? 'lg:text-center' : ''}`}
+            href="/showcase"
+            className={`flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-white/10 ${collapsed ? 'lg:justify-center' : ''}`}
           >
-            {collapsed ? '←' : '← Web Publik'}
+            <Palette className="h-3.5 w-3.5 shrink-0 text-gold-300" />
+            <span className={collapsed ? 'lg:hidden' : ''}>UI Showcase</span>
+          </Link>
+          <Link
+            href="/"
+            className={`flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-white/10 ${collapsed ? 'lg:justify-center' : ''}`}
+          >
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            <span className={collapsed ? 'lg:hidden' : ''}>Web Publik</span>
           </Link>
           <button
             type="button"
-            onClick={() => void handleSignOut()}
-            className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-white/10 ${
+            onClick={() => setSignOutOpen(true)}
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-white/10 ${
               collapsed ? 'lg:justify-center' : ''
             }`}
           >
@@ -192,7 +247,7 @@ export function AdminShellClient({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface-soft/95 px-4 py-3 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface-soft/95 px-4 py-2.5 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               type="button"
@@ -205,6 +260,7 @@ export function AdminShellClient({
             >
               <Menu className="h-4 w-4" />
             </button>
+
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
@@ -221,31 +277,142 @@ export function AdminShellClient({
           </div>
 
           <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <span className="hidden rounded-full border border-line-strong/50 bg-accent-gold-soft px-3 py-1 text-[11px] font-bold text-[#6f490b] dark:text-gold-300 sm:inline-flex">
-              {userName} · {roleName}
-            </span>
-            <span
-              className={`hidden rounded-full px-2.5 py-1 text-[10.5px] font-bold md:inline-flex ${
-                twoFactorEnabled
-                  ? 'bg-brand-soft text-[#0e5138] dark:text-[#6fd9b6]'
-                  : 'bg-surface-elevated text-fg-muted'
-              }`}
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              aria-label="Command Palette"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-fg sm:hidden"
             >
-              {twoFactorEnabled ? '● MFA Aktif' : 'MFA Belum Aktif'}
-            </span>
+              <Search className="h-4 w-4" />
+            </button>
+
+            <ThemeToggle />
+
             {dataSource === 'fallback' ? (
-              <span className="rounded-full border border-line bg-surface-elevated px-2.5 py-1 text-[10.5px] font-semibold text-fg-secondary">
-                Preview Mode
+              <span className="hidden rounded-full border border-line bg-surface-elevated px-2.5 py-1 text-[10.5px] font-semibold text-fg-secondary lg:inline-flex">
+                Preview DB
               </span>
             ) : null}
+
+            {/* User Profile Dropdown */}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface px-2.5 text-xs transition hover:border-line-strong outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+                >
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                    <UserCircle2 className="h-4 w-4" />
+                  </span>
+                  <span className="hidden max-w-[140px] truncate font-semibold text-fg sm:inline">
+                    {userName}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-fg-muted" />
+                </button>
+              </DropdownMenu.Trigger>
+
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={8}
+                  className="z-[90] w-60 rounded-2xl border border-line bg-surface p-2 text-xs shadow-xl"
+                >
+                  <div className="mb-1.5 border-b border-line px-2.5 pb-2">
+                    <p className="truncate font-semibold text-fg">{userName}</p>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <span className="rounded-full bg-accent-gold-soft px-2 py-0.5 text-[10px] font-bold text-[#7d520e] dark:text-gold-300">
+                        {roleName} · Lv. {roleLevel}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          twoFactorEnabled
+                            ? 'bg-brand-soft text-brand'
+                            : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300'
+                        }`}
+                      >
+                        {twoFactorEnabled ? 'MFA ON' : 'MFA OFF'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      href="/admin/profile"
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-fg-secondary outline-none hover:bg-surface-elevated hover:text-fg"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-brand" />
+                      Profil &amp; Aktivasi MFA/2FA
+                    </Link>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      href="/showcase"
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-fg-secondary outline-none hover:bg-surface-elevated hover:text-fg"
+                    >
+                      <Palette className="h-3.5 w-3.5 text-accent-gold" />
+                      Living UI Showcase
+                    </Link>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      href="/"
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-fg-secondary outline-none hover:bg-surface-elevated hover:text-fg"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Buka Web Publik
+                    </Link>
+                  </DropdownMenu.Item>
+
+                  <DropdownMenu.Separator className="my-1.5 h-px bg-line" />
+
+                  <DropdownMenu.Item
+                    onSelect={() => setSignOutOpen(true)}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-rose-700 outline-none hover:bg-rose-500/10 dark:text-rose-300"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Keluar dari Workspace
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
           </div>
         </header>
 
-        <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+        {/* Dynamic Breadcrumbs */}
+        {breadcrumbs.length > 1 ? (
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-1.5 border-b border-line/70 bg-surface-soft/50 px-4 py-2 text-[11px] text-fg-muted sm:px-6"
+          >
+            {breadcrumbs.map((bc, idx) => (
+              <span key={bc.href} className="inline-flex items-center gap-1.5">
+                {idx > 0 ? <ChevronRight className="h-3 w-3 opacity-50" /> : null}
+                {bc.isLast ? (
+                  <span className="font-semibold text-fg">{bc.label}</span>
+                ) : (
+                  <Link href={bc.href} className="hover:text-brand hover:underline">
+                    {bc.label}
+                  </Link>
+                )}
+              </span>
+            ))}
+          </nav>
+        ) : null}
 
         <main className="flex-1 space-y-5 p-4 sm:p-6">{children}</main>
       </div>
+
+      <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+
+      <ConfirmDialog
+        open={signOutOpen}
+        onOpenChange={setSignOutOpen}
+        tone="warning"
+        title="Keluar dari Admin Workspace?"
+        description="Sesi perangkat ini akan diakhiri. Anda perlu masuk ulang (beserta kode 2FA jika aktif) untuk mengakses panel admin."
+        confirmLabel="Ya, Keluar"
+        onConfirm={handleSignOut}
+      />
     </div>
   );
 }

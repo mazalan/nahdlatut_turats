@@ -1,119 +1,221 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getAdminUsers, getRbacWorkspaceData, getRecentAuditLogs } from '@/lib/dal/rbac';
+import {
+  BookOpen,
+  FileText,
+  ScanText,
+  ScrollText,
+  ShieldAlert,
+  ShoppingBag,
+  Users,
+} from 'lucide-react';
+import { DashboardChartsClient } from '@/components/features/DashboardChartsLoader';
+import { Badge } from '@/components/ui/Badge';
+import { StatCard } from '@/components/ui/Display';
+import { getExecutiveDashboardMetrics } from '@/lib/dal/dashboard';
+import {
+  getAdminContextOrNull,
+  getRbacWorkspaceData,
+  getRecentAuditLogs,
+} from '@/lib/dal/rbac';
+import { formatRupiah } from '@/lib/format';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Admin Dashboard Multi-User RBAC',
+  title: 'Executive Dashboard Admin',
   robots: { index: false, follow: false },
 };
 
 export default async function AdminPage() {
-  const [rbac, usersResult, logsResult] = await Promise.all([
+  const [ctx, metrics, rbac, logsResult] = await Promise.all([
+    getAdminContextOrNull(),
+    getExecutiveDashboardMetrics(),
     getRbacWorkspaceData(),
-    getAdminUsers(10),
-    getRecentAuditLogs(5),
+    getRecentAuditLogs(6),
   ]);
-
-  const parentCount = rbac.menus.filter((m) => m.parentId === null).length;
-  const childCount = rbac.menus.filter((m) => m.parentId !== null).length;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-parchment-300 pb-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
         <div>
-          <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
-            Admin Workspace · Dynamic RBAC
+          <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
+            Executive Workspace · Nahdlatut Turats
           </p>
-          <h1 className="font-serif text-2xl font-semibold text-emerald-950 sm:text-3xl">
-            Dashboard Ringkasan
+          <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
+            Ringkasan Operasional &amp; Khazanah
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <span className="rounded-full bg-emerald-soft px-3 py-1 text-[11px] font-bold text-[#0e5138]">
-            ● Source: {rbac.source === 'database' ? 'PostgreSQL Live' : 'Seed Preview'}
-          </span>
-          <span className="rounded-full bg-gold-soft px-3 py-1 text-[11px] font-bold text-[#8a5a10]">
-            OWASP Baseline Aktif
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={metrics.source === 'database' ? 'emerald' : 'amber'} dot>
+            {metrics.source === 'database' ? 'PostgreSQL Live' : 'DB Offline'}
+          </Badge>
+          <Badge tone="gold">
+            {rbac.roles.length} Role · {rbac.menus.length} Menu
+          </Badge>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { k: 'Role Terdaftar', v: String(rbac.roles.length), s: 'Hierarki level 1–100', href: '/admin/roles' },
-          { k: 'Struktur Menu', v: `${parentCount} / ${childCount}`, s: 'Parent / Child dinamis', href: '/admin/menus' },
-          { k: 'Pengguna Aktif', v: String(usersResult.users.length), s: 'Multi-role + status MFA', href: '/admin/users' },
-          { k: 'Event Audit Log', v: String(logsResult.logs.length), s: 'Log keamanan terbaru', href: '/admin/audit-logs' },
-        ].map((stat) => (
+      {/* MFA Reminder Banner */}
+      {ctx && !ctx.twoFactorEnabled ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+            <div>
+              <strong>MFA/2FA Belum Aktif pada Akun Anda.</strong>
+              <p className="mt-0.5 opacity-90">
+                Aktifkan verifikasi 2 langkah TOTP sekarang untuk keamanan penuh dan akses Pengaturan AI.
+              </p>
+            </div>
+          </div>
           <Link
-            key={stat.k}
-            href={stat.href}
-            className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm transition hover:border-gold-400"
+            href="/admin/profile"
+            className="inline-flex h-8 shrink-0 items-center rounded-lg bg-amber-700 px-3.5 text-[11px] font-semibold text-white hover:bg-amber-800"
           >
-            <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">{stat.k}</p>
-            <strong className="font-serif mt-1 block text-3xl text-emerald-900">{stat.v}</strong>
-            <span className="text-xs text-ink-500">{stat.s}</span>
+            Aktifkan QR 2FA →
           </Link>
-        ))}
+        </div>
+      ) : null}
+
+      {/* Primary KPI Grid */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/admin/maktabah" className="block">
+          <StatCard
+            label="Maktabah Kitab"
+            value={metrics.totalKitab.toLocaleString('id-ID')}
+            hint="Terindeks di PostgreSQL"
+            icon={<BookOpen className="h-4 w-4" />}
+          />
+        </Link>
+        <Link href="/admin/ulama" className="block">
+          <StatCard
+            label="Ulama Nusantara"
+            value={metrics.totalUlama.toLocaleString('id-ID')}
+            hint="Direktori & indeks karya"
+            icon={<Users className="h-4 w-4" />}
+          />
+        </Link>
+        <Link href="/admin/posts" className="block">
+          <StatCard
+            label="Artikel & Wacana"
+            value={`${metrics.publishedPosts} / ${metrics.totalPosts}`}
+            hint="Terbit / Total postingan"
+            icon={<FileText className="h-4 w-4" />}
+          />
+        </Link>
+        <Link href="/admin/digitize" className="block">
+          <StatCard
+            label="Studio Digitalisasi"
+            value={metrics.totalDigitizeProjects}
+            hint="Proyek OCR & pentashihan"
+            icon={<ScanText className="h-4 w-4" />}
+          />
+        </Link>
       </div>
 
+      {/* Secondary KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/admin/inventaris" className="block">
+          <StatCard
+            label="Manuskrip Inventaris"
+            value={metrics.totalManuscripts}
+            hint="Katalog kodikologis"
+            icon={<ScrollText className="h-4 w-4" />}
+          />
+        </Link>
+        <Link href="/admin/contributors" className="block">
+          <StatCard
+            label="Kontributor Pending"
+            value={metrics.pendingContributors}
+            hint="Menunggu kurasi"
+            icon={<Users className="h-4 w-4" />}
+            trend={
+              metrics.pendingContributors > 0
+                ? { text: 'Perlu cek', positive: false }
+                : { text: 'Bersih', positive: true }
+            }
+          />
+        </Link>
+        <Link href="/admin/orders" className="block">
+          <StatCard
+            label="Pesanan Store"
+            value={metrics.totalOrders}
+            hint={`Omzet lunas: ${formatRupiah(metrics.paidRevenue)}`}
+            icon={<ShoppingBag className="h-4 w-4" />}
+          />
+        </Link>
+        <Link href="/admin/users" className="block">
+          <StatCard
+            label="Pengguna Workspace"
+            value={metrics.totalUsers}
+            hint={`${metrics.totalProducts} produk · ${metrics.totalEvents} agenda`}
+            icon={<Users className="h-4 w-4" />}
+          />
+        </Link>
+      </div>
+
+      {/* Live Recharts Visualizations */}
+      <DashboardChartsClient
+        rumpunBreakdown={metrics.rumpunBreakdown}
+        postStatusBreakdown={metrics.postStatusBreakdown}
+      />
+
+      {/* Quick Actions + Audit Log */}
       <div className="grid gap-5 lg:grid-cols-2">
-        <section className="rounded-2xl border border-gold-400 bg-parchment-50 p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-serif text-xl font-semibold text-emerald-950">
-              Hierarki Role RBAC
-            </h2>
-            <Link href="/admin/roles" className="text-xs font-bold text-emerald-900 hover:underline">
-              Kelola Matriks →
-            </Link>
-          </div>
-          <div className="space-y-2">
-            {rbac.roles.map((role) => (
-              <div
-                key={role.id}
-                className="flex items-center justify-between rounded-xl border border-parchment-200 bg-parchment-100 px-3.5 py-2.5 text-xs"
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
+          <h2 className="font-serif mb-3 text-xl font-semibold text-fg">Aksi Cepat</h2>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {[
+              { href: '/admin/posts/new', label: 'Tulis Artikel Baru', desc: 'Editor Tiptap + Arab RTL' },
+              { href: '/admin/digitize', label: 'Digitalisasi Kitab', desc: 'Upload PDF & OCR Vision AI' },
+              { href: '/admin/ulama/new', label: 'Tambah Ulama', desc: 'Wilayah bertingkat & karya' },
+              { href: '/admin/roles', label: 'Atur Matriks RBAC', desc: 'Hierarki level & izin menu' },
+              { href: '/admin/profile', label: 'Keamanan & 2FA', desc: 'QR TOTP & sesi perangkat' },
+              { href: '/showcase', label: 'UI Showcase', desc: 'Referensi komponen & layout' },
+            ].map((a) => (
+              <Link
+                key={a.href}
+                href={a.href}
+                className="rounded-xl border border-line bg-surface-soft px-3.5 py-3 transition hover:border-line-strong hover:bg-surface-elevated"
               >
-                <div>
-                  <strong className="text-emerald-950">{role.name}</strong>
-                  <p className="text-[11px] text-ink-500">{role.description}</p>
-                </div>
-                <span className="shrink-0 rounded-full bg-emerald-900 px-2.5 py-0.5 text-[10.5px] font-bold text-parchment-50">
-                  Lv. {role.level}
-                </span>
-              </div>
+                <strong className="block text-xs font-semibold text-fg">{a.label}</strong>
+                <span className="text-[11px] text-fg-muted">{a.desc}</span>
+              </Link>
             ))}
           </div>
         </section>
 
-        <section className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-serif text-xl font-semibold text-emerald-950">
+            <h2 className="font-serif text-xl font-semibold text-fg">
               Audit Log Keamanan Terbaru
             </h2>
-            <Link
-              href="/admin/audit-logs"
-              className="text-xs font-bold text-emerald-900 hover:underline"
-            >
+            <Link href="/admin/audit-logs" className="text-xs font-bold text-brand hover:underline">
               Lihat Semua →
             </Link>
           </div>
           <div className="space-y-2 text-xs">
-            {logsResult.logs.map((log) => (
-              <div
-                key={log.id}
-                className="rounded-xl border border-parchment-200 bg-parchment-100 px-3.5 py-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong className="text-emerald-950">{log.action}</strong>
-                  <span className="text-[10.5px] text-ink-500">
-                    {new Date(log.createdAt).toLocaleString('id-ID')}
-                  </span>
+            {logsResult.logs.length === 0 ? (
+              <p className="text-fg-muted">Belum ada catatan aktivitas.</p>
+            ) : (
+              logsResult.logs.map((log) => (
+                <div
+                  key={log.id}
+                  className="rounded-xl border border-line bg-surface-soft px-3.5 py-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className="font-mono text-[11px] text-fg">{log.action}</strong>
+                    <span className="text-[10.5px] text-fg-muted">
+                      {new Date(log.createdAt).toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-fg-muted">
+                    {log.actorName} · {log.metadata ?? log.targetType}
+                  </p>
                 </div>
-                <p className="mt-0.5 text-[11px] text-ink-600">
-                  {log.actorName} · {log.metadata ?? log.targetType}
-                </p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
       </div>
