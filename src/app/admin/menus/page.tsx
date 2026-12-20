@@ -19,14 +19,14 @@ export default async function AdminMenusPage() {
 
   return (
     <div className="space-y-5">
-      <div className="border-b border-parchment-300 pb-4">
-        <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
+      <div className="border-b border-line pb-4">
+        <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
           Dynamic RBAC · Navigasi Sidebar
         </p>
-        <h1 className="font-serif text-2xl font-semibold text-emerald-950 sm:text-3xl">
+        <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
           Manajemen Menu Parent &amp; Child
         </h1>
-        <p className="mt-1 text-xs text-ink-500">
+        <p className="mt-1 text-xs text-fg-muted">
           Atur hierarki parent/child, urutan tampil, route path, dan visibilitas menu admin yang
           dirender dinamis dari PostgreSQL.
         </p>

@@ -22,10 +22,12 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   publishDigitizationProjectAction,
   saveDigitizationPageAction,
 } from '@/app/admin/digitize/actions';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { DigitizationPageRow, DigitizationProjectSummary } from '@/lib/dal/digitization';
 import {
   compressScanImageFile,
@@ -94,6 +96,7 @@ export function DigitizeWorkspaceClient({
   const [saving, setSaving] = useState(false);
   const [singleOcrBusy, setSingleOcrBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -412,26 +415,28 @@ export function DigitizeWorkspaceClient({
     setSingleOcrBusy(false);
   }
 
-  async function handlePublish(): Promise<void> {
-    if (
-      !window.confirm(
-        'Terbitkan seluruh halaman berisi teks ke Maktabah Nahdlatut Turats? Kitab akan langsung tayang di /kitab dengan tata letak kertas putih modern.',
-      )
-    ) {
-      return;
-    }
-
+  async function confirmPublish(): Promise<void> {
     setPublishing(true);
     setFeedback(null);
     try {
       const res = await publishDigitizationProjectAction(project.id);
       setFeedback(res);
-      if (res.ok && res.slug) {
-        setProject((prev) => ({ ...prev, status: 'published', publishedBookSlug: res.slug ?? prev.publishedBookSlug }));
-        router.refresh();
+      if (res.ok) {
+        toast.success(res.message);
+        if (res.slug) {
+          setProject((prev) => ({
+            ...prev,
+            status: 'published',
+            publishedBookSlug: res.slug ?? prev.publishedBookSlug,
+          }));
+          router.refresh();
+        }
+      } else {
+        toast.error(res.message);
       }
     } finally {
       setPublishing(false);
+      setPublishConfirmOpen(false);
     }
   }
 
@@ -453,29 +458,31 @@ export function DigitizeWorkspaceClient({
   return (
     <div className="space-y-4">
       {/* Studio Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/admin/digitize"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-parchment-300 text-emerald-950 hover:bg-parchment-100"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-fg hover:bg-surface-elevated"
             aria-label="Kembali ke daftar proyek"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-serif truncate text-xl font-semibold text-emerald-950">
+              <h1 className="font-serif truncate text-xl font-semibold text-fg">
                 {project.titleLatin}
               </h1>
-              <span className="rounded-full bg-parchment-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-600">
+              <span className="rounded-full bg-surface-elevated px-2 py-0.5 text-[10px] font-semibold uppercase text-fg-muted">
                 {project.scriptType}
               </span>
             </div>
-            <p className="text-[11px] text-ink-500">
+            <p className="text-[11px] text-fg-muted">
               {counts.total} hlm · {counts.queued} antre · {counts.ocrDone} hasil OCR ·{' '}
-              <strong className="text-emerald-800">{counts.reviewed} tersahihkan</strong>
+              <strong className="text-brand">{counts.reviewed} tersahihkan</strong>
               {counts.failed > 0 ? (
-                <span className="ml-1 font-semibold text-red-700">· {counts.failed} gagal</span>
+                <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
+                  · {counts.failed} gagal
+                </span>
               ) : null}
             </p>
           </div>
@@ -556,8 +563,8 @@ export function DigitizeWorkspaceClient({
           <button
             type="button"
             disabled={publishing || counts.total === 0}
-            onClick={() => void handlePublish()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-900 px-4 font-semibold text-parchment-50 hover:bg-emerald-800 disabled:opacity-45"
+            onClick={() => setPublishConfirmOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-45"
           >
             {publishing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -616,7 +623,7 @@ export function DigitizeWorkspaceClient({
 
       {/* Filmstrip Page Rail */}
       {pages.length > 0 ? (
-        <div className="flex gap-2 overflow-x-auto rounded-xl border border-parchment-300 bg-parchment-50 p-2.5">
+        <div className="flex gap-2 overflow-x-auto rounded-xl border border-line bg-surface-soft p-2.5">
           {pages.map((p) => {
             const st = PAGE_STATUS_META[p.status];
             const selected = activePage?.id === p.id;
@@ -625,10 +632,10 @@ export function DigitizeWorkspaceClient({
                 key={p.id}
                 type="button"
                 onClick={() => loadPageIntoEditor(p)}
-                className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                   selected
-                    ? 'border-emerald-900 bg-emerald-900 text-parchment-50 shadow-xs'
-                    : 'border-parchment-300 bg-white text-ink-700 hover:border-gold-400'
+                    ? 'border-brand bg-brand text-brand-fg shadow-xs'
+                    : 'border-line bg-surface text-fg-secondary hover:border-line-strong'
                 }`}
               >
                 <span className={`h-2 w-2 rounded-full ${st.dot}`} />
@@ -641,12 +648,12 @@ export function DigitizeWorkspaceClient({
 
       {/* Empty State or Split-Screen Workspace */}
       {!activePage ? (
-        <div className="rounded-2xl border border-dashed border-parchment-300 bg-white p-14 text-center">
-          <Upload className="mx-auto mb-3 h-10 w-10 text-parchment-300" />
-          <h2 className="font-serif text-xl font-semibold text-emerald-950">
+        <div className="rounded-2xl border border-dashed border-line bg-surface p-14 text-center">
+          <Upload className="mx-auto mb-3 h-10 w-10 text-fg-muted opacity-50" />
+          <h2 className="font-serif text-xl font-semibold text-fg">
             Unggah Scan Kitab Pertama
           </h2>
-          <p className="mx-auto mt-1.5 max-w-md text-xs text-ink-500">
+          <p className="mx-auto mt-1.5 max-w-md text-xs text-fg-muted">
             Pilih file <strong>PDF multi-halaman</strong> (otomatis dipecah menjadi gambar WebP di
             browser agar VPS tetap ringan) atau unggah <strong>banyak foto scan sekaligus</strong>.
           </p>
@@ -791,11 +798,11 @@ export function DigitizeWorkspaceClient({
 
             {/* RIGHT: RTL Pentashihan Editor */}
             <section
-              className={`flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs sm:p-5 ${
+              className={`flex flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5 ${
                 mobilePane === 'scan' ? 'hidden lg:flex' : 'flex'
               }`}
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-parchment-200 pb-3">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                 <div className="flex items-center gap-2">
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${PAGE_STATUS_META[activePage.status].badge}`}
@@ -862,7 +869,7 @@ export function DigitizeWorkspaceClient({
 
               <div className="flex-1 space-y-3 text-xs">
                 <div>
-                  <label className="mb-1 block font-semibold text-ink-700">
+                  <label className="mb-1 block font-semibold text-fg-secondary">
                     Judul Bab / Fasal (otomatis masuk Fihris)
                   </label>
                   <input
@@ -874,12 +881,12 @@ export function DigitizeWorkspaceClient({
                       setIsDirty(true);
                     }}
                     placeholder="باب الطهارة"
-                    className="font-arab h-11 w-full rounded-lg border border-parchment-300 px-3 text-right text-lg outline-none focus:border-emerald-700"
+                    className="font-arab h-11 w-full rounded-lg border border-line bg-surface-soft px-3 text-right text-lg text-fg outline-none focus:border-brand"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-semibold text-ink-700">
+                  <label className="mb-1 block font-semibold text-fg-secondary">
                     Blok Matan (opsional)
                   </label>
                   <textarea
@@ -892,12 +899,12 @@ export function DigitizeWorkspaceClient({
                       setIsDirty(true);
                     }}
                     placeholder="Teks matan terpisah jika ada…"
-                    className="font-arab w-full rounded-lg border border-parchment-300 p-3 text-right text-lg leading-[1.9] outline-none focus:border-emerald-700"
+                    className="font-arab w-full rounded-lg border border-line bg-surface-soft p-3 text-right text-lg leading-[1.9] text-fg outline-none focus:border-brand"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-semibold text-ink-700">
+                  <label className="mb-1 block font-semibold text-fg-secondary">
                     Syarah / Isi Utama Halaman
                   </label>
                   <textarea
@@ -910,12 +917,12 @@ export function DigitizeWorkspaceClient({
                       setIsDirty(true);
                     }}
                     placeholder="Hasil transkripsi isi kitab…"
-                    className="font-arab w-full rounded-lg border border-parchment-300 p-3 text-right text-lg leading-[2.0] outline-none focus:border-emerald-700"
+                    className="font-arab w-full rounded-lg border border-line bg-surface-soft p-3 text-right text-lg leading-[2.0] text-fg outline-none focus:border-brand"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-semibold text-ink-700">
+                  <label className="mb-1 block font-semibold text-fg-secondary">
                     Hasyiyah / Catatan Kaki (opsional)
                   </label>
                   <textarea
@@ -928,13 +935,13 @@ export function DigitizeWorkspaceClient({
                       setIsDirty(true);
                     }}
                     placeholder="(١) ..."
-                    className="font-arab w-full rounded-lg border border-parchment-300 p-3 text-right text-base leading-[1.85] outline-none focus:border-emerald-700"
+                    className="font-arab w-full rounded-lg border border-line bg-surface-soft p-3 text-right text-base leading-[1.85] text-fg outline-none focus:border-brand"
                   />
                 </div>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-parchment-200 pt-3">
-                <span className="text-[10.5px] text-ink-500">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                <span className="text-[10.5px] text-fg-muted">
                   Pintasan: <code>Ctrl+S</code> simpan · <code>Ctrl+Enter</code> sahihkan &amp; lanjut
                 </span>
                 <div className="flex items-center gap-2">
@@ -942,7 +949,7 @@ export function DigitizeWorkspaceClient({
                     type="button"
                     disabled={saving}
                     onClick={() => void handleSave('ocr_done', false)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-parchment-300 bg-parchment-50 px-3.5 text-xs font-semibold text-emerald-950 hover:border-gold-400 disabled:opacity-50"
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3.5 text-xs font-semibold text-fg hover:border-line-strong disabled:opacity-50"
                   >
                     <Save className="h-3.5 w-3.5" />
                     Simpan Draf
@@ -951,7 +958,7 @@ export function DigitizeWorkspaceClient({
                     type="button"
                     disabled={saving}
                     onClick={() => void handleSave('reviewed', true)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-900 px-4 text-xs font-semibold text-parchment-50 hover:bg-emerald-800 disabled:opacity-50"
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Sahihkan &amp; Lanjut
@@ -962,6 +969,16 @@ export function DigitizeWorkspaceClient({
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={publishConfirmOpen}
+        onOpenChange={setPublishConfirmOpen}
+        tone="info"
+        title={`Terbitkan "${project.titleLatin}" ke Maktabah?`}
+        description="Seluruh halaman yang berisi teks akan langsung ditayangkan di katalog /kitab dengan tata letak kertas putih modern. Anda masih dapat menyempurnakan pentashihan di kemudian hari."
+        confirmLabel="Ya, Terbitkan Sekarang"
+        loading={publishing}
+        onConfirm={confirmPublish}
+      />
     </div>
   );
 }

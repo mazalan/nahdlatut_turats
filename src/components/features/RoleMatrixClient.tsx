@@ -1,8 +1,11 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import { Plus, Shield } from 'lucide-react';
 import { useMemo, useState, useTransition } from 'react';
+import { toast } from 'sonner';
 import { createRoleAction, upsertMenuPermissionAction } from '@/app/admin/actions';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import {
   buildMenuTree,
   EMPTY_PERMISSIONS,
@@ -37,7 +40,6 @@ export function RoleMatrixClient({
   const [roleList, setRoleList] = useState<RoleRecord[]>([...initialRoles]);
   const [perms, setPerms] = useState<RoleMenuPermissionRecord[]>([...initialPermissions]);
   const [selectedRoleId, setSelectedRoleId] = useState<string>(initialRoles[0]?.id ?? '');
-  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [newName, setNewName] = useState('');
@@ -70,7 +72,7 @@ export function RoleMatrixClient({
     };
   }
 
-  function handleToggle(menuId: string, key: keyof MenuPermissionFlags) {
+  function handleToggle(menuId: string, menuLabel: string, key: keyof MenuPermissionFlags): void {
     if (!selectedRole) return;
     const current = getFlags(selectedRole.id, menuId);
     const updated: MenuPermissionFlags = { ...current, [key]: !current[key] };
@@ -81,8 +83,8 @@ export function RoleMatrixClient({
         menuId,
         ...updated,
       });
-      setFeedback({ ok: res.ok, msg: res.message });
       if (res.ok) {
+        toast.success(`${menuLabel} · ${key}: ${updated[key] ? 'Diizinkan' : 'Dicabut'}`);
         setPerms((prev) => {
           const idx = prev.findIndex((p) => p.roleId === selectedRole.id && p.menuId === menuId);
           const nextRow: RoleMenuPermissionRecord = {
@@ -95,11 +97,13 @@ export function RoleMatrixClient({
           copy[idx] = nextRow;
           return copy;
         });
+      } else {
+        toast.error(res.message);
       }
     });
   }
 
-  function handleCreateRole(e: React.FormEvent<HTMLFormElement>) {
+  function handleCreateRole(e: React.FormEvent<HTMLFormElement>): void {
     e.preventDefault();
     startTransition(async () => {
       const res = await createRoleAction({
@@ -108,8 +112,8 @@ export function RoleMatrixClient({
         level: newLevel,
         description: newDesc,
       });
-      setFeedback({ ok: res.ok, msg: res.message });
       if (res.ok) {
+        toast.success(res.message);
         const created: RoleRecord = {
           id: `temp-role-${Date.now()}`,
           slug: newSlug,
@@ -122,66 +126,65 @@ export function RoleMatrixClient({
         setNewName('');
         setNewSlug('');
         setNewDesc('');
+      } else {
+        toast.error(res.message);
       }
     });
   }
 
   return (
-    <div className="space-y-5">
-      {feedback ? (
-        <div
-          className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-            feedback.ok
-              ? 'border-emerald-700/30 bg-emerald-soft text-[#0e5138]'
-              : 'border-red-300 bg-red-50 text-red-800'
-          }`}
-        >
-          {feedback.msg}
+    <div className="space-y-4">
+      {!isDatabaseLive ? (
+        <div className="rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          Menampilkan <strong>Seed Preview</strong>. Hubungkan PostgreSQL live untuk menyimpan
+          perubahan matriks izin.
         </div>
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[290px_1fr]">
         <div className="space-y-4">
-          <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-4 shadow-sm">
-            <h2 className="font-serif mb-3 text-lg font-semibold text-emerald-950">
-              Pilih Role (Level 1–100)
+          <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
+            <h2 className="font-serif mb-3 flex items-center gap-2 text-lg font-semibold text-fg">
+              <Shield className="h-4 w-4 text-accent-gold" />
+              Pilih Role (Lv. 1–100)
             </h2>
             <div className="space-y-1.5">
-              {roleList.map((role) => (
-                <button
-                  key={role.id}
-                  type="button"
-                  onClick={() => setSelectedRoleId(role.id)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${
-                    role.id === selectedRoleId
-                      ? 'border-gold-400 bg-emerald-900 font-semibold text-parchment-50'
-                      : 'border-parchment-200 bg-parchment-100 text-ink-900 hover:border-gold-400'
-                  }`}
-                >
-                  <span>{role.name}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      role.id === selectedRoleId
-                        ? 'bg-gold-400 text-emerald-950'
-                        : 'bg-parchment-200 text-ink-700'
+              {roleList.map((role) => {
+                const active = role.id === selectedRoleId;
+                return (
+                  <button
+                    key={role.id}
+                    type="button"
+                    onClick={() => setSelectedRoleId(role.id)}
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                      active
+                        ? 'border-gold-400 bg-brand font-semibold text-brand-fg shadow-xs'
+                        : 'border-line bg-surface-soft text-fg hover:border-line-strong hover:bg-surface-elevated'
                     }`}
                   >
-                    Lv. {role.level}
-                  </span>
-                </button>
-              ))}
+                    <span className="truncate">{role.name}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                        active
+                          ? 'bg-gold-400 text-emerald-950'
+                          : 'bg-surface-elevated text-fg-secondary'
+                      }`}
+                    >
+                      Lv. {role.level}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <form
             onSubmit={handleCreateRole}
-            className="space-y-2.5 rounded-2xl border border-gold-400 bg-parchment-50 p-4 shadow-sm"
+            className="space-y-2.5 rounded-2xl border border-line bg-surface p-4 shadow-xs"
           >
             <div className="flex items-center gap-1.5">
-              <Plus className="h-4 w-4 text-gold-600" />
-              <h3 className="font-serif text-base font-semibold text-emerald-950">
-                Tambah Role Baru
-              </h3>
+              <Plus className="h-4 w-4 text-accent-gold" />
+              <h3 className="font-serif text-base font-semibold text-fg">Tambah Role Baru</h3>
             </div>
             <input
               type="text"
@@ -189,7 +192,7 @@ export function RoleMatrixClient({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Nama role (mis. Pentashih)"
-              className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-3 text-xs"
+              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
             />
             <input
               type="text"
@@ -197,7 +200,7 @@ export function RoleMatrixClient({
               value={newSlug}
               onChange={(e) => setNewSlug(e.target.value)}
               placeholder="slug-kebab-case"
-              className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-3 font-mono text-xs"
+              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-mono text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
             />
             <input
               type="number"
@@ -205,87 +208,85 @@ export function RoleMatrixClient({
               max={99}
               value={newLevel}
               onChange={(e) => setNewLevel(Number(e.target.value))}
-              className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-3 text-xs"
+              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
             />
             <input
               type="text"
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
-              placeholder="Deskripsi singkat..."
-              className="h-9 w-full rounded-lg border border-parchment-300 bg-white px-3 text-xs"
+              placeholder="Deskripsi singkat…"
+              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
             />
-            <button
-              type="submit"
-              disabled={isPending}
-              className="h-9 w-full rounded-full bg-emerald-900 text-xs font-bold text-parchment-50 hover:bg-emerald-800 disabled:opacity-60"
-            >
+            <Button type="submit" className="w-full" loading={isPending}>
               Buat Role
-            </button>
+            </Button>
           </form>
         </div>
 
-        <section className="overflow-x-auto rounded-2xl border border-gold-400 bg-parchment-50 p-5 shadow-sm">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-soft px-5 py-4">
             <div>
-              <h2 className="font-serif text-xl font-semibold text-emerald-950">
+              <h2 className="font-serif text-xl font-semibold text-fg">
                 Matriks Akses Menu — {selectedRole?.name ?? '-'}
               </h2>
-              <p className="text-[11px] text-ink-500">
-                Perubahan langsung di-enforce di server via{' '}
+              <p className="text-[11px] text-fg-muted">
+                Setiap perubahan langsung di-enforce di server via{' '}
                 <code className="font-mono">requireMenuPermission()</code>.
               </p>
             </div>
-            {!isDatabaseLive ? (
-              <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[10.5px] font-bold text-[#8a5a10]">
-                Seed Preview
-              </span>
+            {selectedRole ? (
+              <Badge tone="gold">Level {selectedRole.level}</Badge>
             ) : null}
           </div>
 
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-parchment-300 bg-parchment-100 text-ink-700">
-                <th className="p-2.5">Menu</th>
-                {FLAG_COLS.map((c) => (
-                  <th key={c.key} className="p-2.5 text-center">
-                    {c.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {flatMenus.map(({ menu, depth }) => {
-                const flags = selectedRole
-                  ? getFlags(selectedRole.id, menu.id)
-                  : EMPTY_PERMISSIONS;
-                return (
-                  <tr key={menu.id} className="border-b border-parchment-200">
-                    <td className="p-2.5 whitespace-nowrap">
-                      <span
-                        className={depth === 0 ? 'font-bold text-emerald-950' : 'text-ink-900'}
-                        style={{ paddingLeft: `${depth * 18}px` }}
-                      >
-                        {depth > 0 ? '└ ' : ''}
-                        {menu.label}
-                      </span>
-                    </td>
-                    {FLAG_COLS.map((col) => (
-                      <td key={col.key} className="p-2.5 text-center">
-                        <input
-                          type="checkbox"
-                          disabled={isPending}
-                          checked={flags[col.key]}
-                          onChange={() => handleToggle(menu.id, col.key)}
-                          aria-label={`${menu.label} ${col.label}`}
-                          className="h-4 w-4 accent-emerald-900"
-                        />
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-line bg-surface-soft text-[11px] font-bold tracking-wider text-fg-muted uppercase">
+                  <th className="px-4 py-3">Menu</th>
+                  {FLAG_COLS.map((c) => (
+                    <th key={c.key} className="px-3 py-3 text-center">
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {flatMenus.map(({ menu, depth }) => {
+                  const flags = selectedRole
+                    ? getFlags(selectedRole.id, menu.id)
+                    : EMPTY_PERMISSIONS;
+                  return (
+                    <tr key={menu.id} className="transition-colors hover:bg-surface-soft">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={
+                            depth === 0 ? 'font-bold text-fg' : 'text-fg-secondary'
+                          }
+                          style={{ paddingLeft: `${depth * 18}px` }}
+                        >
+                          {depth > 0 ? '└ ' : ''}
+                          {menu.label}
+                        </span>
                       </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      {FLAG_COLS.map((col) => (
+                        <td key={col.key} className="px-3 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            disabled={isPending}
+                            checked={flags[col.key]}
+                            onChange={() => handleToggle(menu.id, menu.label, col.key)}
+                            aria-label={`${menu.label} ${col.label}`}
+                            className="h-4 w-4 cursor-pointer rounded accent-[#0c3b2e] dark:accent-[#2ea07d]"
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
     </div>

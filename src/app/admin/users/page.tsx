@@ -19,14 +19,14 @@ export default async function AdminUsersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="border-b border-parchment-300 pb-4">
-        <p className="text-[11px] font-bold tracking-wider text-gold-600 uppercase">
+      <div className="border-b border-line pb-4">
+        <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
           Access Control · Pengguna
         </p>
-        <h1 className="font-serif text-2xl font-semibold text-emerald-950 sm:text-3xl">
+        <h1 className="font-serif text-2xl font-semibold text-fg sm:text-3xl">
           Manajemen Pengguna &amp; Assignment Role
         </h1>
-        <p className="mt-1 text-xs text-ink-500">
+        <p className="mt-1 text-xs text-fg-muted">
           Kelola status aktif akun, verifikasi status MFA/2FA, dan tetapkan role sesuai hierarki
           level RBAC.
         </p>

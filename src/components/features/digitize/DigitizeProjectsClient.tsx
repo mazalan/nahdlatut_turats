@@ -3,19 +3,17 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  AlertTriangle,
-  BookOpen,
-  ExternalLink,
-  Plus,
-  ScanText,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, ExternalLink, Plus, ScanText, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   createDigitizationProjectAction,
   deleteDigitizationProjectAction,
 } from '@/app/admin/digitize/actions';
+import { Badge, type BadgeTone } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState, StatCard } from '@/components/ui/Display';
+import { Modal } from '@/components/ui/Modal';
 import type { DigitizationProjectSummary } from '@/lib/dal/digitization';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 
@@ -33,12 +31,12 @@ const SCRIPT_LABELS: Readonly<Record<'arab' | 'pegon' | 'jawi', string>> = {
 };
 
 const STATUS_STYLE: Readonly<
-  Record<'draft' | 'processing' | 'reviewing' | 'published', { label: string; cls: string }>
+  Record<'draft' | 'processing' | 'reviewing' | 'published', { label: string; tone: BadgeTone }>
 > = {
-  draft: { label: 'Draf', cls: 'bg-parchment-200 text-ink-700' },
-  processing: { label: 'Memproses OCR', cls: 'bg-amber-100 text-amber-900' },
-  reviewing: { label: 'Pentashihan', cls: 'bg-sky-100 text-sky-900' },
-  published: { label: 'Terbit di Maktabah', cls: 'bg-emerald-soft text-emerald-900' },
+  draft: { label: 'Draf', tone: 'neutral' },
+  processing: { label: 'Memproses OCR', tone: 'amber' },
+  reviewing: { label: 'Pentashihan', tone: 'sky' },
+  published: { label: 'Terbit di Maktabah', tone: 'emerald' },
 };
 
 export function DigitizeProjectsClient({
@@ -50,7 +48,7 @@ export function DigitizeProjectsClient({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [modalOpen, setModalOpen] = useState(false);
-  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DigitizationProjectSummary | null>(null);
 
   const [titleAr, setTitleAr] = useState('');
   const [titleLatin, setTitleLatin] = useState('');
@@ -73,7 +71,6 @@ export function DigitizeProjectsClient({
 
   function handleCreate(e: React.FormEvent): void {
     e.preventDefault();
-    setFeedback(null);
     startTransition(async () => {
       const res = await createDigitizationProjectAction({
         titleAr,
@@ -84,21 +81,28 @@ export function DigitizeProjectsClient({
         scriptType,
         editionInfo: editionInfo.trim() || null,
       });
-      setFeedback(res);
       if (res.ok && res.projectId) {
+        toast.success(res.message);
         setModalOpen(false);
         router.push(`/admin/digitize/${res.projectId}`);
+      } else {
+        toast.error(res.message);
       }
     });
   }
 
-  function handleDelete(projectId: string, title: string): void {
-    if (!window.confirm(`Hapus proyek "${title}" beserta seluruh antrean scan halamannya?`)) return;
-    setFeedback(null);
+  function confirmDelete(): void {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
     startTransition(async () => {
-      const res = await deleteDigitizationProjectAction(projectId);
-      setFeedback(res);
-      if (res.ok) router.refresh();
+      const res = await deleteDigitizationProjectAction(target.id);
+      if (res.ok) {
+        toast.success(res.message);
+        router.refresh();
+      } else {
+        toast.error(res.message);
+      }
+      setDeleteTarget(null);
     });
   }
 
@@ -106,9 +110,9 @@ export function DigitizeProjectsClient({
     <div className="space-y-6">
       {/* Status Readiness Banner */}
       {!isDatabaseLive || !isR2Ready || !visionModelLabel ? (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+        <div className="rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <div className="space-y-1">
               <p className="font-semibold">Pemeriksaan Kesiapan Studio Digitalisasi:</p>
               <ul className="list-disc space-y-0.5 pl-4">
@@ -137,7 +141,7 @@ export function DigitizeProjectsClient({
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-emerald-300/70 bg-emerald-soft/45 px-4 py-3 text-xs text-emerald-950">
+        <div className="rounded-2xl border border-emerald-700/25 bg-brand-soft px-4 py-3 text-xs text-fg">
           <strong>Siap Beroperasi:</strong> Cloudflare R2 terhubung · Model Vision OCR aktif:{' '}
           <code className="font-mono font-semibold">{visionModelLabel}</code>
         </div>
@@ -145,60 +149,32 @@ export function DigitizeProjectsClient({
 
       {/* Metrics Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: 'Total Proyek', value: projects.length },
-          { label: 'Scan Terunggah', value: totals.pages },
-          { label: 'Selesai OCR', value: totals.processed },
-          { label: 'Terbit di Maktabah', value: totals.published },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs"
-          >
-            <p className="text-[11px] font-medium text-ink-500">{stat.label}</p>
-            <p className="mt-1 font-serif text-2xl font-semibold text-emerald-950 tabular-nums">
-              {stat.value.toLocaleString('id-ID')}
-            </p>
-          </div>
-        ))}
+        <StatCard label="Total Proyek" value={projects.length.toLocaleString('id-ID')} />
+        <StatCard label="Scan Terunggah" value={totals.pages.toLocaleString('id-ID')} />
+        <StatCard label="Selesai OCR" value={totals.processed.toLocaleString('id-ID')} />
+        <StatCard label="Terbit di Maktabah" value={totals.published.toLocaleString('id-ID')} />
       </div>
-
-      {feedback ? (
-        <div
-          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
-            feedback.ok
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-              : 'border-red-300 bg-red-50 text-red-800'
-          }`}
-        >
-          {feedback.message}
-        </div>
-      ) : null}
 
       {/* Header Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-ink-500">
+        <p className="text-xs text-fg-muted">
           Ubah scan kitab tua, cetakan batu, &amp; manuskrip Pegon/Jawi menjadi kitab digital
           ter-tashih.
         </p>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-900 px-4 text-xs font-semibold text-parchment-50 shadow-xs transition hover:bg-emerald-800"
-        >
+        <Button onClick={() => setModalOpen(true)}>
           <Plus className="h-4 w-4" />
           Proyek Digitalisasi Baru
-        </button>
+        </Button>
       </div>
 
       {/* Projects Grid */}
       {projects.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-parchment-300 bg-white p-12 text-center">
-          <ScanText className="mx-auto mb-3 h-10 w-10 text-parchment-300" />
-          <p className="text-sm font-semibold text-emerald-950">Belum ada proyek digitalisasi</p>
-          <p className="mt-1 text-xs text-ink-500">
-            Klik “Proyek Digitalisasi Baru” untuk mulai mengunggah PDF atau foto scan kitab.
-          </p>
+        <div className="rounded-2xl border border-dashed border-line bg-surface p-8">
+          <EmptyState
+            icon={<ScanText className="h-6 w-6" />}
+            title="Belum ada proyek digitalisasi"
+            description='Klik "Proyek Digitalisasi Baru" untuk mulai mengunggah PDF atau foto scan kitab.'
+          />
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -209,42 +185,40 @@ export function DigitizeProjectsClient({
             return (
               <div
                 key={p.id}
-                className="flex flex-col justify-between rounded-2xl border border-parchment-300 bg-white p-5 shadow-xs transition hover:border-gold-400"
+                className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:border-line-strong"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${st.cls}`}>
+                    <Badge tone={st.tone} dot>
                       {st.label}
-                    </span>
-                    <span className="rounded-full border border-parchment-300 px-2 py-0.5 text-[10px] font-medium text-ink-500">
-                      {SCRIPT_LABELS[p.scriptType]}
-                    </span>
+                    </Badge>
+                    <Badge tone="neutral">{SCRIPT_LABELS[p.scriptType]}</Badge>
                   </div>
 
                   <p
                     lang="ar"
                     dir="rtl"
-                    className="font-arab mt-3 line-clamp-1 text-right text-xl font-bold text-emerald-950"
+                    className="font-arab mt-3 line-clamp-1 text-right text-xl font-bold text-fg"
                   >
                     {p.titleAr}
                   </p>
-                  <h2 className="font-serif line-clamp-1 text-base font-semibold text-ink-900">
+                  <h2 className="font-serif line-clamp-1 text-base font-semibold text-fg">
                     {p.titleLatin}
                   </h2>
-                  <p className="mt-0.5 text-xs text-ink-500">
+                  <p className="mt-0.5 text-xs text-fg-muted">
                     {p.authorNameLatin} · {p.categoryNameId}
                   </p>
 
                   {/* Progress Bars */}
                   <div className="mt-4 space-y-2 text-[11px]">
                     <div>
-                      <div className="mb-1 flex justify-between text-ink-500">
+                      <div className="mb-1 flex justify-between text-fg-muted">
                         <span>Progress OCR</span>
-                        <span className="font-semibold text-emerald-950 tabular-nums">
+                        <span className="font-semibold text-fg tabular-nums">
                           {p.processedPages}/{p.totalPages} ({pctOcr}%)
                         </span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-parchment-200">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                         <div
                           className="h-full rounded-full bg-gold-500 transition-all"
                           style={{ width: `${pctOcr}%` }}
@@ -252,15 +226,15 @@ export function DigitizeProjectsClient({
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 flex justify-between text-ink-500">
+                      <div className="mb-1 flex justify-between text-fg-muted">
                         <span>Tersahihkan (Tashih)</span>
-                        <span className="font-semibold text-emerald-950 tabular-nums">
+                        <span className="font-semibold text-fg tabular-nums">
                           {p.reviewedPages}/{p.totalPages} ({pctRev}%)
                         </span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-parchment-200">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                         <div
-                          className="h-full rounded-full bg-emerald-700 transition-all"
+                          className="h-full rounded-full bg-emerald-600 transition-all"
                           style={{ width: `${pctRev}%` }}
                         />
                       </div>
@@ -268,10 +242,10 @@ export function DigitizeProjectsClient({
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center gap-2 border-t border-parchment-200 pt-3">
+                <div className="mt-4 flex items-center gap-2 border-t border-line pt-3">
                   <Link
                     href={`/admin/digitize/${p.id}`}
-                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-900 px-3 text-xs font-semibold text-parchment-50 transition hover:bg-emerald-800"
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-xs font-semibold text-brand-fg transition hover:bg-brand-hover"
                   >
                     <ScanText className="h-3.5 w-3.5" />
                     Buka Studio
@@ -280,20 +254,21 @@ export function DigitizeProjectsClient({
                     <Link
                       href={`/kitab/${p.publishedBookSlug}`}
                       title="Lihat di Maktabah"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-parchment-300 text-emerald-900 hover:border-gold-400"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line text-fg transition hover:border-line-strong hover:bg-surface-elevated"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                   ) : null}
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9 border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/15"
                     disabled={isPending}
-                    onClick={() => handleDelete(p.id, p.titleLatin)}
-                    title="Hapus proyek"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    onClick={() => setDeleteTarget(p)}
+                    aria-label={`Hapus proyek ${p.titleLatin}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             );
@@ -302,146 +277,129 @@ export function DigitizeProjectsClient({
       )}
 
       {/* Create Project Modal */}
-      {modalOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          onClick={() => setModalOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Buat Proyek Digitalisasi"
-            className="w-full max-w-xl rounded-2xl border border-parchment-300 bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-emerald-900" />
-                <h2 className="font-serif text-xl font-semibold text-emerald-950">
-                  Proyek Digitalisasi Kitab Baru
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-ink-500 hover:bg-parchment-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <Modal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        title="Proyek Digitalisasi Kitab Baru"
+        description="Siapkan metadata dasar sebelum mengunggah PDF multi-halaman atau foto scan."
+        size="lg"
+      >
+        <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold text-fg-secondary">Judul Arab</label>
+              <input
+                required
+                dir="rtl"
+                lang="ar"
+                value={titleAr}
+                onChange={(e) => setTitleAr(e.target.value)}
+                placeholder="سفينة النجاة"
+                className="font-arab h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-base text-fg outline-none focus:border-brand"
+              />
             </div>
-
-            <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-ink-700">Judul Arab</label>
-                  <input
-                    required
-                    dir="rtl"
-                    lang="ar"
-                    value={titleAr}
-                    onChange={(e) => setTitleAr(e.target.value)}
-                    placeholder="سفينة النجاة"
-                    className="font-arab h-10 w-full rounded-lg border border-parchment-300 px-3 text-base outline-none focus:border-emerald-700"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-ink-700">Judul Latin</label>
-                  <input
-                    required
-                    value={titleLatin}
-                    onChange={(e) => setTitleLatin(e.target.value)}
-                    placeholder="Safinatun Najah"
-                    className="h-10 w-full rounded-lg border border-parchment-300 px-3 outline-none focus:border-emerald-700"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-ink-700">Pengarang Arab</label>
-                  <input
-                    required
-                    dir="rtl"
-                    lang="ar"
-                    value={authorNameAr}
-                    onChange={(e) => setAuthorNameAr(e.target.value)}
-                    placeholder="سالم بن سمير الحضرمي"
-                    className="font-arab h-10 w-full rounded-lg border border-parchment-300 px-3 text-base outline-none focus:border-emerald-700"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-ink-700">Pengarang Latin</label>
-                  <input
-                    required
-                    value={authorNameLatin}
-                    onChange={(e) => setAuthorNameLatin(e.target.value)}
-                    placeholder="Syaikh Salim bin Sumair"
-                    className="h-10 w-full rounded-lg border border-parchment-300 px-3 outline-none focus:border-emerald-700"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-ink-700">Disiplin Ilmu</label>
-                  <select
-                    value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-parchment-300 bg-white px-3 outline-none focus:border-emerald-700"
-                  >
-                    {MAKTABAH_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nameId}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-ink-700">Jenis Aksara</label>
-                  <select
-                    value={scriptType}
-                    onChange={(e) => setScriptType(e.target.value as 'arab' | 'pegon' | 'jawi')}
-                    className="h-10 w-full rounded-lg border border-parchment-300 bg-white px-3 outline-none focus:border-emerald-700"
-                  >
-                    <option value="arab">Arab Klasik / Gundul</option>
-                    <option value="pegon">Arab Pegon (Jawa/Sunda/Madura)</option>
-                    <option value="jawi">Aksara Jawi Melayu</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-semibold text-ink-700">
-                  Keterangan Edisi / Cetakan (opsional)
-                </label>
-                <input
-                  value={editionInfo}
-                  onChange={(e) => setEditionInfo(e.target.value)}
-                  placeholder="Cet. Batu Singapura 1320 H / Koleksi Pesantren ..."
-                  className="h-10 w-full rounded-lg border border-parchment-300 px-3 outline-none focus:border-emerald-700"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 border-t border-parchment-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="h-10 rounded-lg border border-parchment-300 px-4 font-semibold text-ink-700 hover:bg-parchment-100"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-900 px-5 font-semibold text-parchment-50 hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {isPending ? 'Membuat…' : 'Buat & Masuk Studio'}
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="mb-1 block font-semibold text-fg-secondary">Judul Latin</label>
+              <input
+                required
+                value={titleLatin}
+                onChange={(e) => setTitleLatin(e.target.value)}
+                placeholder="Safinatun Najah"
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-fg outline-none focus:border-brand"
+              />
+            </div>
           </div>
-        </div>
-      ) : null}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold text-fg-secondary">Pengarang Arab</label>
+              <input
+                required
+                dir="rtl"
+                lang="ar"
+                value={authorNameAr}
+                onChange={(e) => setAuthorNameAr(e.target.value)}
+                placeholder="سالم بن سمير الحضرمي"
+                className="font-arab h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-base text-fg outline-none focus:border-brand"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-fg-secondary">Pengarang Latin</label>
+              <input
+                required
+                value={authorNameLatin}
+                onChange={(e) => setAuthorNameLatin(e.target.value)}
+                placeholder="Syaikh Salim bin Sumair"
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-fg outline-none focus:border-brand"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold text-fg-secondary">Disiplin Ilmu</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-fg outline-none focus:border-brand"
+              >
+                {MAKTABAH_CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameId}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-fg-secondary">Jenis Aksara</label>
+              <select
+                value={scriptType}
+                onChange={(e) => setScriptType(e.target.value as 'arab' | 'pegon' | 'jawi')}
+                className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-fg outline-none focus:border-brand"
+              >
+                <option value="arab">Arab Klasik / Gundul</option>
+                <option value="pegon">Arab Pegon (Jawa/Sunda/Madura)</option>
+                <option value="jawi">Aksara Jawi Melayu</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-semibold text-fg-secondary">
+              Keterangan Edisi / Cetakan (opsional)
+            </label>
+            <input
+              value={editionInfo}
+              onChange={(e) => setEditionInfo(e.target.value)}
+              placeholder="Cet. Batu Singapura 1320 H / Koleksi Pesantren ..."
+              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-fg outline-none focus:border-brand"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <Button variant="outline" onClick={() => setModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" loading={isPending}>
+              Buat &amp; Masuk Studio
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Project Confirmation */}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        tone="danger"
+        title={`Hapus proyek "${deleteTarget?.titleLatin ?? ''}"?`}
+        description="Seluruh antrean scan halaman dan hasil transkripsi di proyek ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+        confirmLabel="Ya, Hapus Proyek"
+        loading={isPending}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
