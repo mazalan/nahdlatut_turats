@@ -38,6 +38,20 @@ export default function UlamaPage() {
             Menelusuri jejak perjuangan, sanad keilmuan, dan warisan karya para guru, kiai, syekh,
             dan mufti di seluruh penjuru Nusantara.
           </p>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <Link
+              href="/ulama/indeks"
+              className="inline-flex h-10 items-center rounded-full bg-gold-500 px-5 text-xs font-bold text-emerald-950 transition hover:bg-gold-400"
+            >
+              Indeks A–Z / أ–ي &amp; Karya →
+            </Link>
+            <Link
+              href="/peta-sanad"
+              className="inline-flex h-10 items-center rounded-full border border-parchment-50/35 px-5 text-xs font-semibold text-parchment-50 transition hover:border-gold-300 hover:text-gold-300"
+            >
+              Peta Sanad Nusantara
+            </Link>
+          </div>
         </div>
       </section>
 
