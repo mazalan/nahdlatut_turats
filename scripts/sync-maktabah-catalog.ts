@@ -641,6 +641,34 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
+async function withDbRetry<T>(label: string, fn: () => Promise<T>, maxAttempts = 4): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient =
+        /ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|Connection terminated|57P01|53300|0800/i.test(
+          msg,
+        ) ||
+        (err instanceof Error &&
+          err.cause instanceof Error &&
+          /ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|Connection terminated/i.test(err.cause.message));
+      if (!isTransient || attempt === maxAttempts) {
+        throw err;
+      }
+      const waitMs = 1500 * Math.pow(2, attempt - 1);
+      console.warn(
+        `  ! [db-retry] ${label} gagal sementara (${attempt}/${maxAttempts}), coba lagi dalam ${waitMs}ms...`,
+      );
+      await sleep(waitMs);
+    }
+  }
+  throw lastErr;
+}
+
 async function main(): Promise<void> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -668,7 +696,16 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', handleSigint);
 
-  const pool = new Pool({ connectionString });
+  const pool = new Pool({
+    connectionString,
+    max: 3,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 15_000,
+    keepAlive: true,
+  });
+  pool.on('error', (err) => {
+    console.warn('[pg-pool] idle connection warning:', err.message);
+  });
   const db = drizzle(pool, { schema });
 
   try {
@@ -740,6 +777,11 @@ async function main(): Promise<void> {
       if (books.length >= limitPerQuery) hitCapCount += 1;
 
       let addedHere = 0;
+      const pendingInserts: (typeof schema.maktabahBooks.$inferInsert)[] = [];
+      const pendingAuthorBackfills: { bookId: number; authorId: number }[] = [];
+      const stagedNewBookIds: { id: number; authorId: number | null; authorName: string | null }[] =
+        [];
+
       for (const b of books) {
         if (typeof b.id !== 'number' || !b.name) continue;
         const incomingAuthorId = typeof b.author_id === 'number' ? b.author_id : null;
@@ -747,12 +789,7 @@ async function main(): Promise<void> {
         if (knownAuthorsByBookId.has(b.id)) {
           const currentAuthorId = knownAuthorsByBookId.get(b.id);
           if (currentAuthorId === null && incomingAuthorId !== null) {
-            await db
-              .update(schema.maktabahBooks)
-              .set({ turathAuthorId: incomingAuthorId })
-              .where(eq(schema.maktabahBooks.turathBookId, b.id));
-            knownAuthorsByBookId.set(b.id, incomingAuthorId);
-            authorsBackfilled += 1;
+            pendingAuthorBackfills.push({ bookId: b.id, authorId: incomingAuthorId });
           }
           continue;
         }
@@ -760,33 +797,58 @@ async function main(): Promise<void> {
         const categoryId =
           (typeof b.cat_id === 'number' ? catByShamelaId.get(b.cat_id) : undefined) ?? 'mcat-39';
 
-        await db
-          .insert(schema.maktabahBooks)
-          .values({
-            id: `book-${randomUUID()}`,
-            slug: `kitab-t-${b.id}`,
-            shamelaBookId: null,
-            turathBookId: b.id,
-            turathAuthorId: incomingAuthorId,
-            categoryId,
-            titleAr: b.name.trim(),
-            titleLatin: b.name.trim(),
-            arabicNormalized: normalizeArabicSearch(b.name),
-            authorNameAr: (b.author_name ?? 'مؤلف غير محدد').trim(),
-            authorNameLatin: (b.author_name ?? 'Pengarang Klasik').trim(),
-            totalPages: Math.max(1, Number(b.page_count ?? 1) || 1),
-            totalVolumes: 1,
-            syncStatus: 'partial',
-            isPublished: true,
-          })
-          .onConflictDoNothing();
+        pendingInserts.push({
+          id: `book-${randomUUID()}`,
+          slug: `kitab-t-${b.id}`,
+          shamelaBookId: null,
+          turathBookId: b.id,
+          turathAuthorId: incomingAuthorId,
+          categoryId,
+          titleAr: b.name.trim(),
+          titleLatin: b.name.trim(),
+          arabicNormalized: normalizeArabicSearch(b.name),
+          authorNameAr: (b.author_name ?? 'مؤلف غير محدد').trim(),
+          authorNameLatin: (b.author_name ?? 'Pengarang Klasik').trim(),
+          totalPages: Math.max(1, Number(b.page_count ?? 1) || 1),
+          totalVolumes: 1,
+          syncStatus: 'partial',
+          isPublished: true,
+        });
+        stagedNewBookIds.push({
+          id: b.id,
+          authorId: incomingAuthorId,
+          authorName:
+            b.author_name && b.author_name !== 'مؤلف غير محدد' ? b.author_name.trim() : null,
+        });
+      }
 
-        knownAuthorsByBookId.set(b.id, incomingAuthorId);
-        if (b.author_name && b.author_name !== 'مؤلف غير محدد') {
-          dbAuthorNames.add(b.author_name.trim());
+      try {
+        if (pendingInserts.length > 0) {
+          await withDbRetry(`insert batch "${normalizedTerm}"`, () =>
+            db.insert(schema.maktabahBooks).values(pendingInserts).onConflictDoNothing(),
+          );
+          for (const s of stagedNewBookIds) {
+            knownAuthorsByBookId.set(s.id, s.authorId);
+            if (s.authorName) dbAuthorNames.add(s.authorName);
+          }
+          addedHere = pendingInserts.length;
+          newlyInserted += pendingInserts.length;
         }
-        addedHere += 1;
-        newlyInserted += 1;
+
+        for (const bf of pendingAuthorBackfills) {
+          await withDbRetry(`backfill author_id=${bf.bookId}`, () =>
+            db
+              .update(schema.maktabahBooks)
+              .set({ turathAuthorId: bf.authorId })
+              .where(eq(schema.maktabahBooks.turathBookId, bf.bookId)),
+          );
+          knownAuthorsByBookId.set(bf.bookId, bf.authorId);
+          authorsBackfilled += 1;
+        }
+      } catch (err) {
+        // Unmark query in checkpoint so next resume retries this failed DB batch cleanly!
+        executedBookQueries.delete(normalizedTerm);
+        throw err;
       }
 
       if (queriesSentThisRun % 20 === 0) {
