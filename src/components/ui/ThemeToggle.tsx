@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Monitor, Moon, Sparkles, Sun } from 'lucide-react';
+import { Check, Monitor, Moon, Sparkles, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/ui/cn';
 
@@ -32,7 +32,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label="Ubah tema tampilan (Terang / Gelap / Sistem)"
+          aria-label="Ubah tema tampilan (Krem / Putih Bersih / Gelap / Sistem)"
           title="Ubah tema tampilan"
           className={cn(
             'inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface-soft text-fg transition hover:border-line-strong hover:bg-surface-elevated focus-visible:ring-2 focus-visible:ring-brand/35 outline-none',
@@ -47,7 +47,7 @@ export function ThemeToggle({ className }: { className?: string }) {
         <DropdownMenu.Content
           align="end"
           sideOffset={8}
-          className="z-[90] min-w-[164px] rounded-xl border border-line bg-surface p-1.5 text-xs shadow-xl"
+          className="z-[90] min-w-[188px] rounded-xl border border-line bg-surface p-1.5 text-xs shadow-xl"
         >
           {[
             { id: 'light', label: 'Krem (Parchment)', icon: Sun },
@@ -62,14 +62,17 @@ export function ThemeToggle({ className }: { className?: string }) {
                 key={opt.id}
                 onSelect={() => setTheme(opt.id)}
                 className={cn(
-                  'flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 font-medium outline-none transition',
+                  'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 font-medium outline-none transition',
                   active
                     ? 'bg-brand-soft text-brand font-semibold'
                     : 'text-fg-secondary hover:bg-surface-elevated hover:text-fg',
                 )}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{opt.label}</span>
+                <span className="flex items-center gap-2">
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{opt.label}</span>
+                </span>
+                {active ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
               </DropdownMenu.Item>
             );
           })}

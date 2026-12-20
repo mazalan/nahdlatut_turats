@@ -2,6 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --surface-canvas: #f8f3e6;
   --surface-card: #ffffff;
   --surface-soft: #fdfbf6;
@@ -21,7 +22,8 @@
   --chart-axis: #596760;
 }
 
-.white {
+html.white {
+  color-scheme: light;
   --surface-canvas: #ffffff;
   --surface-card: #ffffff;
   --surface-soft: #f8fafc;
@@ -41,7 +43,8 @@
   --chart-axis: #64748b;
 }
 
-.dark {
+html.dark {
+  color-scheme: dark;
   --surface-canvas: #0a1210;
   --surface-card: #101c18;
   --surface-soft: #13211c;

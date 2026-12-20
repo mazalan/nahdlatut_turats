@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
+import { useTheme } from 'next-themes';
 import {
   ArrowRight,
+  Check,
   CloudUpload,
   Globe,
   HardDrive,
@@ -26,6 +28,7 @@ import {
 } from '@/app/admin/settings/actions';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useTypography } from '@/components/providers/TypographyProvider';
 import type { PublicStorageConfigSummary } from '@/lib/storage/config';
 import type {
   AppearanceSettings,
@@ -60,6 +63,8 @@ interface SiteSettingsClientProps {
 }
 
 export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSettingsClientProps) {
+  const { setTheme } = useTheme();
+  const { setFontPreset, setFontSize } = useTypography();
   const [tab, setTab] = useState<TabId>('general');
   const [isPending, startTransition] = useTransition();
   const [migrateConfirmOpen, setMigrateConfirmOpen] = useState(false);
@@ -70,6 +75,7 @@ export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSett
   const homeForm = useForm<HomeSettings>({ defaultValues: initialSettings.home });
   const wacanaForm = useForm<WacanaSettings>({ defaultValues: initialSettings.wacana });
   const appearanceForm = useForm<AppearanceSettings>({ defaultValues: initialSettings.appearance });
+  const selectedTheme = useWatch({ control: appearanceForm.control, name: 'defaultTheme' });
   const seoForm = useForm<SeoSystemSettings>({ defaultValues: initialSettings.seo });
   const storageForm = useForm<StorageConfigUpdateInput>({
     defaultValues: {
@@ -91,8 +97,19 @@ export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSett
   ): void {
     startTransition(async () => {
       const res = await saveSiteSettingsSectionAction(section, values);
-      if (res.ok) toast.success(res.message);
-      else toast.error(res.message);
+      if (res.ok) {
+        if (section === 'appearance') {
+          const ap = values as AppearanceSettings;
+          setTheme(ap.defaultTheme);
+          setFontPreset(ap.defaultFontPreset);
+          setFontSize(ap.defaultFontSize);
+          toast.success('Default tampilan disimpan & langsung diterapkan ke browser ini.');
+        } else {
+          toast.success(res.message);
+        }
+      } else {
+        toast.error(res.message);
+      }
     });
   }
 
@@ -508,20 +525,90 @@ export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSett
       {tab === 'appearance' ? (
         <form
           onSubmit={appearanceForm.handleSubmit((v) => submitSection('appearance', v))}
-          className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-xs"
+          className="space-y-5 rounded-2xl border border-line bg-surface p-6 shadow-xs"
         >
           <div>
             <h2 className="font-serif text-xl font-semibold text-fg">
               Default Tampilan &amp; Tipografi Global
             </h2>
             <p className="mt-1 text-xs text-fg-muted">
-              Menjadi nilai bawaan bagi pengunjung baru sebelum mereka mengubah preferensi `Aa` atau tema sendiri.
+              Klik kartu tema untuk langsung mencoba di browser Anda, lalu tekan <strong>Simpan</strong> agar menjadi default pengunjung baru.
             </p>
           </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {(
+              [
+                {
+                  id: 'light',
+                  label: 'Krem Parchment',
+                  desc: 'Hangat klasik (#f8f3e6)',
+                  swatch: 'bg-[#f8f3e6] border-[#e2d5b8]',
+                  dot: 'bg-[#0c3b2e]',
+                },
+                {
+                  id: 'white',
+                  label: 'Putih Bersih',
+                  desc: 'Studio modern (#ffffff)',
+                  swatch: 'bg-white border-slate-300',
+                  dot: 'bg-[#0c3b2e]',
+                },
+                {
+                  id: 'dark',
+                  label: 'Emerald Obsidian',
+                  desc: 'Gelap elegan (#0a1210)',
+                  swatch: 'bg-[#0a1210] border-[#243931]',
+                  dot: 'bg-[#2ea07d]',
+                },
+                {
+                  id: 'system',
+                  label: 'Ikuti Sistem',
+                  desc: 'Otomatis sesuai perangkat',
+                  swatch: 'bg-gradient-to-r from-[#ffffff] to-[#0a1210] border-line',
+                  dot: 'bg-gold-500',
+                },
+              ] as const
+            ).map((opt) => {
+              const active = selectedTheme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    appearanceForm.setValue('defaultTheme', opt.id, { shouldDirty: true });
+                    setTheme(opt.id);
+                  }}
+                  className={`flex cursor-pointer flex-col items-start rounded-xl border p-3.5 text-left transition ${
+                    active
+                      ? 'border-brand bg-brand-soft ring-2 ring-brand/25'
+                      : 'border-line bg-surface-soft hover:border-line-strong'
+                  }`}
+                >
+                  <div className="mb-2.5 flex w-full items-center justify-between">
+                    <span className={`inline-flex h-8 w-14 items-center justify-end rounded-lg border px-1.5 shadow-inner ${opt.swatch}`}>
+                      <span className={`h-3 w-3 rounded-full ${opt.dot}`} />
+                    </span>
+                    {active ? <Check className="h-4 w-4 text-brand" /> : null}
+                  </div>
+                  <p className="text-xs font-semibold text-fg">{opt.label}</p>
+                  <p className="mt-0.5 text-[11px] text-fg-muted">{opt.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <label className={labelClass}>Tema Warna Default</label>
-              <select {...appearanceForm.register('defaultTheme')} className={inputClass}>
+              <select
+                {...appearanceForm.register('defaultTheme')}
+                onChange={(e) => {
+                  const val = e.target.value as AppearanceSettings['defaultTheme'];
+                  appearanceForm.setValue('defaultTheme', val, { shouldDirty: true });
+                  setTheme(val);
+                }}
+                className={inputClass}
+              >
                 <option value="light">Krem Parchment (Hangat Klasik)</option>
                 <option value="white">Putih Bersih (Studio White)</option>
                 <option value="dark">Emerald Obsidian (Gelap)</option>

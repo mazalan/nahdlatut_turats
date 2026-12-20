@@ -3,14 +3,18 @@
 import { MotionConfig } from 'motion/react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { Toaster } from 'sonner';
-import { TypographyProvider } from './TypographyProvider';
+import { TypographyProvider, type FontPreset, type FontSizeScale } from './TypographyProvider';
 
 export function ThemeProvider({
   children,
   defaultTheme = 'light',
+  defaultFontPreset = 'classic',
+  defaultFontSize = 'comfortable',
 }: {
   children: React.ReactNode;
   defaultTheme?: 'light' | 'white' | 'dark' | 'system';
+  defaultFontPreset?: FontPreset;
+  defaultFontSize?: FontSizeScale;
 }) {
   return (
     <NextThemesProvider
@@ -18,9 +22,13 @@ export function ThemeProvider({
       themes={['light', 'white', 'dark', 'system']}
       defaultTheme={defaultTheme}
       enableSystem
+      enableColorScheme={false}
       disableTransitionOnChange={false}
     >
-      <TypographyProvider>
+      <TypographyProvider
+        defaultFontPreset={defaultFontPreset}
+        defaultFontSize={defaultFontSize}
+      >
         <MotionConfig reducedMotion="user">
           {children}
           <Toaster

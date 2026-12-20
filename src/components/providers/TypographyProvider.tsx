@@ -22,42 +22,39 @@ const TypographyContext = createContext<TypographyContextValue>({
   setFontSize: () => undefined,
 });
 
-function readStoredFont(): FontPreset {
-  if (typeof window === 'undefined') return 'classic';
-  try {
-    return window.localStorage.getItem(STORAGE_FONT_KEY) === 'modern' ? 'modern' : 'classic';
-  } catch {
-    return 'classic';
-  }
-}
-
-function readStoredSize(): FontSizeScale {
-  if (typeof window === 'undefined') return 'comfortable';
-  try {
-    const val = window.localStorage.getItem(STORAGE_SIZE_KEY);
-    if (val === 'normal' || val === 'large' || val === 'comfortable') return val;
-    return 'comfortable';
-  } catch {
-    return 'comfortable';
-  }
-}
-
-export function TypographyProvider({ children }: { children: React.ReactNode }) {
-  const [fontPreset, setFontPresetState] = useState<FontPreset>('classic');
-  const [fontSize, setFontSizeState] = useState<FontSizeScale>('comfortable');
+export function TypographyProvider({
+  children,
+  defaultFontPreset = 'classic',
+  defaultFontSize = 'comfortable',
+}: {
+  children: React.ReactNode;
+  defaultFontPreset?: FontPreset;
+  defaultFontSize?: FontSizeScale;
+}) {
+  const [fontPreset, setFontPresetState] = useState<FontPreset>(defaultFontPreset);
+  const [fontSize, setFontSizeState] = useState<FontSizeScale>(defaultFontSize);
 
   useEffect(() => {
-    const nextFont = readStoredFont();
-    const nextSize = readStoredSize();
+    let nextFont: FontPreset = defaultFontPreset;
+    let nextSize: FontSizeScale = defaultFontSize;
+    try {
+      const storedFont = window.localStorage.getItem(STORAGE_FONT_KEY);
+      if (storedFont === 'modern' || storedFont === 'classic') nextFont = storedFont;
+      const storedSize = window.localStorage.getItem(STORAGE_SIZE_KEY);
+      if (storedSize === 'normal' || storedSize === 'comfortable' || storedSize === 'large') {
+        nextSize = storedSize;
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsing contexts.
+    }
     document.documentElement.setAttribute('data-font', nextFont);
     document.documentElement.setAttribute('data-font-size', nextSize);
-    // Sync client React state once after hydration to match persisted DOM attributes.
     const id = window.requestAnimationFrame(() => {
       setFontPresetState(nextFont);
       setFontSizeState(nextSize);
     });
     return () => window.cancelAnimationFrame(id);
-  }, []);
+  }, [defaultFontPreset, defaultFontSize]);
 
   function setFontPreset(preset: FontPreset): void {
     setFontPresetState(preset);
