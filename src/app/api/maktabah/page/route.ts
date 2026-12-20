@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { fetchAndCacheBookPage } from '@/lib/maktabah/reader-service';
+import { fetchAndCacheBookPage, prefetchBookPages } from '@/lib/maktabah/reader-service';
 
 const pageQuerySchema = z.object({
   slug: z.string().trim().min(1).max(160),
@@ -24,6 +24,12 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (!page) {
     return NextResponse.json({ error: 'Halaman belum tersedia.' }, { status: 404 });
   }
+
+  // Invisible server-side background hydration using Next.js 16 `after()`:
+  // Returns page N immediately while caching N+1..N+3 permanently into PostgreSQL!
+  after(async () => {
+    await prefetchBookPages(parsed.data.slug, parsed.data.p, parsed.data.v);
+  });
 
   return NextResponse.json(
     { page },

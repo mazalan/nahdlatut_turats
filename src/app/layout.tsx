@@ -4,6 +4,7 @@ import './globals.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { QueryProvider } from '@/components/providers/QueryProvider';
 import { buildCanonicalUrl } from '@/lib/format';
 
 const newsreader = Newsreader({
@@ -73,10 +74,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       className={`${newsreader.variable} ${cormorant.variable} ${jakarta.variable} ${amiri.variable}`}
     >
       <body className="font-sans antialiased">
-        <SiteHeader />
-        {children}
-        <SiteFooter />
-        <MobileBottomNav />
+        <QueryProvider>
+          <SiteHeader />
+          {children}
+          <SiteFooter />
+          <MobileBottomNav />
+        </QueryProvider>
       </body>
     </html>
   );

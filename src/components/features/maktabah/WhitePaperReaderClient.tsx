@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BookOpen,
@@ -9,7 +10,6 @@ import {
   ChevronRight,
   Copy,
   FileText,
-  Info,
   Languages,
   List,
   Maximize2,
@@ -24,6 +24,7 @@ import { stripArabicDiacritics } from '@/lib/arabic';
 import { toArabicIndicNumber } from '@/lib/maktabah/parser';
 import type { BookReaderPayload, ReaderPageData } from '@/lib/maktabah/reader-service';
 import { BookCover } from './BookCover';
+import { FihrisTreePanel } from './FihrisTreePanel';
 
 type ReaderTheme = 'white' | 'cream' | 'dark';
 type ViewMode = '2up' | '1up' | 'scroll';
@@ -508,60 +509,109 @@ export function WhitePaperReaderClient({
   }, []);
 
   const currentContentPageNum = cursor >= 2 ? cursor - 1 : minPage;
+  const queryClient = useQueryClient();
 
-  // On-demand live page loader for newly imported Turath / Shamela books (zero reload needed!).
+  // Invisible TanStack Query Sliding-Window Background Hydration:
+  // Even while user admires Cover/Info (cursor 0..1), silently downloads pages 1..6!
+  // While reading page N, keeps N..N+5 warm in browser memory & PostgreSQL (0ms flips!).
   useEffect(() => {
-    if (payload.source !== 'database' || cursor < 2) return;
-    const baseNum = cursor - 1;
-    const oddNum = viewMode === '2up' ? (baseNum % 2 === 1 ? baseNum : baseNum - 1) : baseNum;
-    const targets = viewMode === '2up' ? [oddNum, oddNum + 1] : [baseNum];
-    const missing = targets.filter(
+    if (payload.source !== 'database') return;
+    const volumeNum = payload.page?.volumeNumber ?? 1;
+
+    const priorityPages: number[] =
+      cursor < 2
+        ? [1, 2]
+        : viewMode === '2up'
+          ? [
+              currentContentPageNum % 2 === 1 ? currentContentPageNum : currentContentPageNum - 1,
+              (currentContentPageNum % 2 === 1 ? currentContentPageNum : currentContentPageNum - 1) + 1,
+            ]
+          : [currentContentPageNum];
+
+    const lookAheadBase = cursor < 2 ? 3 : (priorityPages[priorityPages.length - 1] ?? currentContentPageNum) + 1;
+    const backgroundWindow = [
+      lookAheadBase,
+      lookAheadBase + 1,
+      lookAheadBase + 2,
+      lookAheadBase + 3,
+    ].filter((p) => p >= 1 && p <= maxPage);
+
+    const missingPriority = priorityPages.filter(
       (p) => p >= 1 && p <= maxPage && !fetchedRef.current.has(p),
     );
-    if (missing.length === 0) return;
+    const missingBg = backgroundWindow.filter((p) => !fetchedRef.current.has(p));
+
+    const fetchViaQuery = async (pageNum: number): Promise<ReaderPageData | null> => {
+      try {
+        return await queryClient.fetchQuery({
+          queryKey: ['maktabah-page', book.slug, volumeNum, pageNum],
+          staleTime: Infinity,
+          queryFn: async () => {
+            const qs = new URLSearchParams({
+              slug: book.slug,
+              p: String(pageNum),
+              v: String(volumeNum),
+            });
+            const res = await fetch(`/api/maktabah/page?${qs.toString()}`);
+            if (!res.ok) return null;
+            const json = (await res.json()) as { page?: ReaderPageData };
+            return json.page ?? null;
+          },
+        });
+      } catch {
+        return null;
+      }
+    };
 
     let cancelled = false;
-    for (const p of missing) fetchedRef.current.add(p);
-    const raf = window.requestAnimationFrame(() => {
-      if (!cancelled) {
-        setLoadingPageNums((prev) => Array.from(new Set([...prev, ...missing])));
-      }
-    });
 
-    void Promise.all(
-      missing.map(async (p) => {
-        try {
-          const qs = new URLSearchParams({
-            slug: book.slug,
-            p: String(p),
-            v: String(payload.page?.volumeNumber ?? 1),
-          });
-          const res = await fetch(`/api/maktabah/page?${qs.toString()}`);
-          if (!res.ok) return null;
-          const json = (await res.json()) as { page?: ReaderPageData };
-          return json.page ?? null;
-        } catch {
-          return null;
+    if (missingPriority.length > 0) {
+      for (const p of missingPriority) fetchedRef.current.add(p);
+      const raf = window.requestAnimationFrame(() => {
+        if (!cancelled) {
+          setLoadingPageNums((prev) => Array.from(new Set([...prev, ...missingPriority])));
         }
-      }),
-    ).then((loaded) => {
-      if (cancelled) return;
-      const valid = loaded.filter((x): x is ReaderPageData => x !== null);
-      if (valid.length > 0) {
-        setLivePages((prev) => {
-          const next = new Map(prev);
-          for (const item of valid) next.set(item.pageNumber, item);
-          return next;
-        });
-      }
-      setLoadingPageNums((prev) => prev.filter((n) => !missing.includes(n)));
-    });
+      });
+
+      void Promise.all(missingPriority.map((p) => fetchViaQuery(p))).then((loaded) => {
+        if (cancelled) return;
+        const valid = loaded.filter((x): x is ReaderPageData => x !== null);
+        if (valid.length > 0) {
+          setLivePages((prev) => {
+            const next = new Map(prev);
+            for (const item of valid) next.set(item.pageNumber, item);
+            return next;
+          });
+        }
+        setLoadingPageNums((prev) => prev.filter((n) => !missingPriority.includes(n)));
+      });
+
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(raf);
+      };
+    }
+
+    // Silent background look-ahead (zero loading spinners shown to user!)
+    if (missingBg.length > 0) {
+      for (const p of missingBg) fetchedRef.current.add(p);
+      void Promise.all(missingBg.map((p) => fetchViaQuery(p))).then((loaded) => {
+        if (cancelled) return;
+        const valid = loaded.filter((x): x is ReaderPageData => x !== null);
+        if (valid.length > 0) {
+          setLivePages((prev) => {
+            const next = new Map(prev);
+            for (const item of valid) next.set(item.pageNumber, item);
+            return next;
+          });
+        }
+      });
+    }
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(raf);
     };
-  }, [book.slug, cursor, maxPage, payload.page?.volumeNumber, payload.source, viewMode]);
+  }, [book.slug, cursor, currentContentPageNum, maxPage, payload.page?.volumeNumber, payload.source, queryClient, viewMode]);
 
   // Silent background prefetch for next pages in DB mode.
   useEffect(() => {
@@ -823,83 +873,21 @@ export function WhitePaperReaderClient({
     : null;
 
   const fihrisListContent = (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3 ${palette.dockBorder}`}>
-        <div>
-          <h2 className="font-arab text-lg font-bold leading-none" lang="ar" dir="rtl">
-            فهرس الكتاب
-          </h2>
-          <p className={`mt-1 text-[10.5px] ${palette.paperMuted}`}>Daftar Isi &amp; Navigasi</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setFihrisOpen(false)}
-          className="rounded-md p-1.5 transition hover:bg-black/10 active:scale-95"
-          aria-label="Tutup daftar isi"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
-        {/* Quick shortcuts: Cover & Info */}
-        <button
-          type="button"
-          onClick={() => navigateToCursor(0)}
-          className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
-            cursor === 0
-              ? 'border-emerald-800 bg-emerald-900 text-parchment-50'
-              : `${palette.dockBorder} ${palette.paper} hover:border-gold-500`
-          }`}
-        >
-          <BookOpen className="h-3.5 w-3.5 shrink-0" />
-          <span>Sampul Depan Kitab</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigateToCursor(1)}
-          className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98] ${
-            cursor === 1
-              ? 'border-emerald-800 bg-emerald-900 text-parchment-50'
-              : `${palette.dockBorder} ${palette.paper} hover:border-gold-500`
-          }`}
-        >
-          <Info className="h-3.5 w-3.5 shrink-0" />
-          <span>Identitas &amp; Info Cetakan</span>
-        </button>
-
-        <div className={`my-2 border-t ${palette.dockBorder}`} />
-
-        {toc.map((item) => {
-          const itemActive = cursor >= 2 && currentContentPageNum === item.pageNumber;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                navigateToCursor(item.pageNumber + 1);
-                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                  setFihrisOpen(false);
-                }
-              }}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-right text-sm transition active:scale-[0.98] ${
-                itemActive
-                  ? 'border-gold-500 bg-gold-soft/75 text-emerald-950'
-                  : `${palette.dockBorder} ${palette.paper} hover:border-gold-500`
-              }`}
-            >
-              <span lang="ar" dir="rtl" className="font-arab flex-1 font-semibold">
-                {item.titleAr}
-              </span>
-              <span className={`shrink-0 text-[11px] ${palette.paperMuted}`}>
-                ص {toArabicIndicNumber(item.pageNumber)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <FihrisTreePanel
+      toc={toc}
+      cursor={cursor}
+      currentContentPageNum={currentContentPageNum}
+      palette={palette}
+      onJumpCover={() => navigateToCursor(0)}
+      onJumpInfo={() => navigateToCursor(1)}
+      onJumpPage={(pageNumber) => {
+        navigateToCursor(pageNumber + 1);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setFihrisOpen(false);
+        }
+      }}
+      onClose={() => setFihrisOpen(false)}
+    />
   );
 
   return (

@@ -15,11 +15,13 @@
     "db:seed": "bun run src/db/seed.ts",
     "regions:sync": "bun run scripts/sync-wilayah.ts",
     "maktabah:harvest": "bun run scripts/harvest-maktabah.ts",
+    "maktabah:sync-catalog": "bun run scripts/sync-maktabah-catalog.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@tanstack/react-query": "^5.108.9",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/extension-table": "^3.35.3",
