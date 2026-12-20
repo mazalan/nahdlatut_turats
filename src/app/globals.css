@@ -1,4 +1,45 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --surface-canvas: #f8f3e6;
+  --surface-card: #ffffff;
+  --surface-soft: #fdfbf6;
+  --surface-elevated: #f3ecda;
+  --border-subtle: #e2d5b8;
+  --border-strong: #c9ab67;
+  --text-primary: #16211d;
+  --text-secondary: #303e38;
+  --text-muted: #596760;
+  --accent-primary: #0c3b2e;
+  --accent-primary-hover: #134e3d;
+  --accent-primary-fg: #fdfbf6;
+  --accent-gold: #c29642;
+  --accent-emerald-soft: #dceee6;
+  --accent-gold-soft: #f6e9c8;
+  --chart-grid: #e4dbc5;
+  --chart-axis: #596760;
+}
+
+.dark {
+  --surface-canvas: #0a1210;
+  --surface-card: #101c18;
+  --surface-soft: #13211c;
+  --surface-elevated: #182923;
+  --border-subtle: #243931;
+  --border-strong: #6e592b;
+  --text-primary: #ece6d8;
+  --text-secondary: #c6d2cb;
+  --text-muted: #93a79e;
+  --accent-primary: #2ea07d;
+  --accent-primary-hover: #3ab38d;
+  --accent-primary-fg: #071913;
+  --accent-gold: #e0be73;
+  --accent-emerald-soft: rgba(46, 160, 125, 0.16);
+  --accent-gold-soft: rgba(224, 190, 115, 0.15);
+  --chart-grid: #1e322b;
+  --chart-axis: #93a79e;
+}
 
 @theme inline {
   --color-emerald-950: #07261d;
@@ -22,6 +63,23 @@
   --color-ink-700: #303e38;
   --color-ink-500: #596760;
 
+  /* Semantic Light / Dark theme-aware tokens */
+  --color-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-card);
+  --color-surface-soft: var(--surface-soft);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-brand: var(--accent-primary);
+  --color-brand-hover: var(--accent-primary-hover);
+  --color-brand-fg: var(--accent-primary-fg);
+  --color-brand-soft: var(--accent-emerald-soft);
+  --color-accent-gold: var(--accent-gold);
+  --color-accent-gold-soft: var(--accent-gold-soft);
+
   --font-serif: var(--font-newsreader), Georgia, serif;
   --font-display: var(--font-cormorant), Georgia, serif;
   --font-sans: var(--font-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
@@ -31,8 +89,8 @@
 html,
 body {
   overflow-x: hidden;
-  background-color: var(--color-parchment-100);
-  color: var(--color-ink-900);
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
 }
 
 .font-arab {

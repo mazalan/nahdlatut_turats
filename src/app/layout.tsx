@@ -5,6 +5,7 @@ import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { QueryProvider } from '@/components/providers/QueryProvider';
+import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { buildCanonicalUrl } from '@/lib/format';
 
 const newsreader = Newsreader({
@@ -71,15 +72,18 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="id"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${cormorant.variable} ${jakarta.variable} ${amiri.variable}`}
     >
-      <body className="font-sans antialiased">
-        <QueryProvider>
-          <SiteHeader />
-          {children}
-          <SiteFooter />
-          <MobileBottomNav />
-        </QueryProvider>
+      <body className="font-sans antialiased transition-colors duration-200">
+        <ThemeProvider>
+          <QueryProvider>
+            <SiteHeader />
+            {children}
+            <SiteFooter />
+            <MobileBottomNav />
+          </QueryProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
