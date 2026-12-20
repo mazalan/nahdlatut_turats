@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { WacanaFilterClient } from '@/components/features/WacanaFilterClient';
-import { WACANA_ARTICLES } from '@/lib/data/seed-content';
+import { getPublicWacanaArticles } from '@/lib/dal/cms';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
+
+export const revalidate = 120;
 
 export const metadata: Metadata = {
   title: 'Wacana, Berita & Resensi Kitab Nusantara',
@@ -12,8 +14,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/wacana' },
 };
 
-export default function WacanaPage() {
-  const featured = WACANA_ARTICLES.find((a) => a.featured) ?? WACANA_ARTICLES[0];
+export default async function WacanaPage() {
+  const articles = await getPublicWacanaArticles();
+  const featured = articles.find((a) => a.featured) ?? articles[0];
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Wacana', path: '/wacana' },
@@ -81,7 +84,7 @@ export default function WacanaPage() {
           </article>
         ) : null}
 
-        <WacanaFilterClient articles={WACANA_ARTICLES} />
+        <WacanaFilterClient articles={articles} />
       </main>
     </>
   );

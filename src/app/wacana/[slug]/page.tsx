@@ -3,8 +3,13 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CopyCitationButton, ReadingProgressBar } from '@/components/features/ReadingActions';
-import { getWacanaBySlug, WACANA_ARTICLES } from '@/lib/data/seed-content';
+import { getPublicPostBySlug } from '@/lib/dal/cms';
+import { WACANA_ARTICLES } from '@/lib/data/seed-content';
+import { sanitizeRichText } from '@/lib/sanitize';
 import { buildArticleJsonLd, buildBreadcrumbJsonLd } from '@/lib/seo';
+
+export const dynamicParams = true;
+export const revalidate = 120;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -16,18 +21,18 @@ export function generateStaticParams(): { slug: string }[] {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = getWacanaBySlug(slug);
+  const article = await getPublicPostBySlug(slug);
   if (!article) {
     return { title: 'Artikel Tidak Ditemukan' };
   }
   return {
-    title: article.title,
-    description: article.excerpt,
-    alternates: { canonical: `/wacana/${article.slug}` },
+    title: article.seoTitle ?? article.title,
+    description: article.seoDescription ?? article.excerpt,
+    alternates: { canonical: article.canonicalUrl ?? `/wacana/${article.slug}` },
     openGraph: {
       type: 'article',
-      title: article.title,
-      description: article.excerpt,
+      title: article.seoTitle ?? article.title,
+      description: article.seoDescription ?? article.excerpt,
       publishedTime: article.publishedAt,
       images: [{ url: article.imagePath }],
     },
@@ -36,7 +41,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function WacanaDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const article = getWacanaBySlug(slug);
+  const article = await getPublicPostBySlug(slug);
   if (!article) {
     notFound();
   }
@@ -55,6 +60,9 @@ export default async function WacanaDetailPage({ params }: PageProps) {
     { name: 'Wacana', path: '/wacana' },
     { name: article.title, path: `/wacana/${article.slug}` },
   ]);
+
+  const fallback = article.fallbackArticle;
+  const safeBodyHtml = article.bodyHtml ? sanitizeRichText(article.bodyHtml) : null;
 
   return (
     <>
@@ -78,7 +86,7 @@ export default async function WacanaDetailPage({ params }: PageProps) {
           </div>
           <span className="inline-block rounded-full bg-gold-soft px-3 py-1 text-[11px] font-bold text-[#8a5a10]">
             {article.categoryLabel}
-            {article.rating ? ` · ${article.rating}` : ''}
+            {fallback?.rating ? ` · ${fallback.rating}` : ''}
           </span>
           <h1 className="font-serif mt-3 text-[28px] leading-tight font-semibold sm:text-[38px]">
             {article.title}
@@ -103,33 +111,42 @@ export default async function WacanaDetailPage({ params }: PageProps) {
 
           <p className="text-[16px] leading-[1.85] text-ink-900">{article.excerpt}</p>
 
-          <blockquote
-            lang="ar"
-            dir="rtl"
-            className="font-arab my-6 rounded-xl border-r-4 border-gold-500 bg-parchment-100 px-6 py-5 text-right text-2xl text-emerald-950"
-          >
-            {article.arabicQuote}
-            <p
-              lang="id"
-              dir="ltr"
-              className="font-sans mt-2 text-left text-xs leading-relaxed text-ink-500"
-            >
-              “{article.arabicQuoteTranslation}”
-            </p>
-          </blockquote>
-
-          {article.sections.map((section) => (
-            <section key={section.id} id={section.id} className="mt-7">
-              <h2 className="font-serif text-2xl font-semibold text-emerald-950">
-                {section.heading}
-              </h2>
-              {section.paragraphs.map((p) => (
-                <p key={p.slice(0, 24)} className="mt-3 text-[15.5px] leading-[1.85] text-ink-700">
-                  {p}
+          {safeBodyHtml ? (
+            <div className="cms-prose mt-6" dangerouslySetInnerHTML={{ __html: safeBodyHtml }} />
+          ) : fallback ? (
+            <>
+              <blockquote
+                lang="ar"
+                dir="rtl"
+                className="font-arab my-6 rounded-xl border-r-4 border-gold-500 bg-parchment-100 px-6 py-5 text-right text-2xl text-emerald-950"
+              >
+                {fallback.arabicQuote}
+                <p
+                  lang="id"
+                  dir="ltr"
+                  className="font-sans mt-2 text-left text-xs leading-relaxed text-ink-500"
+                >
+                  “{fallback.arabicQuoteTranslation}”
                 </p>
+              </blockquote>
+
+              {fallback.sections.map((section) => (
+                <section key={section.id} id={section.id} className="mt-7">
+                  <h2 className="font-serif text-2xl font-semibold text-emerald-950">
+                    {section.heading}
+                  </h2>
+                  {section.paragraphs.map((p) => (
+                    <p
+                      key={p.slice(0, 24)}
+                      className="mt-3 text-[15.5px] leading-[1.85] text-ink-700"
+                    >
+                      {p}
+                    </p>
+                  ))}
+                </section>
               ))}
-            </section>
-          ))}
+            </>
+          ) : null}
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gold-400 bg-parchment-100 p-4">
             <p className="text-xs text-ink-700">
@@ -140,21 +157,25 @@ export default async function WacanaDetailPage({ params }: PageProps) {
         </article>
 
         <aside className="flex flex-col gap-5">
-          <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5">
-            <h3 className="font-serif mb-3 text-lg font-semibold text-emerald-950">Daftar Isi</h3>
-            <ul className="space-y-2 text-xs text-ink-700">
-              {article.sections.map((section) => (
-                <li key={section.id}>
-                  <a
-                    href={`#${section.id}`}
-                    className="block border-b border-dashed border-parchment-200 pb-2 hover:font-semibold hover:text-emerald-900"
-                  >
-                    {section.heading}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {fallback && fallback.sections.length > 0 ? (
+            <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5">
+              <h3 className="font-serif mb-3 text-lg font-semibold text-emerald-950">
+                Daftar Isi
+              </h3>
+              <ul className="space-y-2 text-xs text-ink-700">
+                {fallback.sections.map((section) => (
+                  <li key={section.id}>
+                    <a
+                      href={`#${section.id}`}
+                      className="block border-b border-dashed border-parchment-200 pb-2 hover:font-semibold hover:text-emerald-900"
+                    >
+                      {section.heading}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           <div className="flex items-center gap-3 rounded-2xl border border-parchment-300 bg-parchment-50 p-5">
             <Image
