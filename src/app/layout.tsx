@@ -1,9 +1,11 @@
+import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { Amiri, Cormorant_Garamond, Inter, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { NavigationLoader } from '@/components/layout/NavigationLoader';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { buildCanonicalUrl } from '@/lib/format';
@@ -93,6 +95,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="font-sans antialiased transition-colors duration-200">
         <ThemeProvider>
           <QueryProvider>
+            <Suspense fallback={null}>
+              <NavigationLoader />
+            </Suspense>
             <SiteHeader />
             {children}
             <SiteFooter />

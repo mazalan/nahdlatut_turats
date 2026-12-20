@@ -1,7 +1,6 @@
 'use client';
 
 import { Puck, type Data } from '@puckeditor/core';
-import '@puckeditor/core/puck.css';
 import { INITIAL_PUCK_DATA, isValidPuckData, turatsPuckConfig } from '@/lib/puck/config';
 
 interface PuckPageEditorClientProps {
