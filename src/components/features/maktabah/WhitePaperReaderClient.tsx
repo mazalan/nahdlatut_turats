@@ -28,7 +28,13 @@ import { BookCover } from './BookCover';
 type ReaderTheme = 'white' | 'cream' | 'dark';
 type ViewMode = '2up' | '1up' | 'scroll';
 type TranslationMode = 'modern_id' | 'tahqiq_pesantren';
-type FlipDirection = 'next' | 'prev' | 'cover';
+
+interface PageTurnAnimation {
+  id: number;
+  dir: 'next' | 'prev' | 'cover-open';
+  fromCursor: number;
+  toCursor: number;
+}
 
 interface ThemePalette {
   desk: string;
@@ -361,7 +367,9 @@ export function WhitePaperReaderClient({
   const initialCursor = startAtCover ? 0 : (payload.page?.pageNumber ?? 1) + 1;
 
   const [cursor, setCursor] = useState<number>(initialCursor);
-  const [flipDir, setFlipDir] = useState<FlipDirection>('cover');
+  const [turnAnim, setTurnAnim] = useState<PageTurnAnimation | null>(null);
+  const turnTimerRef = useRef<number | null>(null);
+  const turnIdRef = useRef(0);
   const [viewMode, setViewMode] = useState<ViewMode>('2up');
   const [theme, setTheme] = useState<ReaderTheme>('white');
   const [showHarakat, setShowHarakat] = useState(true);
@@ -412,14 +420,23 @@ export function WhitePaperReaderClient({
     void fetch(`/api/maktabah/prefetch?${qs.toString()}`).catch(() => undefined);
   }, [book.slug, cursor, currentContentPageNum, payload.page?.volumeNumber, payload.source]);
 
+  useEffect(() => {
+    return () => {
+      if (turnTimerRef.current !== null) {
+        window.clearTimeout(turnTimerRef.current);
+      }
+    };
+  }, []);
+
   const navigateToCursor = useCallback(
     (next: number) => {
       const clamped = Math.max(0, Math.min(maxCursor, next));
-      setFlipDir(clamped === 0 ? 'cover' : clamped > cursor ? 'next' : 'prev');
-      setCursor(clamped);
+      if (clamped === cursor && !turnAnim) return;
       setAiNotice(null);
 
       if (viewMode === 'scroll') {
+        setTurnAnim(null);
+        setCursor(clamped);
         const targetId =
           clamped === 0
             ? 'kitab-slot-cover'
@@ -431,9 +448,53 @@ export function WhitePaperReaderClient({
           inline: 'center',
           block: 'nearest',
         });
+        return;
       }
+
+      // Cancel any in-flight animation cleanly if user flips rapidly.
+      if (turnTimerRef.current !== null) {
+        window.clearTimeout(turnTimerRef.current);
+        turnTimerRef.current = null;
+      }
+
+      const isCoverOpen = cursor === 0 && clamped === 1;
+      const isBookSpreadFlip =
+        viewMode === '2up' && cursor >= 2 && clamped >= 2 && Math.abs(clamped - cursor) <= 2;
+
+      if (isCoverOpen || isBookSpreadFlip) {
+        const dir: PageTurnAnimation['dir'] = isCoverOpen
+          ? 'cover-open'
+          : clamped > cursor
+            ? 'next'
+            : 'prev';
+        const durationMs = isCoverOpen ? 760 : 680;
+        turnIdRef.current += 1;
+        setTurnAnim({ id: turnIdRef.current, dir, fromCursor: cursor, toCursor: clamped });
+        turnTimerRef.current = window.setTimeout(() => {
+          setCursor(clamped);
+          setTurnAnim(null);
+          turnTimerRef.current = null;
+        }, durationMs);
+        return;
+      }
+
+      // Single-page (1-Up) or distant scrubber jump: turn cleanly or snap.
+      if (viewMode === '1up' && cursor >= 2 && clamped >= 2 && Math.abs(clamped - cursor) === 1) {
+        const dir: PageTurnAnimation['dir'] = clamped > cursor ? 'next' : 'prev';
+        turnIdRef.current += 1;
+        setTurnAnim({ id: turnIdRef.current, dir, fromCursor: cursor, toCursor: clamped });
+        turnTimerRef.current = window.setTimeout(() => {
+          setCursor(clamped);
+          setTurnAnim(null);
+          turnTimerRef.current = null;
+        }, 680);
+        return;
+      }
+
+      setTurnAnim(null);
+      setCursor(clamped);
     },
-    [cursor, maxCursor, viewMode],
+    [cursor, maxCursor, turnAnim, viewMode],
   );
 
   const stepCursor = useCallback(
@@ -483,20 +544,24 @@ export function WhitePaperReaderClient({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [stepCursor]);
 
-  // Compute RTL 2-Up spread: Right = odd page (1, 3, 5), Left = even page (2, 4, 6).
+  // Compute RTL 2-Up spread helper: Right = odd page (1, 3, 5), Left = even page (2, 4, 6).
+  const spreadForCursor = (slot: number): { right: number | null; left: number | null } => {
+    if (slot < 2) return { right: null, left: null };
+    const pNum = slot - 1;
+    const r = pNum % 2 === 1 ? pNum : pNum - 1;
+    return { right: r, left: r + 1 };
+  };
+
   const rightPageNum =
     cursor >= 2
       ? viewMode === '2up'
-        ? currentContentPageNum % 2 === 1
-          ? currentContentPageNum
-          : currentContentPageNum - 1
+        ? spreadForCursor(cursor).right
         : currentContentPageNum
       : null;
   const leftPageNum =
     cursor >= 2 && viewMode === '2up' && rightPageNum !== null ? rightPageNum + 1 : null;
 
   const rightPage = rightPageNum ? (pageMap.get(rightPageNum) ?? null) : null;
-  const leftPage = leftPageNum ? (pageMap.get(leftPageNum) ?? null) : null;
   const activePage = rightPage ?? payload.page;
 
   const canGoPrev = cursor > 0;
@@ -505,12 +570,9 @@ export function WhitePaperReaderClient({
     cursor === 1 ||
     (viewMode === '2up' && leftPageNum !== null ? leftPageNum < maxPage : currentContentPageNum < maxPage);
 
-  const flipClass =
-    flipDir === 'cover'
-      ? 'animate-kitab-cover'
-      : flipDir === 'next'
-        ? 'animate-kitab-flip-next'
-        : 'animate-kitab-flip-prev';
+  // Active 3D turning leaf page pairs (for realistic front/back hinged flip!)
+  const fromSpread = turnAnim ? spreadForCursor(turnAnim.fromCursor) : null;
+  const toSpread = turnAnim ? spreadForCursor(turnAnim.toCursor) : null;
 
   const statusLabel =
     cursor === 0
@@ -799,29 +861,48 @@ export function WhitePaperReaderClient({
             </>
           ) : null}
 
-          {/* MODE: 2-UP & 1-UP (Zero Clipping + 3D Page Flip) */}
+          {/* MODE: 2-UP & 1-UP (True Physical 3D Hinged Leaf Flip + Zero Clipping) */}
           {viewMode !== 'scroll' ? (
-            <div
-              key={`${cursor}-${viewMode}`}
-              className={`flex h-full w-full items-center justify-center ${flipClass}`}
-            >
-              {/* SLOT 0: CLOSED HARDCOVER FRONT COVER */}
+            <div className="kitab-perspective flex h-full w-full items-center justify-center">
+              {/* SLOT 0: CLOSED HARDCOVER FRONT COVER (with realistic swing-open 3D hinge!) */}
               {cursor === 0 ? (
                 <div className="flex h-full max-h-[calc(100dvh-132px)] flex-col items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => navigateToCursor(1)}
-                    className="group relative w-[min(390px,82vw,calc((100dvh-190px)*0.722))] cursor-pointer transition duration-300 hover:scale-[1.018] active:scale-[0.985]"
-                    aria-label="Buka sampul kitab"
-                  >
-                    <BookCover
-                      titleAr={book.titleAr}
-                      titleLatin={book.titleLatin}
-                      authorNameLatin={book.authorNameLatin}
-                      categoryLabel={book.categoryNameId}
-                      theme={book.coverTheme}
-                    />
-                  </button>
+                  <div className="kitab-perspective relative w-[min(390px,82vw,calc((100dvh-190px)*0.722))]">
+                    {/* Inner Info Page revealed beneath as hardcover swings open */}
+                    {turnAnim?.dir === 'cover-open' ? (
+                      <div className="absolute inset-0 overflow-hidden rounded-[2px] shadow-lg">
+                        <BookInfoSheet
+                          book={book}
+                          tocCount={toc.length}
+                          palette={palette}
+                          onStartReading={() => navigateToCursor(2)}
+                          fitViewport
+                        />
+                      </div>
+                    ) : null}
+
+                    {/* Hardcover hinged on its right spine */}
+                    <button
+                      key={turnAnim?.id ?? 'cover-static'}
+                      type="button"
+                      onClick={() => navigateToCursor(1)}
+                      className={`group relative block w-full cursor-pointer transition duration-300 hover:scale-[1.015] active:scale-[0.985] ${
+                        turnAnim?.dir === 'cover-open'
+                          ? 'kitab-leaf-3d animate-cover-swing-open pointer-events-none'
+                          : ''
+                      }`}
+                      aria-label="Buka sampul kitab"
+                    >
+                      <BookCover
+                        titleAr={book.titleAr}
+                        titleLatin={book.titleLatin}
+                        authorNameLatin={book.authorNameLatin}
+                        categoryLabel={book.categoryNameId}
+                        theme={book.coverTheme}
+                      />
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => navigateToCursor(1)}
@@ -846,9 +927,9 @@ export function WhitePaperReaderClient({
                 </div>
               ) : null}
 
-              {/* SLOT 2+: 2-UP RTL OPEN BOOK SPREAD */}
+              {/* SLOT 2+: 2-UP RTL OPEN BOOK SPREAD WITH TRUE 2-SIDED 3D TURNING LEAF */}
               {cursor >= 2 && viewMode === '2up' ? (
-                <div className="relative grid h-full max-h-[calc(100dvh-132px)] w-full max-w-[1140px] grid-cols-1 rounded-[3px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)] lg:grid-cols-2">
+                <div className="kitab-perspective relative grid h-full max-h-[calc(100dvh-132px)] w-full max-w-[1140px] grid-cols-1 rounded-[3px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)] lg:grid-cols-2">
                   {/* Stacked physical paper edges */}
                   <span
                     aria-hidden="true"
@@ -859,66 +940,223 @@ export function WhitePaperReaderClient({
                     className="pointer-events-none absolute -left-1.5 inset-y-1 hidden w-1.5 rounded-l-[2px] bg-[repeating-linear-gradient(90deg,#e9e5db_0px,#cfc8bc_1px,#f4f1ea_2px)] shadow-sm lg:block"
                   />
 
-                  {/* Left side = Even page (next page in RTL Arabic book) */}
-                  <div className="order-2 min-h-0 lg:order-1">
-                    {leftPage ? (
-                      <PrintedKitabSheet
-                        bookTitleAr={book.titleAr}
-                        authorNameAr={book.authorNameAr}
-                        pageData={leftPage}
-                        side="left"
-                        palette={palette}
-                        showHarakat={showHarakat}
-                        diacritizedOverride={aiHarakat[leftPage.id]}
-                        fontSize={fontSize}
-                        fitViewport
-                      />
-                    ) : (
-                      <div
-                        className={`flex h-full flex-col items-center justify-center rounded-l-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}
-                      >
-                        <BookOpen className="mb-3 h-10 w-10 opacity-25" />
-                        <p className="font-arab text-lg" lang="ar" dir="rtl">
-                          نهاية الجزء المتاح
-                        </p>
+                  {/* STATIC BASE LEFT: during forward turn show TARGET left (revealed underneath); otherwise current left */}
+                  {(() => {
+                    const baseLeftNum =
+                      turnAnim?.dir === 'next' && toSpread?.left
+                        ? toSpread.left
+                        : leftPageNum;
+                    const baseLeftPage = baseLeftNum ? (pageMap.get(baseLeftNum) ?? null) : null;
+                    return (
+                      <div className="order-2 min-h-0 lg:order-1">
+                        {baseLeftPage ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={baseLeftPage}
+                            side="left"
+                            palette={palette}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[baseLeftPage.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : (
+                          <div
+                            className={`flex h-full flex-col items-center justify-center rounded-l-[2px] p-8 text-center ${palette.paper} ${palette.paperMuted}`}
+                          >
+                            <BookOpen className="mb-3 h-10 w-10 opacity-25" />
+                            <p className="font-arab text-lg" lang="ar" dir="rtl">
+                              نهاية الجزء المتاح
+                            </p>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
 
-                  {/* Right side = Odd page (first page of spread in RTL Arabic book) */}
-                  <div className="order-1 min-h-0 lg:order-2">
-                    {rightPage ? (
-                      <PrintedKitabSheet
-                        bookTitleAr={book.titleAr}
-                        authorNameAr={book.authorNameAr}
-                        pageData={rightPage}
-                        side="right"
-                        palette={palette}
-                        showHarakat={showHarakat}
-                        diacritizedOverride={aiHarakat[rightPage.id]}
-                        fontSize={fontSize}
-                        fitViewport
-                      />
-                    ) : null}
-                  </div>
+                  {/* STATIC BASE RIGHT: during backward turn show TARGET right (revealed underneath); otherwise current right */}
+                  {(() => {
+                    const baseRightNum =
+                      turnAnim?.dir === 'prev' && toSpread?.right
+                        ? toSpread.right
+                        : rightPageNum;
+                    const baseRightPage = baseRightNum ? (pageMap.get(baseRightNum) ?? null) : null;
+                    return (
+                      <div className="order-1 min-h-0 lg:order-2">
+                        {baseRightPage ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={baseRightPage}
+                            side="right"
+                            palette={palette}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[baseRightPage.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+
+                  {/* DYNAMIC 3D TURNING LEAF OVERLAY (hinged straight at the center spine!) */}
+                  {turnAnim && turnAnim.dir === 'next' && fromSpread && toSpread ? (
+                    <div
+                      key={turnAnim.id}
+                      className="kitab-leaf-3d animate-leaf-turn-next pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-1/2 lg:block"
+                    >
+                      {/* Front face = page leaving on LEFT */}
+                      <div className="kitab-leaf-face absolute inset-0 overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+                        {fromSpread.left && pageMap.get(fromSpread.left) ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={pageMap.get(fromSpread.left)!}
+                            side="left"
+                            palette={palette}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[pageMap.get(fromSpread.left)!.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : (
+                          <div className={`h-full w-full ${palette.paper}`} />
+                        )}
+                        <div className="animate-turn-shade pointer-events-none absolute inset-0 bg-gradient-to-r from-black/25 via-transparent to-black/15" />
+                      </div>
+
+                      {/* Back face = new odd page landing on RIGHT */}
+                      <div className="kitab-leaf-face kitab-leaf-back absolute inset-0 overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+                        {toSpread.right && pageMap.get(toSpread.right) ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={pageMap.get(toSpread.right)!}
+                            side="right"
+                            palette={palette}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[pageMap.get(toSpread.right)!.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : (
+                          <div className={`h-full w-full ${palette.paper}`} />
+                        )}
+                        <div className="animate-turn-shade pointer-events-none absolute inset-0 bg-gradient-to-l from-black/20 via-transparent to-black/20" />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {turnAnim && turnAnim.dir === 'prev' && fromSpread && toSpread ? (
+                    <div
+                      key={turnAnim.id}
+                      className="kitab-leaf-3d animate-leaf-turn-prev pointer-events-none absolute inset-y-0 right-0 z-20 hidden w-1/2 lg:block"
+                    >
+                      {/* Front face = page leaving on RIGHT */}
+                      <div className="kitab-leaf-face absolute inset-0 overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+                        {fromSpread.right && pageMap.get(fromSpread.right) ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={pageMap.get(fromSpread.right)!}
+                            side="right"
+                            palette={palette}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[pageMap.get(fromSpread.right)!.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : (
+                          <div className={`h-full w-full ${palette.paper}`} />
+                        )}
+                        <div className="animate-turn-shade pointer-events-none absolute inset-0 bg-gradient-to-l from-black/25 via-transparent to-black/15" />
+                      </div>
+
+                      {/* Back face = previous even page landing on LEFT */}
+                      <div className="kitab-leaf-face kitab-leaf-back absolute inset-0 overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+                        {toSpread.left && pageMap.get(toSpread.left) ? (
+                          <PrintedKitabSheet
+                            bookTitleAr={book.titleAr}
+                            authorNameAr={book.authorNameAr}
+                            pageData={pageMap.get(toSpread.left)!}
+                            side="left"
+                            palette={palette}
+                            showHarakat={showHarakat}
+                            diacritizedOverride={aiHarakat[pageMap.get(toSpread.left)!.id]}
+                            fontSize={fontSize}
+                            fitViewport
+                          />
+                        ) : (
+                          <div className={`h-full w-full ${palette.paper}`} />
+                        )}
+                        <div className="animate-turn-shade pointer-events-none absolute inset-0 bg-gradient-to-r from-black/20 via-transparent to-black/20" />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Center Spine Ambient Shadow during page turn */}
+                  {turnAnim ? (
+                    <div
+                      aria-hidden="true"
+                      className="animate-turn-shade pointer-events-none absolute inset-y-0 left-1/2 z-10 hidden w-16 -translate-x-1/2 bg-gradient-to-r from-transparent via-black/30 to-transparent lg:block"
+                    />
+                  ) : null}
                 </div>
               ) : null}
 
-              {/* SLOT 2+: 1-UP SINGLE BOOK PAGE */}
+              {/* SLOT 2+: 1-UP SINGLE BOOK PAGE (with realistic spine-hinged turn!) */}
               {cursor >= 2 && viewMode === '1up' ? (
-                <div className="h-full max-h-[calc(100dvh-132px)] w-full max-w-[620px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)]">
-                  {activePage ? (
-                    <PrintedKitabSheet
-                      bookTitleAr={book.titleAr}
-                      authorNameAr={book.authorNameAr}
-                      pageData={activePage}
-                      side="single"
-                      palette={palette}
-                      showHarakat={showHarakat}
-                      diacritizedOverride={aiHarakat[activePage.id]}
-                      fontSize={fontSize}
-                      fitViewport
-                    />
+                <div className="kitab-perspective relative h-full max-h-[calc(100dvh-132px)] w-full max-w-[620px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.44),0_0_0_1px_rgba(0,0,0,0.08)]">
+                  {/* Target/current underlying page */}
+                  {(() => {
+                    const targetPage =
+                      turnAnim && pageMap.get(turnAnim.toCursor - 1)
+                        ? pageMap.get(turnAnim.toCursor - 1)!
+                        : activePage;
+                    return targetPage ? (
+                      <PrintedKitabSheet
+                        bookTitleAr={book.titleAr}
+                        authorNameAr={book.authorNameAr}
+                        pageData={targetPage}
+                        side="single"
+                        palette={palette}
+                        showHarakat={showHarakat}
+                        diacritizedOverride={aiHarakat[targetPage.id]}
+                        fontSize={fontSize}
+                        fitViewport
+                      />
+                    ) : null;
+                  })()}
+
+                  {/* Turning single leaf peeling off */}
+                  {turnAnim &&
+                  turnAnim.dir !== 'cover-open' &&
+                  pageMap.get(turnAnim.fromCursor - 1) ? (
+                    <div
+                      key={turnAnim.id}
+                      className={`kitab-leaf-3d pointer-events-none absolute inset-0 z-20 ${
+                        turnAnim.dir === 'next'
+                          ? 'animate-leaf-turn-next'
+                          : 'animate-leaf-turn-prev'
+                      }`}
+                    >
+                      <div className="kitab-leaf-face absolute inset-0 overflow-hidden shadow-2xl">
+                        <PrintedKitabSheet
+                          bookTitleAr={book.titleAr}
+                          authorNameAr={book.authorNameAr}
+                          pageData={pageMap.get(turnAnim.fromCursor - 1)!}
+                          side="single"
+                          palette={palette}
+                          showHarakat={showHarakat}
+                          diacritizedOverride={aiHarakat[pageMap.get(turnAnim.fromCursor - 1)!.id]}
+                          fontSize={fontSize}
+                          fitViewport
+                        />
+                        <div className="animate-turn-shade pointer-events-none absolute inset-0 bg-gradient-to-r from-black/25 via-transparent to-black/20" />
+                      </div>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

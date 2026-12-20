@@ -156,77 +156,95 @@ body {
   height: 0;
 }
 
-/* Authentic Kitab 3D Page Turn & Smooth Navigation Animations */
+/* Authentic Physical 3D Book Leaf Flip Engine (RTL Spine-Hinged) */
 .kitab-perspective {
-  perspective: 2200px;
+  perspective: 2600px;
 }
 
-@keyframes kitab-flip-next {
+.kitab-leaf-3d {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.kitab-leaf-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.kitab-leaf-back {
+  transform: rotateY(180deg);
+}
+
+/* Forward turn in RTL book: LEFT page lifts and flips LEFT -> RIGHT across the center spine */
+@keyframes kitab-leaf-turn-next {
   0% {
-    opacity: 0.55;
-    transform: rotateY(-14deg) translateX(-18px) scale(0.985);
-    filter: brightness(0.94);
-  }
-  55% {
-    opacity: 1;
-    transform: rotateY(3deg) translateX(2px) scale(1);
-    filter: brightness(1.01);
+    transform: rotateY(0deg);
   }
   100% {
-    opacity: 1;
-    transform: rotateY(0deg) translateX(0) scale(1);
-    filter: brightness(1);
+    transform: rotateY(180deg);
   }
 }
 
-@keyframes kitab-flip-prev {
+/* Backward turn in RTL book: RIGHT page lifts and flips RIGHT -> LEFT across the center spine */
+@keyframes kitab-leaf-turn-prev {
   0% {
-    opacity: 0.55;
-    transform: rotateY(14deg) translateX(18px) scale(0.985);
-    filter: brightness(0.94);
-  }
-  55% {
-    opacity: 1;
-    transform: rotateY(-3deg) translateX(-2px) scale(1);
-    filter: brightness(1.01);
+    transform: rotateY(0deg);
   }
   100% {
-    opacity: 1;
-    transform: rotateY(0deg) translateX(0) scale(1);
-    filter: brightness(1);
+    transform: rotateY(-180deg);
   }
 }
 
-@keyframes kitab-cover-open {
+/* Hardcover opening swing from right spine */
+@keyframes kitab-cover-swing-open {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(172deg);
+  }
+}
+
+/* Moving specular/crease shadow peaking at 90deg mid-turn */
+@keyframes kitab-turn-shade {
   0% {
     opacity: 0;
-    transform: scale(0.95) rotateY(8deg);
+  }
+  42% {
+    opacity: 0.42;
+  }
+  58% {
+    opacity: 0.36;
   }
   100% {
-    opacity: 1;
-    transform: scale(1) rotateY(0deg);
+    opacity: 0;
   }
 }
 
-.animate-kitab-flip-next {
-  animation: kitab-flip-next 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: center center;
-}
-
-.animate-kitab-flip-prev {
-  animation: kitab-flip-prev 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: center center;
-}
-
-.animate-kitab-cover {
-  animation: kitab-cover-open 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.animate-leaf-turn-next {
+  animation: kitab-leaf-turn-next 680ms cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
   transform-origin: right center;
 }
 
+.animate-leaf-turn-prev {
+  animation: kitab-leaf-turn-prev 680ms cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
+  transform-origin: left center;
+}
+
+.animate-cover-swing-open {
+  animation: kitab-cover-swing-open 760ms cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
+  transform-origin: right center;
+}
+
+.animate-turn-shade {
+  animation: kitab-turn-shade 680ms ease-in-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-kitab-flip-next,
-  .animate-kitab-flip-prev,
-  .animate-kitab-cover {
-    animation: none;
+  .animate-leaf-turn-next,
+  .animate-leaf-turn-prev,
+  .animate-cover-swing-open,
+  .animate-turn-shade {
+    animation-duration: 1ms;
   }
 }
