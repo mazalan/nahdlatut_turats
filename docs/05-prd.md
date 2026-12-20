@@ -73,5 +73,11 @@ Detail implementasi lengkap berada di [docs/06-phase2-master-plan.md](06-phase2-
 - **FR-18 Ulama, Karya, Indexing & `wilayah.id`:** Sync penuh `https://wilayah.id/api/*.json` ke PostgreSQL lokal, tabel `ulama_works`, indeks alfabetis (`A–Z` & `أ–ي`), wilayah, abad, bidang ilmu, dan pencarian full-text Latin+Arab.
 - **FR-19 Enterprise Dynamic RBAC Dashboard:** `roles` dengan hierarchy `level` (anti privilege escalation), `admin_menus` Parent → Child dinamis, `role_menu_permissions` granular (`view/create/update/delete/publish/verify/export`), dan audit log menyeluruh.
 
-## 7. Batasan Pasca-Phase 2
+## 7. Ekspansi Fase 3 (Sprint 11 – Sprint 13 — Terkunci)
+Detail implementasi lengkap berada di [docs/08-phase3-digitization-and-maktabah-plan.md](08-phase3-digitization-and-maktabah-plan.md):
+- **FR-20 Katalog Maktabah Penuh (~8.609 Kitab), Redesign `/kitab` & Info Kitab Premium:** Indexer metadata penuh ~8.609 kitab + `bookInfoAr` utuh, pagination server-side, sidebar 7 Rumpun × 40 Kategori rapi, kartu RTL anti-duplikasi dengan keterbacaan nama pengarang tinggi, shimmer skeleton loading, serta halaman `بِطَاقَةُ الْكِتَابِ` terstruktur dengan navigasi jilid.
+- **FR-21 Smart Structural Typesetter Reader:** Deteksi & penghiasan otomatis Judul Bab Utama (kartus ornamen SVG *Zukhruf*), Sub-Bab, halaman pembuka bab terpusat, ayat `﴿...﴾`, penebalan otomatis Matan *Mamzuj* `(...)`, serta salin teks halaman 1 klik.
+- **FR-22 Studio Digitalisasi Kitab (`/admin/digitize` — Khidmah Turats):** Upload PDF multi-halaman (render ringan di browser via `pdfjs-dist` → WebP ke R2) & batch scan gambar, antrean konversi AI Vision OpenAI-Compatible terstruktur (`heading`, `matan`, `syarah`, `footnotes`, `uncertainWords`), workspace pentashihan *split-screen* (viewer scan zoom/pan/rotasi/kontras vs editor RTL), dan 1-klik terbit ke Maktabah `/kitab`.
+
+## 8. Batasan Pasca-Phase 3
 - Payment gateway & ongkir otomatis penuh, Meilisearch untuk skala jutaan halaman, dan notifikasi push lanjutan.
