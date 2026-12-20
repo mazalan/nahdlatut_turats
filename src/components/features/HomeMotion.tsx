@@ -1,6 +1,7 @@
 'use client';
 
-import { motion } from 'motion/react';
+import { useRef } from 'react';
+import { motion, useScroll, useTransform } from 'motion/react';
 import { AnimatedCounter } from '@/components/ui/MotionPrimitives';
 
 export function HeroMotionReveal({
@@ -21,6 +22,30 @@ export function HeroMotionReveal({
     >
       {children}
     </motion.div>
+  );
+}
+
+export function HeroParallaxFrame({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start end', 'end start'],
+  });
+  const y = useTransform(scrollYProgress, [0, 1], [-12, 22]);
+  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [1.03, 1, 1.04]);
+
+  return (
+    <div ref={ref} className={className}>
+      <motion.div style={{ y, scale }} className="will-change-transform">
+        {children}
+      </motion.div>
+    </div>
   );
 }
 
@@ -72,14 +97,48 @@ export function InteractiveHomeCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
+      viewport={{ once: true, amount: 'some' }}
       transition={{ duration: 0.42, delay, ease: [0.22, 1, 0.36, 1] }}
       whileHover={{ y: -3 }}
       className={className}
     >
       {children}
     </motion.div>
+  );
+}
+
+export function SectionReveal({
+  children,
+  delay = 0,
+  className,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  className?: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 'some' }}
+      transition={{ duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function GoldRuleDraw({ className }: { className?: string }) {
+  return (
+    <motion.div
+      initial={{ scaleX: 0, opacity: 0 }}
+      whileInView={{ scaleX: 1, opacity: 1 }}
+      viewport={{ once: true, amount: 'some' }}
+      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      className={`origin-left ${className ?? ''}`}
+    />
   );
 }

@@ -503,6 +503,33 @@ body {
   margin: 1.25rem 0;
 }
 
+/* Infinite Smooth Heritage Marquee Ribbon (GPU-only, pauses on hover) */
+@keyframes nt-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.nt-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: nt-marquee-scroll 38s linear infinite;
+  will-change: transform;
+}
+
+.nt-marquee-wrapper:hover .nt-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-marquee-track {
+    animation: none;
+  }
+}
+
 .cms-prose p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
