@@ -14,6 +14,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "bun run src/db/seed.ts",
     "regions:sync": "bun run scripts/sync-wilayah.ts",
+    "maktabah:harvest": "bun run scripts/harvest-maktabah.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

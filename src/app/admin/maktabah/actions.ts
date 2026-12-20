@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
-import { maktabahBooks, maktabahCategories, maktabahPages } from '@/db/schema';
+import { maktabahBooks, maktabahCategories, maktabahPages, maktabahSyncJobs } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
@@ -158,6 +158,58 @@ export async function curateMaktabahPageAction(raw: unknown): Promise<MaktabahAc
 
     revalidatePath('/admin/maktabah');
     return { ok: true, message: 'Hasil pentashihan terkunci lokal (aman dari overwrite sync).' };
+  } catch (err: unknown) {
+    return handleError(err);
+  }
+}
+
+export async function queueBookSyncJobAction(bookId: string): Promise<MaktabahActionResult> {
+  try {
+    const actor = await requireMenuPermission('maktabah', 'create');
+    const [book] = await db
+      .select({
+        id: maktabahBooks.id,
+        titleLatin: maktabahBooks.titleLatin,
+        shamelaBookId: maktabahBooks.shamelaBookId,
+        totalPages: maktabahBooks.totalPages,
+      })
+      .from(maktabahBooks)
+      .where(eq(maktabahBooks.id, bookId))
+      .limit(1);
+
+    if (!book) return { ok: false, message: 'Kitab tidak ditemukan.' };
+    if (!book.shamelaBookId) {
+      return { ok: false, message: 'Kitab lokal ini tidak memerlukan sync eksternal.' };
+    }
+
+    const jobId = `sync-${randomUUID()}`;
+    await db.insert(maktabahSyncJobs).values({
+      id: jobId,
+      bookId: book.id,
+      status: 'queued',
+      syncedPages: 0,
+      totalPages: book.totalPages,
+      createdBy: actor.userId,
+    });
+
+    await db
+      .update(maktabahBooks)
+      .set({ syncStatus: 'syncing', updatedAt: new Date() })
+      .where(eq(maktabahBooks.id, book.id));
+
+    await writeAuditLog({
+      actorId: actor.userId,
+      action: 'maktabah.sync_queued',
+      targetType: 'maktabah_sync_jobs',
+      targetId: jobId,
+      metadata: book.titleLatin,
+    });
+
+    revalidatePath('/admin/maktabah');
+    return {
+      ok: true,
+      message: `Antrean sync "${book.titleLatin}" dibuat. Jalankan: bun run maktabah:harvest`,
+    };
   } catch (err: unknown) {
     return handleError(err);
   }

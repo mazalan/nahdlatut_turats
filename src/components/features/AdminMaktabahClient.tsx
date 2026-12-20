@@ -3,8 +3,9 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Database, Plus } from 'lucide-react';
+import { BookOpen, Database, Plus, RefreshCw } from 'lucide-react';
 import {
+  queueBookSyncJobAction,
   registerMaktabahBookAction,
   seedMaktabahCategoriesAction,
 } from '@/app/admin/maktabah/actions';
@@ -217,13 +218,32 @@ export function AdminMaktabahClient({ source, categories, books }: AdminMaktabah
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Link
-                      href={`/kitab/${book.slug}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-parchment-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-parchment-50"
-                    >
-                      <BookOpen className="h-3 w-3" />
-                      Buka
-                    </Link>
+                    <div className="inline-flex items-center gap-1.5">
+                      {book.shamelaBookId ? (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              const res = await queueBookSyncJobAction(book.id);
+                              setFeedback({ ok: res.ok, message: res.message });
+                              router.refresh();
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Sync
+                        </button>
+                      ) : null}
+                      <Link
+                        href={`/kitab/${book.slug}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-parchment-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-parchment-50"
+                      >
+                        <BookOpen className="h-3 w-3" />
+                        Buka
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}
