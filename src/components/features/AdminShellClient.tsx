@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminIcon } from '@/components/features/AdminIcon';
+import { AppearanceControl } from '@/components/ui/AppearanceControl';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -98,7 +99,7 @@ export function AdminShellClient({
   }));
 
   return (
-    <div className="flex min-h-screen bg-canvas text-fg">
+    <div className="flex min-h-dvh bg-canvas text-fg">
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-40 bg-emerald-950/60 backdrop-blur-sm lg:hidden"
@@ -108,11 +109,11 @@ export function AdminShellClient({
 
       <aside
         aria-label="Menu Admin Dinamis"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-gold-400/30 bg-gradient-to-b from-emerald-950 to-emerald-900 p-3 text-parchment-50/85 transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh flex-col overflow-hidden border-r border-gold-400/30 bg-gradient-to-b from-emerald-950 to-emerald-900 p-3 text-parchment-50/85 transition-all duration-200 lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:translate-x-0 ${
           mobileOpen ? 'w-[274px] translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-[76px]' : 'lg:w-[268px]'}`}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-gold-400/25 px-2 pb-4">
+        <div className="mb-3 flex shrink-0 items-center justify-between border-b border-gold-400/25 px-2 pb-4">
           <Link href="/admin" className="flex items-center gap-2.5 overflow-hidden">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gold-400 bg-emerald-900 text-gold-300">
               ۞
@@ -138,7 +139,7 @@ export function AdminShellClient({
           </button>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
+        <nav className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-1 pb-2">
           {menuTree.map((group) => {
             const hasChildren = group.children.length > 0;
             const isOpen = !closedGroups.has(group.id);
@@ -218,7 +219,7 @@ export function AdminShellClient({
           })}
         </nav>
 
-        <div className="mt-3 space-y-1 border-t border-gold-400/20 pt-3 text-xs">
+        <div className="mt-2 shrink-0 space-y-1 border-t border-gold-400/20 pt-3 text-xs">
           <Link
             href="/showcase"
             className={`flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-white/10 ${collapsed ? 'lg:justify-center' : ''}`}
@@ -286,6 +287,7 @@ export function AdminShellClient({
               <Search className="h-4 w-4" />
             </button>
 
+            <AppearanceControl />
             <ThemeToggle />
 
             {dataSource === 'fallback' ? (
@@ -402,7 +404,7 @@ export function AdminShellClient({
         <main className="flex-1 space-y-5 p-4 sm:p-6">{children}</main>
       </div>
 
-      <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+      <CommandPalette mode="admin" open={cmdOpen} onOpenChange={setCmdOpen} />
 
       <ConfirmDialog
         open={signOutOpen}

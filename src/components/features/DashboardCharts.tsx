@@ -56,6 +56,10 @@ export function DashboardCharts({ rumpunBreakdown, postStatusBreakdown }: Dashbo
   };
 
   const pieData = postStatusBreakdown.filter((item) => item.value > 0);
+  const cleanRumpun = rumpunBreakdown.map((r) => ({
+    name: r.name.replace(/[,،\s]+$/, '').trim(),
+    total: r.total,
+  }));
 
   return (
     <div className="grid gap-5 lg:grid-cols-3">
@@ -68,11 +72,14 @@ export function DashboardCharts({ rumpunBreakdown, postStatusBreakdown }: Dashbo
         </div>
         <div className="h-[260px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rumpunBreakdown} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+            <BarChart data={cleanRumpun} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis dataKey="name" stroke={axisColor} fontSize={11} />
               <YAxis stroke={axisColor} fontSize={11} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip
+                cursor={{ fill: isDark ? 'rgba(46, 160, 125, 0.12)' : 'rgba(12, 59, 46, 0.06)' }}
+                contentStyle={tooltipStyle}
+              />
               <Bar dataKey="total" name="Jumlah Kitab" fill={barColor} radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
