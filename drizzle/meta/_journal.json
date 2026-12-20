@@ -50,6 +50,13 @@
       "when": 1797741135379,
       "tag": "0006_maktabah_toc_hierarchy",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797743903656,
+      "tag": "0007_maktabah_book_info_author",
+      "breakpoints": true
     }
   ]
 }

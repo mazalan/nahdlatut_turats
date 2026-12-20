@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   maktabahBooks,
@@ -12,9 +12,11 @@ import {
 import { normalizeArabicSearch } from '@/lib/arabic';
 import {
   MAKTABAH_CATEGORIES,
+  MAKTABAH_RUMPUN,
   SAMPLE_MAKTABAH_BOOKS,
   type CoverTheme,
 } from '@/lib/maktabah/categories';
+import { extractShortEdition } from '@/lib/maktabah/info-parser';
 import {
   fetchShamelaPageWithFootnotes,
   fetchTurathBookMetadata,
@@ -32,6 +34,7 @@ export interface CatalogBookCard {
   slug: string;
   shamelaBookId: number | null;
   turathBookId: number | null;
+  turathAuthorId: number | null;
   categoryId: string;
   categorySlug: string;
   categoryNameId: string;
@@ -41,9 +44,38 @@ export interface CatalogBookCard {
   authorNameAr: string;
   authorNameLatin: string;
   editionInfo: string | null;
+  bookInfoAr: string | null;
   totalPages: number;
   totalVolumes: number;
   syncStatus: 'partial' | 'syncing' | 'complete';
+}
+
+export interface MaktabahCategorySummary {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameId: string;
+  coverTheme: CoverTheme;
+}
+
+export interface QueryMaktabahBooksInput {
+  page?: number;
+  limit?: number;
+  rumpunId?: string;
+  categoryId?: string;
+  q?: string;
+}
+
+export interface PaginatedMaktabahBooksResult {
+  source: 'database' | 'fallback';
+  categories: MaktabahCategorySummary[];
+  items: CatalogBookCard[];
+  total: number;
+  totalAll: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  categoryCounts: Record<string, number>;
 }
 
 export interface ReaderPageData {
@@ -80,13 +112,91 @@ export interface BookReaderPayload {
   availablePageNumbers: number[];
 }
 
-export async function getMaktabahCatalog(): Promise<{
-  source: 'database' | 'fallback';
-  categories: { id: string; slug: string; nameAr: string; nameId: string; coverTheme: CoverTheme }[];
-  books: CatalogBookCard[];
-}> {
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
+}
+
+function mapSampleBooks(): CatalogBookCard[] {
+  const catMap = new Map(MAKTABAH_CATEGORIES.map((c) => [c.id, c]));
+  return SAMPLE_MAKTABAH_BOOKS.map((b) => {
+    const cat = catMap.get(b.categoryId);
+    return {
+      id: b.id,
+      slug: b.slug,
+      shamelaBookId: b.shamelaBookId,
+      turathBookId: null,
+      turathAuthorId: null,
+      categoryId: b.categoryId,
+      categorySlug: cat?.slug ?? 'umum',
+      categoryNameId: b.categoryNameId,
+      coverTheme: b.coverTheme,
+      titleAr: b.titleAr,
+      titleLatin: b.titleLatin,
+      authorNameAr: b.authorNameAr,
+      authorNameLatin: b.authorNameLatin,
+      editionInfo: b.editionInfo,
+      bookInfoAr: null,
+      totalPages: b.totalPages,
+      totalVolumes: b.totalVolumes,
+      syncStatus: b.syncStatus,
+    };
+  });
+}
+
+function resolveCategoryIdsForRumpun(rumpunId?: string): string[] | null {
+  if (!rumpunId || rumpunId === 'ALL') return null;
+  const rumpun = MAKTABAH_RUMPUN.find((r) => r.id === rumpunId);
+  if (!rumpun) return null;
+  const allowedShamela = new Set<number>(rumpun.categoryIds);
+  return MAKTABAH_CATEGORIES.filter((c) => allowedShamela.has(c.shamelaCategoryId)).map(
+    (c) => c.id,
+  );
+}
+
+/**
+ * Server-side paginated catalog query with grouped SQL category counts (anti-N+1).
+ * Scales cleanly to 8,609+ metadata entries without shipping the full table to browsers.
+ */
+export async function queryMaktabahBooks(
+  params: QueryMaktabahBooksInput = {},
+): Promise<PaginatedMaktabahBooksResult> {
+  const page = Math.max(1, Math.floor(params.page ?? 1));
+  const limit = Math.min(60, Math.max(1, Math.floor(params.limit ?? 24)));
+  const offset = (page - 1) * limit;
+  const rawQuery = (params.q ?? '').trim();
+  const normalizedQuery = normalizeArabicSearch(rawQuery);
+  const categoryId =
+    params.categoryId && params.categoryId !== 'ALL' ? params.categoryId : undefined;
+  const rumpunCatIds = !categoryId ? resolveCategoryIdsForRumpun(params.rumpunId) : null;
+
   try {
-    const [dbCats, dbBooks] = await Promise.all([
+    const conditions = [eq(maktabahBooks.isPublished, true)];
+    if (categoryId) {
+      conditions.push(eq(maktabahBooks.categoryId, categoryId));
+    } else if (rumpunCatIds && rumpunCatIds.length > 0) {
+      conditions.push(inArray(maktabahBooks.categoryId, rumpunCatIds));
+    }
+
+    if (rawQuery.length > 0) {
+      const likeLatin = `%${escapeLikePattern(rawQuery)}%`;
+      const searchParts = [
+        ilike(maktabahBooks.titleLatin, likeLatin),
+        ilike(maktabahBooks.authorNameLatin, likeLatin),
+        ilike(maktabahBooks.authorNameAr, likeLatin),
+        ilike(maktabahBooks.titleAr, likeLatin),
+      ];
+      if (normalizedQuery.length > 0) {
+        searchParts.push(
+          ilike(maktabahBooks.arabicNormalized, `%${escapeLikePattern(normalizedQuery)}%`),
+        );
+      }
+      const searchCond = or(...searchParts);
+      if (searchCond) conditions.push(searchCond);
+    }
+
+    const whereClause = and(...conditions);
+
+    const [dbCats, countRows, totalRows, dbBooks] = await Promise.all([
       db
         .select({
           id: maktabahCategories.id,
@@ -99,10 +209,23 @@ export async function getMaktabahCatalog(): Promise<{
         .orderBy(asc(maktabahCategories.sortOrder)),
       db
         .select({
+          categoryId: maktabahBooks.categoryId,
+          total: sql<number>`count(*)::int`,
+        })
+        .from(maktabahBooks)
+        .where(eq(maktabahBooks.isPublished, true))
+        .groupBy(maktabahBooks.categoryId),
+      db
+        .select({ total: count() })
+        .from(maktabahBooks)
+        .where(whereClause),
+      db
+        .select({
           id: maktabahBooks.id,
           slug: maktabahBooks.slug,
           shamelaBookId: maktabahBooks.shamelaBookId,
           turathBookId: maktabahBooks.turathBookId,
+          turathAuthorId: maktabahBooks.turathAuthorId,
           categoryId: maktabahBooks.categoryId,
           categorySlug: maktabahCategories.slug,
           categoryNameId: maktabahCategories.nameId,
@@ -112,27 +235,72 @@ export async function getMaktabahCatalog(): Promise<{
           authorNameAr: maktabahBooks.authorNameAr,
           authorNameLatin: maktabahBooks.authorNameLatin,
           editionInfo: maktabahBooks.editionInfo,
+          bookInfoAr: maktabahBooks.bookInfoAr,
           totalPages: maktabahBooks.totalPages,
           totalVolumes: maktabahBooks.totalVolumes,
           syncStatus: maktabahBooks.syncStatus,
         })
         .from(maktabahBooks)
         .innerJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
-        .where(eq(maktabahBooks.isPublished, true))
-        .orderBy(asc(maktabahBooks.titleLatin)),
+        .where(whereClause)
+        .orderBy(desc(maktabahBooks.isCuratedLocal), asc(maktabahBooks.titleLatin), asc(maktabahBooks.id))
+        .limit(limit)
+        .offset(offset),
     ]);
 
-    if (dbBooks.length === 0) {
+    const categoryCounts: Record<string, number> = {};
+    let totalAll = 0;
+    for (const row of countRows) {
+      const cnt = Number(row.total) || 0;
+      categoryCounts[row.categoryId] = cnt;
+      totalAll += cnt;
+    }
+
+    if (totalAll === 0) {
       throw new Error('Use curated fallback books when DB catalog is empty');
     }
+
+    const total = Number(totalRows[0]?.total ?? 0);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
 
     return {
       source: 'database',
       categories: dbCats.length > 0 ? dbCats : MAKTABAH_CATEGORIES.map((c) => ({ ...c })),
-      books: dbBooks,
+      items: dbBooks,
+      total,
+      totalAll,
+      page: Math.min(page, totalPages),
+      limit,
+      totalPages,
+      categoryCounts,
     };
   } catch {
-    const catMap = new Map(MAKTABAH_CATEGORIES.map((c) => [c.id, c]));
+    const sampleBooks = mapSampleBooks();
+    const categoryCounts: Record<string, number> = {};
+    for (const b of sampleBooks) {
+      categoryCounts[b.categoryId] = (categoryCounts[b.categoryId] ?? 0) + 1;
+    }
+
+    const rumpunSet = rumpunCatIds ? new Set(rumpunCatIds) : null;
+    const lowerQ = rawQuery.toLowerCase();
+    const filtered = sampleBooks.filter((b) => {
+      if (categoryId && b.categoryId !== categoryId) return false;
+      if (!categoryId && rumpunSet && !rumpunSet.has(b.categoryId)) return false;
+      if (!rawQuery) return true;
+      return (
+        b.titleLatin.toLowerCase().includes(lowerQ) ||
+        b.authorNameLatin.toLowerCase().includes(lowerQ) ||
+        b.categoryNameId.toLowerCase().includes(lowerQ) ||
+        (normalizedQuery.length > 0 &&
+          (normalizeArabicSearch(b.titleAr).includes(normalizedQuery) ||
+            normalizeArabicSearch(b.authorNameAr).includes(normalizedQuery)))
+      );
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+
     return {
       source: 'fallback',
       categories: MAKTABAH_CATEGORIES.map((c) => ({
@@ -142,29 +310,36 @@ export async function getMaktabahCatalog(): Promise<{
         nameId: c.nameId,
         coverTheme: c.coverTheme,
       })),
-      books: SAMPLE_MAKTABAH_BOOKS.map((b) => {
-        const cat = catMap.get(b.categoryId);
-        return {
-          id: b.id,
-          slug: b.slug,
-          shamelaBookId: b.shamelaBookId,
-          turathBookId: null,
-          categoryId: b.categoryId,
-          categorySlug: cat?.slug ?? 'umum',
-          categoryNameId: b.categoryNameId,
-          coverTheme: b.coverTheme,
-          titleAr: b.titleAr,
-          titleLatin: b.titleLatin,
-          authorNameAr: b.authorNameAr,
-          authorNameLatin: b.authorNameLatin,
-          editionInfo: b.editionInfo,
-          totalPages: b.totalPages,
-          totalVolumes: b.totalVolumes,
-          syncStatus: b.syncStatus,
-        };
-      }),
+      items: filtered.slice((safePage - 1) * limit, safePage * limit),
+      total,
+      totalAll: sampleBooks.length,
+      page: safePage,
+      limit,
+      totalPages,
+      categoryCounts,
     };
   }
+}
+
+export async function searchLocalMaktabahBooks(
+  rawQuery: string,
+  limit = 30,
+): Promise<CatalogBookCard[]> {
+  const res = await queryMaktabahBooks({ page: 1, limit, q: rawQuery });
+  return res.items;
+}
+
+export async function getMaktabahCatalog(limit = 200): Promise<{
+  source: 'database' | 'fallback';
+  categories: MaktabahCategorySummary[];
+  books: CatalogBookCard[];
+}> {
+  const res = await queryMaktabahBooks({ page: 1, limit: Math.min(200, Math.max(1, limit)) });
+  return {
+    source: res.source,
+    categories: res.categories,
+    books: res.items,
+  };
 }
 
 async function readThroughSinglePage(
@@ -264,7 +439,13 @@ async function ensureBookMetadataBackfilled(
   if (!dbBook.turathBookId) return { book: dbBook, toc: existingToc };
   const needsHierarchyUpgrade =
     existingToc.length > 0 && existingToc.every((t) => t.parentId === null && t.level === 1);
-  if (existingToc.length > 0 && !needsHierarchyUpgrade && dbBook.totalPages > 1) {
+  const needsInfoBackfill = !dbBook.bookInfoAr || !dbBook.turathAuthorId;
+  if (
+    existingToc.length > 0 &&
+    !needsHierarchyUpgrade &&
+    !needsInfoBackfill &&
+    dbBook.totalPages > 1
+  ) {
     return { book: dbBook, toc: existingToc };
   }
 
@@ -272,20 +453,19 @@ async function ensureBookMetadataBackfilled(
   if (!meta) return { book: dbBook, toc: existingToc };
 
   const nextTotalPages = Math.max(dbBook.totalPages, meta.maxHeadingPage);
-  const shortEdition =
-    dbBook.editionInfo ??
-    meta.info
-      ?.split('\n')
-      .find((l) => l.startsWith('الناشر:') || l.startsWith('الطبعة:'))
-      ?.slice(0, 140) ??
-    null;
+  const nextTotalVolumes = Math.max(dbBook.totalVolumes, meta.totalVolumes);
+  const shortEdition = dbBook.editionInfo ?? extractShortEdition(meta.info);
+  const nextBookInfoAr = dbBook.bookInfoAr ?? meta.info ?? null;
+  const nextTurathAuthorId = dbBook.turathAuthorId ?? meta.authorId ?? null;
 
   await db
     .update(maktabahBooks)
     .set({
       totalPages: nextTotalPages,
-      totalVolumes: Math.max(dbBook.totalVolumes, meta.totalVolumes),
+      totalVolumes: nextTotalVolumes,
       editionInfo: shortEdition,
+      bookInfoAr: nextBookInfoAr,
+      turathAuthorId: nextTurathAuthorId,
       updatedAt: new Date(),
     })
     .where(eq(maktabahBooks.id, dbBook.id));
@@ -329,8 +509,10 @@ async function ensureBookMetadataBackfilled(
     book: {
       ...dbBook,
       totalPages: nextTotalPages,
-      totalVolumes: Math.max(dbBook.totalVolumes, meta.totalVolumes),
+      totalVolumes: nextTotalVolumes,
       editionInfo: shortEdition,
+      bookInfoAr: nextBookInfoAr,
+      turathAuthorId: nextTurathAuthorId,
     },
     toc,
   };
@@ -343,6 +525,7 @@ async function loadDbBookBySlug(slug: string): Promise<CatalogBookCard | null> {
       slug: maktabahBooks.slug,
       shamelaBookId: maktabahBooks.shamelaBookId,
       turathBookId: maktabahBooks.turathBookId,
+      turathAuthorId: maktabahBooks.turathAuthorId,
       categoryId: maktabahBooks.categoryId,
       categorySlug: maktabahCategories.slug,
       categoryNameId: maktabahCategories.nameId,
@@ -352,6 +535,7 @@ async function loadDbBookBySlug(slug: string): Promise<CatalogBookCard | null> {
       authorNameAr: maktabahBooks.authorNameAr,
       authorNameLatin: maktabahBooks.authorNameLatin,
       editionInfo: maktabahBooks.editionInfo,
+      bookInfoAr: maktabahBooks.bookInfoAr,
       totalPages: maktabahBooks.totalPages,
       totalVolumes: maktabahBooks.totalVolumes,
       syncStatus: maktabahBooks.syncStatus,
@@ -523,6 +707,7 @@ export async function getBookWithReaderPage(
       slug: sample.slug,
       shamelaBookId: sample.shamelaBookId,
       turathBookId: null,
+      turathAuthorId: null,
       categoryId: sample.categoryId,
       categorySlug: cat?.slug ?? 'umum',
       categoryNameId: sample.categoryNameId,
@@ -532,6 +717,7 @@ export async function getBookWithReaderPage(
       authorNameAr: sample.authorNameAr,
       authorNameLatin: sample.authorNameLatin,
       editionInfo: sample.editionInfo,
+      bookInfoAr: null,
       totalPages: sample.totalPages,
       totalVolumes: sample.totalVolumes,
       syncStatus: sample.syncStatus,

@@ -68,6 +68,8 @@ export const maktabahBooks = pgTable(
     authorUlamaId: text('author_ulama_id').references(() => ulama.id, { onDelete: 'set null' }),
     publisherInfo: text('publisher_info'),
     editionInfo: text('edition_info'),
+    bookInfoAr: text('book_info_ar'),
+    turathAuthorId: integer('turath_author_id'),
     totalPages: integer('total_pages').notNull().default(1),
     totalVolumes: integer('total_volumes').notNull().default(1),
     coverImageKey: text('cover_image_key'),
@@ -84,6 +86,7 @@ export const maktabahBooks = pgTable(
     index('maktabah_books_category_idx').on(t.categoryId),
     index('maktabah_books_arabic_norm_idx').on(t.arabicNormalized),
     index('maktabah_books_author_ulama_idx').on(t.authorUlamaId),
+    index('maktabah_books_turath_author_idx').on(t.turathAuthorId),
   ],
 );
 

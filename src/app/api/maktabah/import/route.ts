@@ -6,6 +6,7 @@ import { db } from '@/db';
 import { maktabahBooks, maktabahCategories, maktabahToc } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
+import { extractShortEdition } from '@/lib/maktabah/info-parser';
 import { fetchTurathBookMetadata } from '@/lib/maktabah/mcp-client';
 import { assignTocParents } from '@/lib/maktabah/toc-tree';
 
@@ -89,18 +90,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       turathMeta?.maxHeadingPage ?? 1,
     );
 
-    const shortEdition = turathMeta?.info
-      ? turathMeta.info
-          .split('\n')
-          .find((l) => l.startsWith('الناشر:') || l.startsWith('الطبعة:'))
-          ?.slice(0, 140) ?? null
-      : null;
+    const shortEdition = extractShortEdition(turathMeta?.info);
 
     await db.insert(maktabahBooks).values({
       id,
       slug,
       shamelaBookId: parsed.data.shamelaBookId ?? null,
       turathBookId: parsed.data.turathBookId ?? null,
+      turathAuthorId: turathMeta?.authorId ?? null,
       categoryId: catSeed.id,
       titleAr: parsed.data.titleAr,
       titleLatin: parsed.data.titleAr,
@@ -108,6 +105,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       authorNameAr: parsed.data.authorNameAr,
       authorNameLatin: parsed.data.authorNameAr,
       editionInfo: shortEdition,
+      bookInfoAr: turathMeta?.info ?? null,
       totalPages,
       totalVolumes: turathMeta?.totalVolumes ?? 1,
       syncStatus: 'partial',

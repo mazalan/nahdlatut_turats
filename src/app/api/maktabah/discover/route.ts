@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 import { deduplicateDiscoveredBooks } from '@/lib/maktabah/discovery';
 import { discoverTurathBooks, searchShamelaBooks } from '@/lib/maktabah/mcp-client';
-import { getMaktabahCatalog } from '@/lib/maktabah/reader-service';
+import { searchLocalMaktabahBooks } from '@/lib/maktabah/reader-service';
 
 const discoverQuerySchema = z.object({
   q: z.string().trim().min(2).max(160),
@@ -25,16 +25,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   const catByShamelaId = new Map(MAKTABAH_CATEGORIES.map((c) => [c.shamelaCategoryId, c]));
-  const localCatalog = await getMaktabahCatalog();
-
-  const lowerQ = parsed.data.q.toLowerCase();
-  const localMatches = localCatalog.books.filter(
-    (b) =>
-      b.titleLatin.toLowerCase().includes(lowerQ) ||
-      b.authorNameLatin.toLowerCase().includes(lowerQ) ||
-      b.titleAr.includes(parsed.data.q) ||
-      b.authorNameAr.includes(parsed.data.q),
-  );
+  const localMatches = await searchLocalMaktabahBooks(parsed.data.q, 32);
 
   // Federated upstream lookup (runs in parallel with 10s timeout inside mcp-client)
   const [turathHits, shamelaHits] = await Promise.all([
@@ -46,7 +37,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     localMatches.map((b) => ({
       slug: b.slug,
       shamelaBookId: b.shamelaBookId,
-      turathBookId: null,
+      turathBookId: b.turathBookId,
       titleAr: b.titleAr,
       titleLatin: b.titleLatin,
       authorNameAr: b.authorNameAr,

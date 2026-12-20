@@ -36,6 +36,7 @@ export interface TurathHeadingItem {
 
 export interface TurathBookMetadata {
   bookId: number;
+  authorId: number | null;
   name: string | null;
   info: string | null;
   catId: number | null;
@@ -44,10 +45,17 @@ export interface TurathBookMetadata {
   maxHeadingPage: number;
 }
 
+export interface TurathAuthorDiscovery {
+  id: number;
+  name: string;
+  death: number | null;
+}
+
 export interface UpstreamBookDiscovery {
   provider: 'shamela' | 'turath';
   shamelaBookId: number | null;
   turathBookId: number | null;
+  turathAuthorId?: number | null;
   shamelaCategoryId: number | null;
   titleAr: string;
   authorNameAr: string;
@@ -221,6 +229,7 @@ export async function discoverTurathBooks(
     books?: {
       id?: number;
       name?: string;
+      author_id?: number;
       author_name?: string;
       cat_id?: number;
       page_count?: number;
@@ -239,11 +248,42 @@ export async function discoverTurathBooks(
       provider: 'turath' as const,
       shamelaBookId: null,
       turathBookId: b.id ?? null,
+      turathAuthorId: typeof b.author_id === 'number' ? b.author_id : null,
       shamelaCategoryId: typeof b.cat_id === 'number' ? b.cat_id : null,
       titleAr: b.name ?? '',
       authorNameAr: b.author_name ?? 'مؤلف غير محدد',
       totalPages: typeof b.page_count === 'number' ? b.page_count : null,
     }));
+}
+
+export async function discoverTurathAuthors(
+  query: string,
+  limit = 50,
+): Promise<TurathAuthorDiscovery[]> {
+  const res = await callMcpTool<{
+    authors?: {
+      id?: number;
+      name?: string;
+      death?: number | string | null;
+    }[];
+  }>(TURATH_MCP_URL, 'discover_turath', {
+    kind: 'authors',
+    q: query.trim() || null,
+    limit: Math.min(50, Math.max(1, limit)),
+  });
+
+  if (!res?.authors || !Array.isArray(res.authors)) return [];
+
+  return res.authors
+    .filter((a) => typeof a.id === 'number' && typeof a.name === 'string' && a.name.trim().length > 0)
+    .map((a) => {
+      const deathNum = typeof a.death === 'number' ? a.death : Number(a.death);
+      return {
+        id: a.id ?? 0,
+        name: (a.name ?? '').trim(),
+        death: Number.isFinite(deathNum) && deathNum > 0 ? Math.floor(deathNum) : null,
+      };
+    });
 }
 
 export async function searchShamelaBooks(
@@ -290,6 +330,7 @@ export async function fetchTurathBookMetadata(
     data?: {
       meta?: {
         name?: string;
+        author_id?: number;
         info?: string;
         cat_id?: number;
       };
@@ -320,6 +361,7 @@ export async function fetchTurathBookMetadata(
 
   return {
     bookId: res.book_id ?? bookId,
+    authorId: typeof data.meta?.author_id === 'number' ? data.meta.author_id : null,
     name: data.meta?.name ?? null,
     info: data.meta?.info ?? null,
     catId: typeof data.meta?.cat_id === 'number' ? data.meta.cat_id : null,
