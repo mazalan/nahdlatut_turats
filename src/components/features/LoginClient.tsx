@@ -37,7 +37,11 @@ export function LoginClient({
       });
 
       if (result.error) {
-        const msg = result.error.message ?? 'Email atau kata sandi tidak valid.';
+        const status = result.error.status;
+        const msg =
+          status === 403
+            ? `Akses ditolak (403): ${result.error.message ?? 'Origin tidak dipercaya. Pastikan BETTER_AUTH_URL / origin cocok dengan URL browser.'}`
+            : (result.error.message ?? 'Email atau kata sandi tidak valid.');
         setError(msg);
         toast.error(msg);
         return;
