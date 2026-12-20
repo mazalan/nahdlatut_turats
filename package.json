@@ -16,6 +16,7 @@
     "regions:sync": "bun run scripts/sync-wilayah.ts",
     "maktabah:harvest": "bun run scripts/harvest-maktabah.ts",
     "maktabah:sync-catalog": "bun run scripts/sync-maktabah-catalog.ts",
+    "maktabah:sync-catalog-full": "bun run scripts/sync-maktabah-catalog.ts --full",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
