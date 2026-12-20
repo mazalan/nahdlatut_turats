@@ -29,6 +29,13 @@
       "when": 1797730157888,
       "tag": "0003_maktabah_kitab_online",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797730351645,
+      "tag": "0004_ai_settings_usage",
+      "breakpoints": true
     }
   ]
 }

@@ -7,3 +7,4 @@ export * from './cms';
 export * from './manuscripts';
 export * from './maktabah';
 export * from './commerce';
+export * from './settings';
