@@ -79,5 +79,12 @@ Detail implementasi lengkap berada di [docs/08-phase3-digitization-and-maktabah-
 - **FR-21 Smart Structural Typesetter Reader:** Deteksi & penghiasan otomatis Judul Bab Utama (kartus ornamen SVG *Zukhruf*), Sub-Bab, halaman pembuka bab terpusat, ayat `﴿...﴾`, penebalan otomatis Matan *Mamzuj* `(...)`, serta salin teks halaman 1 klik.
 - **FR-22 Studio Digitalisasi Kitab (`/admin/digitize` — Khidmah Turats):** Upload PDF multi-halaman (render ringan di browser via `pdfjs-dist` → WebP ke R2) & batch scan gambar, antrean konversi AI Vision OpenAI-Compatible terstruktur (`heading`, `matan`, `syarah`, `footnotes`, `uncertainWords`), workspace pentashihan *split-screen* (viewer scan zoom/pan/rotasi/kontras vs editor RTL), dan 1-klik terbit ke Maktabah `/kitab`.
 
-## 8. Batasan Pasca-Phase 3
+## 8. Ekspansi Fase 4 (Sprint 14 – Sprint 17 — Terkunci)
+Detail arsitektur, ERD penuh (41 tabel across 8 domain), & spesifikasi berada di [docs/09-phase4-admin-auth-ui-plan.md](09-phase4-admin-auth-ui-plan.md):
+- **FR-23 Sistem UI Enterprise, Dark Mode, Motion & Halaman Referensi (`/showcase`):** Tema 3-mode (*Terang Parchment* default, *Gelap Emerald-Obsidian*, *Ikuti Sistem*) via `next-themes` + Tailwind v4, komponen A11y (`ConfirmDialog`, `Modal`, `Drawer`, `DataTable` TanStack, `CommandPalette` `⌘K`, `Sonner` Toast, `Motion` micro-interactions, `Recharts`), serta halaman living reference `/showcase` (`robots: noindex`).
+- **FR-24 Enforcement Auth Admin, First-Run Setup & MFA/2FA QR:** Menutup bypass preview pada `/admin/*` dengan `src/proxy.ts` + server layout guard + `requireMenuPermission(..., 'view')` per rute, anti open-redirect di `/login?next=...`, `/setup` sekali pakai + CLI `bun run auth:create-admin`, dan `/admin/profile` untuk aktivasi MFA/2FA TOTP via QR Code lokal.
+- **FR-25 Admin Shell v3 & Executive Analytics Dashboard:** Topbar `⌘K` aktif, breadcrumb dinamis, grafik `Recharts` + KPI riil lintas modul, serta migrasi seluruh CRUD eksisting ke `DataTable` + `ConfirmDialog` + `Sonner` (nol `window.confirm`).
+- **FR-26 Kelengkapan 7 Modul Admin Baru (Migrasi `0009`):** CRUD penuh + konfirmasi + audit log untuk `/admin/inventaris` (Manuskrip), `/admin/store` (Produk), `/admin/orders` (Pesanan & Resi), `/admin/contributors` (Approval Kontributor), `/admin/agenda` (Turats Center), `/admin/categories` (Kategori & Tag), dan `/admin/team` (Profil Tim), diikuti sinkronisasi Dark Mode pada seluruh halaman publik.
+
+## 9. Batasan Pasca-Phase 4
 - Payment gateway & ongkir otomatis penuh, Meilisearch untuk skala jutaan halaman, dan notifikasi push lanjutan.
