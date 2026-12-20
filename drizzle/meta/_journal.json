@@ -57,6 +57,13 @@
       "when": 1797743903656,
       "tag": "0007_maktabah_book_info_author",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797745334466,
+      "tag": "0008_digitization_studio",
+      "breakpoints": true
     }
   ]
 }

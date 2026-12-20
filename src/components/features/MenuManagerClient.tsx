@@ -27,6 +27,7 @@ const ICON_OPTIONS = [
   'shopping-bag',
   'key-round',
   'list-tree',
+  'scan-text',
   'settings',
   'sparkles',
   'circle',

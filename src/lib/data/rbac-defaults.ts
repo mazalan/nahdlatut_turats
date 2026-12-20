@@ -168,13 +168,24 @@ export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [
     isActive: true,
   },
   {
+    id: 'menu-digitize',
+    parentId: 'menu-group-turats',
+    slug: 'digitize',
+    label: 'Studio Digitalisasi',
+    icon: 'scan-text',
+    routePath: '/admin/digitize',
+    sortOrder: 33,
+    isVisible: true,
+    isActive: true,
+  },
+  {
     id: 'menu-inventaris',
     parentId: 'menu-group-turats',
     slug: 'inventaris',
     label: 'Inventarisasi Naskah',
     icon: 'scroll-text',
     routePath: '/admin/inventaris',
-    sortOrder: 33,
+    sortOrder: 34,
     isVisible: true,
     isActive: true,
   },
@@ -320,7 +331,13 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
   }
 
   // Pustakawan: dashboard + Turats
-  for (const id of ['menu-dashboard', 'menu-ulama', 'menu-maktabah', 'menu-inventaris']) {
+  for (const id of [
+    'menu-dashboard',
+    'menu-ulama',
+    'menu-maktabah',
+    'menu-digitize',
+    'menu-inventaris',
+  ]) {
     rows.push({
       roleId: 'role-pustakawan',
       menuId: id,

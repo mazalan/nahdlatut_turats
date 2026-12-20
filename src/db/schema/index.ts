@@ -6,5 +6,6 @@ export * from './editorial';
 export * from './cms';
 export * from './manuscripts';
 export * from './maktabah';
+export * from './digitization';
 export * from './commerce';
 export * from './settings';

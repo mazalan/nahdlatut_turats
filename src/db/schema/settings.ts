@@ -9,13 +9,14 @@ import {
 } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 
-export const aiFeatureEnum = pgEnum('ai_feature', ['translate', 'diacritize']);
+export const aiFeatureEnum = pgEnum('ai_feature', ['translate', 'diacritize', 'ocr']);
 
 export const aiProviderConfigs = pgTable('ai_provider_configs', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   baseUrl: text('base_url').notNull(),
   modelName: text('model_name').notNull(),
+  visionModelName: text('vision_model_name'),
   apiKeyEncrypted: text('api_key_encrypted').notNull(),
   apiKeyIv: text('api_key_iv').notNull(),
   apiKeyAuthTag: text('api_key_auth_tag').notNull(),
