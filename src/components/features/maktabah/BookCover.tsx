@@ -1,4 +1,5 @@
 import type { CoverTheme } from '@/lib/maktabah/categories';
+import { hasDistinctLatinTitle, isArabicDominant } from '@/lib/maktabah/info-parser';
 
 const THEME_PALETTE: Readonly<
   Record<CoverTheme, { bg: string; spine: string; foil: string; text: string; accent: string }>
@@ -43,6 +44,7 @@ const THEME_PALETTE: Readonly<
 interface BookCoverProps {
   titleAr: string;
   titleLatin: string;
+  authorNameAr?: string;
   authorNameLatin: string;
   categoryLabel: string;
   theme: CoverTheme;
@@ -52,12 +54,17 @@ interface BookCoverProps {
 export function BookCover({
   titleAr,
   titleLatin,
+  authorNameAr,
   authorNameLatin,
   categoryLabel,
   theme,
   compact = false,
 }: BookCoverProps) {
   const palette = THEME_PALETTE[theme];
+  const showLatinSubtitle = !compact && hasDistinctLatinTitle(titleAr, titleLatin);
+  const displayAuthor =
+    authorNameAr && isArabicDominant(authorNameAr) ? authorNameAr : authorNameLatin;
+  const authorIsArabic = isArabicDominant(displayAuthor);
 
   return (
     <div
@@ -110,7 +117,7 @@ export function BookCover({
       <div className="relative z-10 my-auto flex flex-col items-center justify-center px-2">
         <span
           style={{ color: palette.foil }}
-          className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] opacity-90"
+          className="mb-2 text-[9.5px] font-semibold uppercase tracking-[0.16em] opacity-90"
         >
           {categoryLabel}
         </span>
@@ -118,13 +125,13 @@ export function BookCover({
           lang="ar"
           dir="rtl"
           style={{ color: palette.text }}
-          className={`font-arab line-clamp-3 font-bold leading-[1.65] drop-shadow-xs ${
-            compact ? 'text-base' : 'text-[22px]'
+          className={`font-arab line-clamp-3 font-bold leading-[1.68] drop-shadow-xs ${
+            compact ? 'text-base' : 'text-[21px] sm:text-[22px]'
           }`}
         >
           {titleAr}
         </p>
-        {!compact ? (
+        {showLatinSubtitle ? (
           <p
             style={{ color: palette.foil }}
             className="font-serif mt-2 line-clamp-2 text-[11.5px] opacity-90"
@@ -134,17 +141,27 @@ export function BookCover({
         ) : null}
       </div>
 
-      {/* Author plate */}
-      <div className="relative z-10 pt-2">
+      {/* Author plate (enlarged & high contrast for clear Arabic & Latin readability) */}
+      <div className="relative z-10 px-2 pt-2">
         <div
           style={{ borderColor: palette.foil }}
-          className="mx-auto mb-1.5 w-12 border-t opacity-50"
+          className="mx-auto mb-2 w-14 border-t opacity-55"
         />
         <p
+          lang={authorIsArabic ? 'ar' : undefined}
+          dir={authorIsArabic ? 'rtl' : undefined}
           style={{ color: palette.text }}
-          className="line-clamp-1 text-[10.5px] font-medium opacity-90"
+          className={`line-clamp-2 font-semibold opacity-95 ${
+            authorIsArabic
+              ? compact
+                ? 'font-arab text-[12px] leading-[1.5]'
+                : 'font-arab text-[13.5px] leading-[1.55]'
+              : compact
+                ? 'text-[11px] leading-snug'
+                : 'text-[12.5px] leading-snug'
+          }`}
         >
-          {authorNameLatin}
+          {displayAuthor}
         </p>
       </div>
     </div>

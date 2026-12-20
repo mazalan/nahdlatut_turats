@@ -21,8 +21,13 @@ import {
   X,
 } from 'lucide-react';
 import { stripArabicDiacritics } from '@/lib/arabic';
+import {
+  hasDistinctLatinTitle,
+  isArabicDominant,
+  parseBookInfoAr,
+} from '@/lib/maktabah/info-parser';
 import { toArabicIndicNumber } from '@/lib/maktabah/parser';
-import type { BookReaderPayload, ReaderPageData } from '@/lib/maktabah/reader-service';
+import type { BookReaderPayload, ReaderPageData, ReaderTocItem } from '@/lib/maktabah/reader-service';
 import { BookCover } from './BookCover';
 import { FihrisTreePanel } from './FihrisTreePanel';
 
@@ -257,88 +262,236 @@ function PrintedKitabSheet({
 
 interface BookInfoSheetProps {
   book: BookReaderPayload['book'];
-  tocCount: number;
+  toc: ReaderTocItem[];
   palette: ThemePalette;
   onStartReading: () => void;
+  onJumpPage: (pageNumber: number) => void;
   fitViewport: boolean;
 }
 
 function BookInfoSheet({
   book,
-  tocCount,
+  toc,
   palette,
   onStartReading,
+  onJumpPage,
   fitViewport,
 }: BookInfoSheetProps) {
+  const showLatinSubtitle = hasDistinctLatinTitle(book.titleAr, book.titleLatin);
+  const authorIsArabic = isArabicDominant(book.authorNameAr);
+  const parsedInfo = useMemo(() => parseBookInfoAr(book.bookInfoAr), [book.bookInfoAr]);
+
+  // Filter out duplicated Title & Author rows from raw bibliography cards since shown prominently in header
+  const detailRows = useMemo(
+    () => parsedInfo.filter((e) => e.key !== 'title' && e.key !== 'author'),
+    [parsedInfo],
+  );
+
+  // Pick up to 5 top-level chapters for quick preview jump
+  const chapterPreview = useMemo(() => {
+    const levelOne = toc.filter((t) => t.level <= 1);
+    const source = levelOne.length > 0 ? levelOne : toc;
+    return source.slice(0, 5);
+  }, [toc]);
+
+  const maxVisibleVolChips = 24;
+  const volumeNumbers =
+    book.totalVolumes > 1
+      ? Array.from({ length: Math.min(book.totalVolumes, maxVisibleVolChips) }, (_, i) => i + 1)
+      : [];
+
   return (
     <article
       aria-label="Informasi Kitab"
-      className={`relative flex w-full flex-col justify-between overflow-y-auto rounded-[2px] px-7 py-6 sm:px-10 sm:py-8 ${palette.paper} ${palette.paperText} ${
+      className={`relative flex w-full flex-col overflow-y-auto rounded-[2px] px-5 py-5 sm:px-8 sm:py-6 ${palette.paper} ${palette.paperText} ${
         fitViewport ? 'h-full max-h-[calc(100dvh-132px)]' : 'h-full min-h-[540px]'
       }`}
     >
-      {/* Decorative classical inner border */}
-      <div className={`flex flex-1 flex-col items-center justify-between border border-double p-5 sm:p-7 ${palette.rule}`}>
-        <div className="text-center">
-          <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${palette.paperMuted}`}>
-            بِطَاقَةُ الْكِتَابِ · IDENTITAS CETAKAN
-          </p>
-          <p lang="ar" dir="rtl" className={`font-arab mt-3 text-2xl font-bold leading-relaxed sm:text-3xl ${palette.matanText}`}>
+      {/* Classic double-line ornamental frame */}
+      <div className={`flex flex-1 flex-col justify-between gap-4 border-4 border-double p-5 sm:p-6 ${palette.rule}`}>
+        {/* Ornamental Header & Title Medallion */}
+        <header className="text-center">
+          <div className="mb-2 flex items-center justify-center gap-2">
+            <span className={`h-px w-8 border-t ${palette.rule}`} />
+            <p className={`font-arab text-xs font-semibold tracking-wide ${palette.paperMuted}`}>
+              بِطَاقَةُ الْكِتَابِ · IDENTITAS KITAB
+            </p>
+            <span className={`h-px w-8 border-t ${palette.rule}`} />
+          </div>
+
+          <h1
+            lang="ar"
+            dir="rtl"
+            className={`font-arab mt-1 text-2xl font-bold leading-[1.6] sm:text-[28px] ${palette.matanText}`}
+          >
             {book.titleAr}
-          </p>
-          <h1 className="font-serif mt-1.5 text-lg font-semibold sm:text-xl">
-            {book.titleLatin}
           </h1>
-          <div className={`mx-auto my-3 w-24 border-t ${palette.rule}`} />
-          <p lang="ar" dir="rtl" className={`font-arab text-base ${palette.paperMuted}`}>
+
+          {showLatinSubtitle ? (
+            <p className="font-serif mt-1 text-base font-semibold sm:text-lg">
+              {book.titleLatin}
+            </p>
+          ) : null}
+
+          <div className={`mx-auto my-2.5 w-24 border-t ${palette.rule}`} />
+
+          <p
+            lang={authorIsArabic ? 'ar' : undefined}
+            dir={authorIsArabic ? 'rtl' : undefined}
+            className={`${authorIsArabic ? 'font-arab text-[17px]' : 'text-sm font-medium'} ${palette.paperMuted}`}
+          >
             تأليف: {book.authorNameAr}
           </p>
-          <p className={`mt-0.5 text-xs ${palette.paperMuted}`}>{book.authorNameLatin}</p>
-        </div>
+          {hasDistinctLatinTitle(book.authorNameAr, book.authorNameLatin) ? (
+            <p className={`mt-0.5 text-xs ${palette.paperMuted}`}>{book.authorNameLatin}</p>
+          ) : null}
+        </header>
 
-        {/* Bibliographic Table */}
-        <dl className={`my-5 grid w-full max-w-md grid-cols-2 gap-x-4 gap-y-2.5 border-y py-4 text-xs ${palette.rule}`}>
+        {/* Compact Stats Strip */}
+        <dl className={`grid grid-cols-2 gap-2 rounded-sm border px-3 py-2.5 text-center text-[11px] sm:grid-cols-4 ${palette.rule}`}>
           <div>
-            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Disiplin Ilmu</dt>
-            <dd className="font-semibold">{book.categoryNameId}</dd>
+            <dt className={`text-[9.5px] uppercase tracking-wider ${palette.paperMuted}`}>Disiplin</dt>
+            <dd className="mt-0.5 font-semibold">{book.categoryNameId}</dd>
           </div>
           <div>
-            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Edisi / Tahqiq</dt>
-            <dd className="font-semibold">{book.editionInfo ?? 'Edisi Digital Turats'}</dd>
+            <dt className={`text-[9.5px] uppercase tracking-wider ${palette.paperMuted}`}>Jilid</dt>
+            <dd className="mt-0.5 font-semibold">{book.totalVolumes} Jilid</dd>
           </div>
           <div>
-            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Jumlah Jilid</dt>
-            <dd className="font-semibold">{book.totalVolumes} Jilid</dd>
+            <dt className={`text-[9.5px] uppercase tracking-wider ${palette.paperMuted}`}>Halaman</dt>
+            <dd className="mt-0.5 font-semibold">{book.totalPages.toLocaleString('id-ID')} hlm</dd>
           </div>
           <div>
-            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Total Halaman</dt>
-            <dd className="font-semibold">{book.totalPages} Halaman</dd>
-          </div>
-          <div>
-            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Entri Fihris</dt>
-            <dd className="font-semibold">{tocCount} Bab / Pasal</dd>
-          </div>
-          <div>
-            <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>Status Arsip</dt>
-            <dd className="font-semibold capitalize">{book.syncStatus === 'complete' ? 'Tersedia Lengkap' : 'Sebagian Tersimpan'}</dd>
+            <dt className={`text-[9.5px] uppercase tracking-wider ${palette.paperMuted}`}>Fihris</dt>
+            <dd className="mt-0.5 font-semibold">{toc.length} Bab</dd>
           </div>
         </dl>
 
-        <div className="flex flex-col items-center gap-2 text-center">
-          <p className={`max-w-sm text-[11px] leading-relaxed ${palette.paperMuted}`}>
-            Disajikan oleh <strong>Maktabah Nahdlatut Turats</strong> dengan tata letak kitab cetak
-            kertas putih modern, mendukung navigasi Fihris RTL, mode gundul/berharakat, serta
-            terjemahan ilmiah &amp; pesantren.
-          </p>
+        {/* Structured RTL Bibliography Rows (from Turath/Shamela meta.info) */}
+        {detailRows.length > 0 ? (
+          <section aria-label="Data Bibliografi" className="space-y-2">
+            {detailRows.map((entry, idx) => (
+              <div
+                key={`${entry.key}-${idx}`}
+                dir="rtl"
+                className={`rounded-sm border px-3.5 py-2 text-right ${palette.rule} ${
+                  entry.key === 'note' ? 'bg-gold-500/8' : ''
+                }`}
+              >
+                <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2">
+                  <span lang="ar" className={`font-arab text-[12px] font-bold ${palette.matanText}`}>
+                    {entry.labelAr}
+                  </span>
+                  <span dir="ltr" className={`text-[10px] font-medium uppercase tracking-wider ${palette.paperMuted}`}>
+                    {entry.labelId}
+                  </span>
+                </div>
+                <p
+                  lang={isArabicDominant(entry.value) ? 'ar' : undefined}
+                  className={`whitespace-pre-line ${
+                    isArabicDominant(entry.value)
+                      ? 'font-arab text-[14.5px] leading-[1.75]'
+                      : 'text-xs leading-relaxed'
+                  }`}
+                >
+                  {entry.value}
+                </p>
+                {entry.url ? (
+                  <a
+                    href={entry.url}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    dir="ltr"
+                    className="mt-1 inline-block text-[11px] font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
+                  >
+                    {entry.url}
+                  </a>
+                ) : null}
+              </div>
+            ))}
+          </section>
+        ) : (
+          <dl className={`grid grid-cols-1 gap-2 rounded-sm border p-3.5 text-xs sm:grid-cols-2 ${palette.rule}`}>
+            <div>
+              <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>
+                Edisi / Tahqiq
+              </dt>
+              <dd className="mt-0.5 font-semibold">{book.editionInfo ?? 'Edisi Digital Turats'}</dd>
+            </div>
+            <div>
+              <dt className={`text-[10px] uppercase tracking-wider ${palette.paperMuted}`}>
+                Status Arsip
+              </dt>
+              <dd className="mt-0.5 font-semibold">
+                {book.syncStatus === 'complete' ? 'Tersedia Lengkap' : 'Sebagian Tersimpan (Otomatis)'}
+              </dd>
+            </div>
+          </dl>
+        )}
+
+        {/* Clickable Volume Jump Chips */}
+        {volumeNumbers.length > 0 ? (
+          <section aria-label="Pilih Jilid" className="text-center">
+            <p className={`mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] ${palette.paperMuted}`}>
+              Loncat ke Jilid / Juz
+            </p>
+            <div dir="rtl" className="flex flex-wrap items-center justify-center gap-1.5">
+              {volumeNumbers.map((vol) => (
+                <Link
+                  key={vol}
+                  href={`/kitab/${book.slug}?v=${vol}&p=1`}
+                  className={`font-arab inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-semibold transition hover:border-gold-500 hover:bg-gold-500/15 ${palette.rule}`}
+                >
+                  ج {toArabicIndicNumber(vol)}
+                </Link>
+              ))}
+              {book.totalVolumes > maxVisibleVolChips ? (
+                <span className={`px-2 text-[11px] ${palette.paperMuted}`}>
+                  +{book.totalVolumes - maxVisibleVolChips} ج
+                </span>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Top Main Chapters Preview */}
+        {chapterPreview.length > 0 ? (
+          <section aria-label="Daftar Bab Utama">
+            <p className={`mb-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.16em] ${palette.paperMuted}`}>
+              Ikhtisar Bab Utama
+            </p>
+            <ul className={`divide-y rounded-sm border ${palette.rule}`}>
+              {chapterPreview.map((ch) => (
+                <li key={ch.id}>
+                  <button
+                    type="button"
+                    onClick={() => onJumpPage(ch.pageNumber)}
+                    dir="rtl"
+                    className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-right transition hover:bg-gold-500/10"
+                  >
+                    <span lang="ar" className="font-arab truncate text-[14px] font-medium">
+                      {ch.titleAr}
+                    </span>
+                    <span className={`font-arab shrink-0 text-[12px] ${palette.paperMuted}`}>
+                      ص {toArabicIndicNumber(ch.pageNumber)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <footer className="flex flex-col items-center gap-2 pt-1 text-center">
           <button
             type="button"
             onClick={onStartReading}
-            className="mt-2 inline-flex h-9 items-center gap-2 rounded-full bg-emerald-900 px-5 text-xs font-semibold text-parchment-50 transition hover:bg-emerald-800 active:scale-95"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-emerald-900 px-6 text-xs font-semibold text-parchment-50 shadow-sm transition hover:bg-emerald-800 active:scale-95"
           >
             <ChevronLeft className="h-4 w-4" />
             Mulai Membaca Isi Kitab
           </button>
-        </div>
+        </footer>
       </div>
     </article>
   );
@@ -903,14 +1056,26 @@ export function WhitePaperReaderClient({
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div className="flex min-w-0 items-baseline gap-2.5">
-            <span className="truncate font-serif text-sm font-semibold">{book.titleLatin}</span>
             <span
-              lang="ar"
-              dir="rtl"
-              className={`font-arab hidden truncate text-sm lg:inline ${palette.barMuted}`}
+              lang={isArabicDominant(book.titleAr) ? 'ar' : undefined}
+              dir={isArabicDominant(book.titleAr) ? 'rtl' : undefined}
+              className={`truncate font-semibold ${
+                hasDistinctLatinTitle(book.titleAr, book.titleLatin)
+                  ? 'font-serif text-sm'
+                  : 'font-arab text-[16px] leading-none'
+              }`}
             >
-              {book.titleAr}
+              {hasDistinctLatinTitle(book.titleAr, book.titleLatin) ? book.titleLatin : book.titleAr}
             </span>
+            {hasDistinctLatinTitle(book.titleAr, book.titleLatin) ? (
+              <span
+                lang="ar"
+                dir="rtl"
+                className={`font-arab hidden truncate text-sm lg:inline ${palette.barMuted}`}
+              >
+                {book.titleAr}
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -1039,9 +1204,10 @@ export function WhitePaperReaderClient({
                       <div className="absolute inset-0 overflow-hidden rounded-[2px] shadow-lg">
                         <BookInfoSheet
                           book={book}
-                          tocCount={toc.length}
+                          toc={toc}
                           palette={palette}
                           onStartReading={() => navigateToCursor(2)}
+                          onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
                           fitViewport
                         />
                       </div>
@@ -1062,6 +1228,7 @@ export function WhitePaperReaderClient({
                       <BookCover
                         titleAr={book.titleAr}
                         titleLatin={book.titleLatin}
+                        authorNameAr={book.authorNameAr}
                         authorNameLatin={book.authorNameLatin}
                         categoryLabel={book.categoryNameId}
                         theme={book.coverTheme}
@@ -1082,12 +1249,13 @@ export function WhitePaperReaderClient({
 
               {/* SLOT 1: BOOK IDENTITY & BIBLIOGRAPHIC INFO PAGE */}
               {cursor === 1 ? (
-                <div className="h-full max-h-[calc(100dvh-132px)] w-full max-w-[600px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)]">
+                <div className="h-full max-h-[calc(100dvh-132px)] w-full max-w-[650px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42),0_0_0_1px_rgba(0,0,0,0.08)]">
                   <BookInfoSheet
                     book={book}
-                    tocCount={toc.length}
+                    toc={toc}
                     palette={palette}
                     onStartReading={() => navigateToCursor(2)}
+                    onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
                     fitViewport
                   />
                 </div>
@@ -1355,6 +1523,7 @@ export function WhitePaperReaderClient({
                   <BookCover
                     titleAr={book.titleAr}
                     titleLatin={book.titleLatin}
+                    authorNameAr={book.authorNameAr}
                     authorNameLatin={book.authorNameLatin}
                     categoryLabel={book.categoryNameId}
                     theme={book.coverTheme}
@@ -1369,9 +1538,10 @@ export function WhitePaperReaderClient({
               >
                 <BookInfoSheet
                   book={book}
-                  tocCount={toc.length}
+                  toc={toc}
                   palette={palette}
                   onStartReading={() => navigateToCursor(2)}
+                  onJumpPage={(pageNumber) => navigateToCursor(pageNumber + 1)}
                   fitViewport={false}
                 />
               </div>

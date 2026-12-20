@@ -1,42 +1,92 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronUp, Loader2, Search } from 'lucide-react';
-import { normalizeArabicSearch } from '@/lib/arabic';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   MAKTABAH_CATEGORIES,
   MAKTABAH_RUMPUN,
-  type CoverTheme,
 } from '@/lib/maktabah/categories';
 import type { UnifiedDiscoveryItem } from '@/lib/maktabah/discovery';
-import type { CatalogBookCard } from '@/lib/maktabah/reader-service';
+import { hasDistinctLatinTitle, isArabicDominant } from '@/lib/maktabah/info-parser';
+import type { CatalogBookCard, MaktabahCategorySummary } from '@/lib/maktabah/reader-service';
 import { BookCover } from './BookCover';
 
+export interface CatalogInitialData {
+  source: 'database' | 'fallback';
+  items: CatalogBookCard[];
+  total: number;
+  totalAll: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  categoryCounts: Record<string, number>;
+}
+
 interface MaktabahCatalogClientProps {
-  categories: { id: string; slug: string; nameAr: string; nameId: string; coverTheme: CoverTheme }[];
-  books: CatalogBookCard[];
+  categories: MaktabahCategorySummary[];
+  initialData: CatalogInitialData;
 }
 
 const PAGE_SIZE = 24;
 
-export function MaktabahCatalogClient({ categories, books }: MaktabahCatalogClientProps) {
+function BookCardSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex flex-col rounded-2xl border border-parchment-300/80 bg-white p-4 shadow-xs"
+    >
+      <div className="skeleton-shimmer aspect-[3/4.15] w-full rounded-r-xl rounded-l-[4px]" />
+      <div className="mt-4 space-y-2.5">
+        <div className="skeleton-shimmer ml-auto h-4 w-5/6 rounded" />
+        <div className="skeleton-shimmer ml-auto h-4 w-3/5 rounded" />
+        <div className="skeleton-shimmer ml-auto h-3 w-1/2 rounded" />
+      </div>
+      <div className="mt-4 flex items-center justify-between border-t border-parchment-200 pt-2.5">
+        <div className="skeleton-shimmer h-3 w-16 rounded" />
+        <div className="skeleton-shimmer h-3 w-12 rounded" />
+      </div>
+    </div>
+  );
+}
+
+export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatalogClientProps) {
   const router = useRouter();
+  const shelfTopRef = useRef<HTMLDivElement | null>(null);
+
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedRumpun, setSelectedRumpun] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [showAllCats, setShowAllCats] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [page, setPage] = useState<number>(initialData.page);
+  const [expandedRumpun, setExpandedRumpun] = useState<Record<string, boolean>>(() => ({
+    fikih: true,
+    quran: true,
+    hadis: true,
+  }));
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
   // Debounce live auto-search (280ms)
   useEffect(() => {
     const id = window.setTimeout(() => {
-      setDebouncedQuery(query.trim());
+      const next = query.trim();
+      setDebouncedQuery((prev) => {
+        if (prev !== next) setPage(1);
+        return next;
+      });
     }, 280);
     return () => window.clearTimeout(id);
   }, [query]);
@@ -46,64 +96,68 @@ export function MaktabahCatalogClient({ categories, books }: MaktabahCatalogClie
     [],
   );
 
-  // Count local books per category
-  const countByCatId = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const b of books) {
-      map.set(b.categoryId, (map.get(b.categoryId) ?? 0) + 1);
-    }
-    return map;
-  }, [books]);
+  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
-  // Categories belonging to the active Rumpun
-  const activeRumpunObj = useMemo(
-    () => MAKTABAH_RUMPUN.find((r) => r.id === selectedRumpun) ?? null,
-    [selectedRumpun],
-  );
+  const isDefaultView =
+    page === 1 &&
+    selectedRumpun === 'ALL' &&
+    selectedCategory === 'ALL' &&
+    debouncedQuery.length === 0;
 
-  const rumpunCategories = useMemo(() => {
-    if (!activeRumpunObj) return categories;
-    const allowed = new Set(activeRumpunObj.categoryIds);
-    return categories.filter((c) => {
-      const sid = catIdToShamelaId.get(c.id);
-      return sid !== undefined && allowed.has(sid);
+  // Server-side paginated SQL catalog query (scales to 8,609+ books effortlessly)
+  const {
+    data: catalogPage,
+    isFetching: isFetchingCatalog,
+    isPlaceholderData,
+  } = useQuery({
+    queryKey: [
+      'maktabah-books',
+      page,
+      selectedRumpun,
+      selectedCategory,
+      debouncedQuery,
+    ],
+    initialData: isDefaultView ? initialData : undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+    queryFn: async ({ signal }) => {
+      const qs = new URLSearchParams({
+        page: String(page),
+        limit: String(PAGE_SIZE),
+      });
+      if (selectedRumpun !== 'ALL') qs.set('rumpun', selectedRumpun);
+      if (selectedCategory !== 'ALL') qs.set('categoryId', selectedCategory);
+      if (debouncedQuery.length > 0) qs.set('q', debouncedQuery);
+
+      const res = await fetch(`/api/maktabah/books?${qs.toString()}`, { signal });
+      if (!res.ok) throw new Error('Gagal memuat katalog kitab.');
+      return (await res.json()) as CatalogInitialData;
+    },
+  });
+
+  const activeCatalog = catalogPage ?? initialData;
+  const categoryCounts = activeCatalog.categoryCounts;
+
+  // Group 40 categories into 7 Rumpun accordion sections with aggregated SQL counts
+  const rumpunGroups = useMemo(() => {
+    return MAKTABAH_RUMPUN.map((r) => {
+      const allowed = new Set<number>(r.categoryIds);
+      const cats = categories.filter((c) => {
+        const sid = catIdToShamelaId.get(c.id);
+        return sid !== undefined && allowed.has(sid);
+      });
+      const total = cats.reduce((acc, c) => acc + (categoryCounts[c.id] ?? 0), 0);
+      return { rumpun: r, cats, total };
     });
-  }, [activeRumpunObj, categories, catIdToShamelaId]);
+  }, [categories, catIdToShamelaId, categoryCounts]);
 
-  const displayedCategories = showAllCats ? rumpunCategories : rumpunCategories.slice(0, 12);
-
-  // Instant local filtering (<10ms)
-  const filteredLocal = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const qAr = normalizeArabicSearch(query);
-    const allowedShamelaIds = activeRumpunObj ? new Set(activeRumpunObj.categoryIds) : null;
-
-    return books.filter((book) => {
-      if (selectedCategory !== 'ALL' && book.categoryId !== selectedCategory) return false;
-      if (selectedCategory === 'ALL' && allowedShamelaIds) {
-        const sid = catIdToShamelaId.get(book.categoryId);
-        if (sid === undefined || !allowedShamelaIds.has(sid)) return false;
-      }
-      if (!q) return true;
-      const matchLatin =
-        book.titleLatin.toLowerCase().includes(q) ||
-        book.authorNameLatin.toLowerCase().includes(q) ||
-        book.categoryNameId.toLowerCase().includes(q);
-      const matchAr =
-        qAr.length > 0 &&
-        (normalizeArabicSearch(book.titleAr).includes(qAr) ||
-          normalizeArabicSearch(book.authorNameAr).includes(qAr));
-      return matchLatin || matchAr;
-    });
-  }, [activeRumpunObj, books, catIdToShamelaId, query, selectedCategory]);
-
-  // Silent automatic federated lookup via TanStack Query when typing >= 2 chars
+  // Silent background federated lookup when user types >= 2 chars on page 1
   const activeShamelaCatId =
     selectedCategory !== 'ALL' ? catIdToShamelaId.get(selectedCategory) : undefined;
 
   const { data: liveDiscovery, isFetching: isSearchingRemote } = useQuery({
     queryKey: ['maktabah-discover', debouncedQuery, activeShamelaCatId ?? 'all'],
-    enabled: debouncedQuery.length >= 2,
+    enabled: debouncedQuery.length >= 2 && page === 1,
     staleTime: 5 * 60 * 1000,
     queryFn: async ({ signal }) => {
       const qs = new URLSearchParams({ q: debouncedQuery });
@@ -114,14 +168,11 @@ export function MaktabahCatalogClient({ categories, books }: MaktabahCatalogClie
     },
   });
 
-  // Unified native shelf: seamlessly merges local + silent remote results with zero "Arsip" label!
-  const unifiedShelf: UnifiedDiscoveryItem[] = useMemo(() => {
-    if (debouncedQuery.length >= 2 && liveDiscovery?.items && liveDiscovery.items.length > 0) {
-      return liveDiscovery.items;
-    }
-    return filteredLocal.map((b) => ({
+  // Merge paginated SQL books with silent page-1 remote hits (deduplicated cleanly)
+  const displayedItems: UnifiedDiscoveryItem[] = useMemo(() => {
+    const localItems: UnifiedDiscoveryItem[] = activeCatalog.items.map((b) => ({
       key: `local-${b.slug}`,
-      source: 'local' as const,
+      source: 'local',
       slug: b.slug,
       shamelaBookId: b.shamelaBookId,
       turathBookId: b.turathBookId,
@@ -134,13 +185,79 @@ export function MaktabahCatalogClient({ categories, books }: MaktabahCatalogClie
       authorNameLatin: b.authorNameLatin,
       totalPages: b.totalPages,
     }));
-  }, [catIdToShamelaId, debouncedQuery.length, filteredLocal, liveDiscovery]);
 
-  const paginatedShelf = unifiedShelf.slice(0, visibleCount);
-  const hasMore = visibleCount < unifiedShelf.length;
+    if (debouncedQuery.length < 2 || page !== 1 || !liveDiscovery?.items?.length) {
+      return localItems;
+    }
 
-  async function handleOpenBook(item: UnifiedDiscoveryItem): Promise<void> {
+    const existingSlugs = new Set(localItems.map((i) => i.slug).filter(Boolean));
+    const existingTurath = new Set(localItems.map((i) => i.turathBookId).filter(Boolean));
+    const existingShamela = new Set(localItems.map((i) => i.shamelaBookId).filter(Boolean));
+
+    const extraRemote = liveDiscovery.items.filter((item) => {
+      if (item.slug && existingSlugs.has(item.slug)) return false;
+      if (item.turathBookId && existingTurath.has(item.turathBookId)) return false;
+      if (item.shamelaBookId && existingShamela.has(item.shamelaBookId)) return false;
+      return item.source === 'archive';
+    });
+
+    return [...localItems, ...extraRemote].slice(0, PAGE_SIZE + 8);
+  }, [activeCatalog.items, catIdToShamelaId, debouncedQuery.length, liveDiscovery, page]);
+
+  const activeRumpunLabel =
+    selectedRumpun !== 'ALL'
+      ? MAKTABAH_RUMPUN.find((r) => r.id === selectedRumpun)?.label ?? null
+      : null;
+  const activeCatLabel =
+    selectedCategory !== 'ALL' ? catById.get(selectedCategory)?.nameId ?? null : null;
+
+  const showTopProgress = isFetchingCatalog || isSearchingRemote || openingKey !== null;
+  const showSkeletonGrid = isFetchingCatalog && (isPlaceholderData || !catalogPage);
+
+  function scrollToShelfTop(): void {
+    shelfTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function handleSelectAll(): void {
+    setSelectedRumpun('ALL');
+    setSelectedCategory('ALL');
+    setPage(1);
+    setMobileFilterOpen(false);
+    scrollToShelfTop();
+  }
+
+  function handleToggleRumpun(rumpunId: string): void {
+    setExpandedRumpun((prev) => ({ ...prev, [rumpunId]: !prev[rumpunId] }));
+  }
+
+  function handleSelectRumpun(rumpunId: string): void {
+    setSelectedRumpun(rumpunId);
+    setSelectedCategory('ALL');
+    setExpandedRumpun((prev) => ({ ...prev, [rumpunId]: true }));
+    setPage(1);
+    setMobileFilterOpen(false);
+    scrollToShelfTop();
+  }
+
+  function handleSelectCategory(rumpunId: string, catId: string): void {
+    setSelectedRumpun(rumpunId);
+    setSelectedCategory(catId);
+    setExpandedRumpun((prev) => ({ ...prev, [rumpunId]: true }));
+    setPage(1);
+    setMobileFilterOpen(false);
+    scrollToShelfTop();
+  }
+
+  function handlePageChange(nextPage: number): void {
+    const safe = Math.max(1, Math.min(activeCatalog.totalPages, nextPage));
+    if (safe === page) return;
+    setPage(safe);
+    scrollToShelfTop();
+  }
+
+  async function handleOpenRemoteBook(item: UnifiedDiscoveryItem): Promise<void> {
     if (item.slug) {
+      setOpeningKey(item.key);
       router.push(`/kitab/${item.slug}`);
       return;
     }
@@ -162,236 +279,504 @@ export function MaktabahCatalogClient({ categories, books }: MaktabahCatalogClie
       const json = (await res.json()) as { slug?: string; error?: string };
       if (!res.ok || !json.slug) {
         setOpenError(json.error ?? 'Kitab sedang disiapkan, silakan coba beberapa saat lagi.');
+        setOpeningKey(null);
         return;
       }
       router.push(`/kitab/${json.slug}`);
     } catch {
       setOpenError('Gagal membuka kitab. Periksa koneksi server.');
-    } finally {
       setOpeningKey(null);
     }
   }
 
+  const pageNumbers = useMemo(() => {
+    const total = activeCatalog.totalPages;
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const start = Math.max(1, page - 2);
+    const end = Math.min(total, start + 4);
+    const adjustedStart = Math.max(1, end - 4);
+    const nums: number[] = [];
+    for (let i = adjustedStart; i <= end; i++) nums.push(i);
+    return nums;
+  }, [activeCatalog.totalPages, page]);
+
+  const categoryAccordionContent = (
+    <nav aria-label="Kategori Disiplin Ilmu" className="space-y-1.5">
+      <button
+        type="button"
+        onClick={handleSelectAll}
+        className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+          selectedRumpun === 'ALL' && selectedCategory === 'ALL'
+            ? 'bg-emerald-900 text-parchment-50 shadow-xs'
+            : 'bg-parchment-100/70 text-emerald-950 hover:bg-parchment-200/80'
+        }`}
+      >
+        <span>Semua Rumpun &amp; Kategori</span>
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+            selectedRumpun === 'ALL' && selectedCategory === 'ALL'
+              ? 'bg-white/20 text-parchment-50'
+              : 'bg-white text-ink-600'
+          }`}
+        >
+          {activeCatalog.totalAll.toLocaleString('id-ID')}
+        </span>
+      </button>
+
+      {rumpunGroups.map(({ rumpun, cats, total }) => {
+        const isOpen = Boolean(expandedRumpun[rumpun.id]) || selectedRumpun === rumpun.id;
+        const isRumpunSelected = selectedRumpun === rumpun.id && selectedCategory === 'ALL';
+
+        return (
+          <div
+            key={rumpun.id}
+            className="overflow-hidden rounded-xl border border-parchment-200/90 bg-white"
+          >
+            <div className="flex items-stretch">
+              <button
+                type="button"
+                onClick={() => handleSelectRumpun(rumpun.id)}
+                className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left transition ${
+                  isRumpunSelected
+                    ? 'bg-emerald-900/95 text-parchment-50'
+                    : 'text-emerald-950 hover:bg-parchment-50'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold">{rumpun.label}</div>
+                  <div
+                    lang="ar"
+                    dir="rtl"
+                    className={`font-arab truncate text-[11px] leading-snug ${
+                      isRumpunSelected ? 'text-gold-300' : 'text-ink-500'
+                    }`}
+                  >
+                    {rumpun.labelAr}
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    isRumpunSelected
+                      ? 'bg-white/20 text-parchment-50'
+                      : 'bg-parchment-100 text-ink-600'
+                  }`}
+                >
+                  {total.toLocaleString('id-ID')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleRumpun(rumpun.id)}
+                aria-expanded={isOpen}
+                aria-label={`${isOpen ? 'Tutup' : 'Buka'} kategori ${rumpun.label}`}
+                className={`flex w-8 shrink-0 items-center justify-center border-l transition ${
+                  isRumpunSelected
+                    ? 'border-white/15 bg-emerald-900/95 text-parchment-50 hover:bg-emerald-800'
+                    : 'border-parchment-200 text-ink-500 hover:bg-parchment-100'
+                }`}
+              >
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
+
+            {isOpen ? (
+              <ul className="space-y-0.5 border-t border-parchment-200/80 bg-parchment-50/70 p-1.5">
+                {cats.map((cat) => {
+                  const cnt = categoryCounts[cat.id] ?? 0;
+                  const active = selectedCategory === cat.id;
+                  return (
+                    <li key={cat.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCategory(rumpun.id, cat.id)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition ${
+                          active
+                            ? 'bg-gold-500 font-semibold text-emerald-950 shadow-xs'
+                            : 'text-ink-700 hover:bg-white hover:text-emerald-950'
+                        }`}
+                      >
+                        <span className="truncate">{cat.nameId}</span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 text-[10px] tabular-nums ${
+                            active
+                              ? 'bg-emerald-950/15 text-emerald-950 font-semibold'
+                              : cnt > 0
+                                ? 'text-ink-500'
+                                : 'text-ink-500/45'
+                          }`}
+                        >
+                          {cnt}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        );
+      })}
+    </nav>
+  );
+
   return (
-    <div className="space-y-6">
-      {/* Live Auto-Search + 7 Rumpun Utama + 40 Disiplin Ilmu */}
-      <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full max-w-xl">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-500" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setVisibleCount(PAGE_SIZE);
-              }}
-              placeholder="Ketik judul kitab, pengarang, atau kata kunci Arab — hasil tampil otomatis…"
-              className="h-11 w-full rounded-full border border-parchment-300 bg-white pr-10 pl-10 text-xs outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-900/10"
-            />
-            {isSearchingRemote ? (
-              <Loader2 className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 animate-spin text-emerald-800" />
+    <div ref={shelfTopRef} className="relative scroll-mt-20">
+      {/* Subtle fixed top progress bar during search / filter / book open */}
+      {showTopProgress ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[3px] overflow-hidden bg-gold-500/20"
+        >
+          <div className="animate-progress-indeterminate h-full w-full bg-gradient-to-r from-emerald-700 via-gold-400 to-emerald-700" />
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[276px_minmax(0,1fr)] lg:gap-7">
+        {/* Desktop Sticky Category Accordion Sidebar */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-20 max-h-[calc(100dvh-6.5rem)] overflow-y-auto rounded-2xl border border-parchment-300 bg-parchment-50 p-3.5 shadow-xs">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h2 className="font-serif text-base font-semibold text-emerald-950">
+                Klasifikasi Ilmu
+              </h2>
+              <span className="text-[10.5px] font-medium text-ink-500">
+                {MAKTABAH_RUMPUN.length} rumpun · {categories.length}
+              </span>
+            </div>
+            {categoryAccordionContent}
+          </div>
+        </aside>
+
+        {/* Main Shelf Column */}
+        <div className="min-w-0 space-y-5">
+          {/* Search + Mobile Filter Trigger + Active Filter Summary */}
+          <div className="rounded-2xl border border-parchment-300 bg-parchment-50 p-4 shadow-xs sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-1 items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-500" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Cari judul kitab, pengarang, atau kata Arab…"
+                    className="h-11 w-full rounded-full border border-parchment-300 bg-white pr-10 pl-10 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-900/10 sm:text-xs"
+                  />
+                  {isSearchingRemote || isFetchingCatalog ? (
+                    <Loader2 className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 animate-spin text-emerald-800" />
+                  ) : null}
+                </div>
+
+                {/* Mobile/Tablet Category Drawer Trigger */}
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen(true)}
+                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-emerald-900/25 bg-white px-4 text-xs font-semibold text-emerald-950 shadow-xs transition hover:border-gold-500 lg:hidden"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-800" />
+                  <span>Kategori ({categories.length})</span>
+                </button>
+              </div>
+
+              <p className="shrink-0 text-xs font-medium text-ink-500">
+                <strong className="text-emerald-950 tabular-nums">
+                  {activeCatalog.total.toLocaleString('id-ID')}
+                </strong>{' '}
+                kitab · <strong>{MAKTABAH_RUMPUN.length}</strong> rumpun ·{' '}
+                <strong>{categories.length}</strong> disiplin ilmu
+              </p>
+            </div>
+
+            {activeRumpunLabel || activeCatLabel || debouncedQuery ? (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-parchment-200 pt-3">
+                <span className="text-[11px] text-ink-500">Filter aktif:</span>
+                {activeRumpunLabel ? (
+                  <button
+                    type="button"
+                    onClick={handleSelectAll}
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900"
+                  >
+                    {activeRumpunLabel}
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+                {activeCatLabel ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('ALL');
+                      setPage(1);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold text-emerald-950"
+                  >
+                    {activeCatLabel}
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+                {debouncedQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      setDebouncedQuery('');
+                      setPage(1);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-ink-700 ring-1 ring-parchment-300"
+                  >
+                    “{debouncedQuery}”
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setDebouncedQuery('');
+                    handleSelectAll();
+                  }}
+                  className="ml-auto text-[11px] font-semibold text-emerald-800 hover:underline"
+                >
+                  Reset Filter
+                </button>
+              </div>
+            ) : null}
+
+            {openError ? (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {openError}
+              </p>
             ) : null}
           </div>
 
-          <span className="text-xs font-medium text-ink-500">
-            <strong className="text-emerald-950">{unifiedShelf.length}</strong> kitab ·{' '}
-            <strong>{MAKTABAH_RUMPUN.length}</strong> rumpun ·{' '}
-            <strong>{categories.length}</strong> disiplin ilmu
-          </span>
-        </div>
-
-        {openError ? (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{openError}</p>
-        ) : null}
-
-        {/* 7 Rumpun Utama Tabs */}
-        <div className="mt-4 flex flex-wrap gap-1.5 border-t border-parchment-200 pt-4">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRumpun('ALL');
-              setSelectedCategory('ALL');
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              selectedRumpun === 'ALL'
-                ? 'bg-emerald-900 text-parchment-50 shadow-xs'
-                : 'border border-parchment-300 bg-white text-ink-700 hover:border-gold-400'
-            }`}
-          >
-            Semua Rumpun
-          </button>
-
-          {MAKTABAH_RUMPUN.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => {
-                setSelectedRumpun(r.id);
-                setSelectedCategory('ALL');
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                selectedRumpun === r.id
-                  ? 'bg-emerald-900 text-parchment-50 shadow-xs'
-                  : 'border border-parchment-300 bg-white text-ink-700 hover:border-gold-400'
-              }`}
+          {/* Book Grid / Shimmer Skeletons / Empty State */}
+          {showSkeletonGrid ? (
+            <div
+              aria-label="Memuat daftar kitab"
+              className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
             >
-              {r.label}
-            </button>
-          ))}
-        </div>
-
-        {/* 40 Disiplin Ilmu Sub-Pills */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedCategory('ALL');
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-              selectedCategory === 'ALL'
-                ? 'bg-gold-500 text-emerald-950'
-                : 'bg-white text-ink-600 ring-1 ring-parchment-300 hover:ring-gold-400'
-            }`}
-          >
-            Semua Kategori
-          </button>
-
-          {displayedCategories.map((cat) => {
-            const cnt = countByCatId.get(cat.id) ?? 0;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => {
-                  setSelectedCategory(cat.id);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
-                  selectedCategory === cat.id
-                    ? 'bg-gold-500 font-semibold text-emerald-950'
-                    : 'bg-white text-ink-700 ring-1 ring-parchment-300 hover:ring-gold-400'
+              {Array.from({ length: 8 }, (_, idx) => (
+                <BookCardSkeleton key={idx} />
+              ))}
+            </div>
+          ) : displayedItems.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-parchment-300 bg-white p-12 text-center">
+              <BookOpen className="mx-auto mb-3 h-10 w-10 text-parchment-300" />
+              <p className="text-sm font-medium text-ink-700">
+                {isSearchingRemote
+                  ? 'Menelusuri koleksi kitab klasik…'
+                  : 'Belum ada kitab pada filter ini.'}
+              </p>
+              <p className="mt-1 text-xs text-ink-500">
+                Coba pilih rumpun lain atau ketik judul kitab/nama pengarang di kotak pencarian.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div
+                className={`grid grid-cols-1 gap-5 transition-opacity duration-200 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 ${
+                  isFetchingCatalog && isPlaceholderData ? 'opacity-65' : 'opacity-100'
                 }`}
               >
-                {cat.nameId}
-                {cnt > 0 ? <span className="ml-1 opacity-65">({cnt})</span> : null}
-              </button>
-            );
-          })}
+                {displayedItems.map((item) => {
+                  const isOpening = openingKey === item.key;
+                  const titleIsArabic = isArabicDominant(item.titleAr);
+                  const showLatinSub = hasDistinctLatinTitle(item.titleAr, item.titleLatin);
+                  const authorText =
+                    isArabicDominant(item.authorNameAr) ? item.authorNameAr : item.authorNameLatin;
+                  const authorIsArabic = isArabicDominant(authorText);
 
-          {rumpunCategories.length > 12 ? (
-            <button
-              type="button"
-              onClick={() => setShowAllCats((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:underline"
-            >
-              {showAllCats ? (
-                <>
-                  Ringkas <ChevronUp className="h-3 w-3" />
-                </>
-              ) : (
-                <>
-                  +{rumpunCategories.length - 12} Kategori <ChevronDown className="h-3 w-3" />
-                </>
-              )}
-            </button>
-          ) : null}
+                  const cardInner = (
+                    <>
+                      <BookCover
+                        titleAr={item.titleAr}
+                        titleLatin={item.titleLatin}
+                        authorNameAr={item.authorNameAr}
+                        authorNameLatin={item.authorNameLatin}
+                        categoryLabel={item.categoryNameId}
+                        theme={item.coverTheme}
+                      />
+
+                      <div className="mt-4 flex flex-1 flex-col justify-between">
+                        <div>
+                          <h2
+                            lang={titleIsArabic ? 'ar' : undefined}
+                            dir={titleIsArabic ? 'rtl' : undefined}
+                            className={`line-clamp-2 font-semibold text-emerald-950 transition group-hover:text-emerald-700 ${
+                              titleIsArabic
+                                ? 'font-arab text-right text-[19px] leading-[1.65]'
+                                : 'font-serif text-left text-[17px] leading-snug'
+                            }`}
+                          >
+                            {item.titleAr}
+                          </h2>
+
+                          {showLatinSub ? (
+                            <p className="font-serif mt-0.5 line-clamp-1 text-left text-xs text-ink-500">
+                              {item.titleLatin}
+                            </p>
+                          ) : null}
+
+                          <p
+                            lang={authorIsArabic ? 'ar' : undefined}
+                            dir={authorIsArabic ? 'rtl' : undefined}
+                            className={`mt-1.5 line-clamp-1 font-medium text-ink-700 ${
+                              authorIsArabic
+                                ? 'font-arab text-right text-[14.5px] leading-snug'
+                                : 'text-left text-[13px]'
+                            }`}
+                          >
+                            {authorText}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between border-t border-parchment-200 pt-2.5 text-[11.5px] text-ink-500">
+                          <span className="truncate pr-2">
+                            {item.totalPages > 1
+                              ? `${item.totalPages.toLocaleString('id-ID')} hlm`
+                              : item.categoryNameId}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-800">
+                            {isOpening ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Membuka…
+                              </>
+                            ) : (
+                              <>
+                                <BookOpen className="h-3.5 w-3.5" />
+                                Baca
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  );
+
+                  if (item.slug) {
+                    return (
+                      <Link
+                        key={item.key}
+                        href={`/kitab/${item.slug}`}
+                        onClick={() => setOpeningKey(item.key)}
+                        className="group flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs transition hover:border-gold-400 hover:shadow-sm"
+                      >
+                        {cardInner}
+                      </Link>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={isOpening}
+                      onClick={() => void handleOpenRemoteBook(item)}
+                      className="group flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 text-left shadow-xs transition hover:border-gold-400 hover:shadow-sm disabled:opacity-60"
+                    >
+                      {cardInner}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Server-Side Pagination Controls */}
+              {activeCatalog.totalPages > 1 ? (
+                <nav
+                  aria-label="Navigasi halaman katalog"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-parchment-300 bg-parchment-50 px-4 py-3 text-xs"
+                >
+                  <span className="text-ink-500">
+                    Halaman <strong className="text-emerald-950">{page}</strong> dari{' '}
+                    <strong className="text-emerald-950">{activeCatalog.totalPages}</strong> (
+                    {activeCatalog.total.toLocaleString('id-ID')} kitab)
+                  </span>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={page <= 1 || isFetchingCatalog}
+                      onClick={() => handlePageChange(page - 1)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-parchment-300 bg-white px-2.5 font-semibold text-emerald-950 transition hover:border-gold-400 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Sebelumnya</span>
+                    </button>
+
+                    {pageNumbers.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => handlePageChange(n)}
+                        aria-current={n === page ? 'page' : undefined}
+                        className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 font-semibold tabular-nums transition ${
+                          n === page
+                            ? 'bg-emerald-900 text-parchment-50 shadow-xs'
+                            : 'border border-parchment-300 bg-white text-ink-700 hover:border-gold-400'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={page >= activeCatalog.totalPages || isFetchingCatalog}
+                      onClick={() => handlePageChange(page + 1)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-parchment-300 bg-white px-2.5 font-semibold text-emerald-950 transition hover:border-gold-400 disabled:opacity-40"
+                    >
+                      <span className="hidden sm:inline">Berikutnya</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </nav>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
 
-      {/* Unified Native Bookshelf Grid */}
-      {paginatedShelf.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-parchment-300 bg-white p-12 text-center text-sm text-ink-500">
-          {isSearchingRemote
-            ? 'Menelusuri koleksi kitab…'
-            : 'Belum ada kitab pada kategori ini. Ketik judul kitab atau pengarang di kotak pencarian di atas.'}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {paginatedShelf.map((item) => {
-              const isOpening = openingKey === item.key;
-              const cardInner = (
-                <>
-                  <BookCover
-                    titleAr={item.titleAr}
-                    titleLatin={item.titleLatin}
-                    authorNameLatin={item.authorNameLatin}
-                    categoryLabel={item.categoryNameId}
-                    theme={item.coverTheme}
-                  />
-                  <div className="mt-4 flex flex-1 flex-col justify-between">
-                    <div>
-                      <h2 className="font-serif line-clamp-2 text-lg leading-snug font-semibold text-emerald-950 group-hover:text-emerald-700">
-                        {item.titleLatin}
-                      </h2>
-                      <p className="mt-1 line-clamp-1 text-xs text-ink-500">
-                        {item.authorNameLatin}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-parchment-200 pt-2.5 text-[11px] text-ink-500">
-                      <span>{item.totalPages > 1 ? `${item.totalPages} hlm` : item.categoryNameId}</span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
-                        {isOpening ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            Membuka…
-                          </>
-                        ) : (
-                          <>
-                            <BookOpen className="h-3.5 w-3.5" />
-                            Baca
-                          </>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                </>
-              );
-
-              if (item.slug) {
-                return (
-                  <Link
-                    key={item.key}
-                    href={`/kitab/${item.slug}`}
-                    className="group flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs transition hover:border-gold-400"
-                  >
-                    {cardInner}
-                  </Link>
-                );
-              }
-
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  disabled={isOpening}
-                  onClick={() => void handleOpenBook(item)}
-                  className="group flex flex-col rounded-2xl border border-parchment-300 bg-white p-4 text-left shadow-xs transition hover:border-gold-400 disabled:opacity-60"
-                >
-                  {cardInner}
-                </button>
-              );
-            })}
-          </div>
-
-          {hasMore ? (
-            <div className="flex justify-center pt-2">
+      {/* Mobile / Tablet Bottom-Sheet Category Filter */}
+      {mobileFilterOpen ? (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileFilterOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filter Kategori Kitab"
+            className="absolute inset-x-0 bottom-0 flex max-h-[82dvh] flex-col rounded-t-3xl border-t border-parchment-300 bg-parchment-50 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mt-2.5 h-1.5 w-12 rounded-full bg-parchment-300" />
+            <div className="flex items-center justify-between border-b border-parchment-200 px-5 py-3.5">
+              <div>
+                <h2 className="font-serif text-lg font-semibold text-emerald-950">
+                  Klasifikasi Ilmu
+                </h2>
+                <p className="text-[11px] text-ink-500">
+                  {MAKTABAH_RUMPUN.length} rumpun · {categories.length} disiplin ilmu
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-emerald-900 bg-white px-6 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-900 hover:text-parchment-50"
+                onClick={() => setMobileFilterOpen(false)}
+                aria-label="Tutup filter kategori"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-parchment-300 bg-white text-ink-700"
               >
-                Muat Lebih Banyak ({unifiedShelf.length - visibleCount} tersisa)
+                <X className="h-4 w-4" />
               </button>
             </div>
-          ) : null}
-        </>
-      )}
+            <div className="flex-1 overflow-y-auto p-4">{categoryAccordionContent}</div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

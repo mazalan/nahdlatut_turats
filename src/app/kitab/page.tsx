@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { MaktabahCatalogClient } from '@/components/features/maktabah/MaktabahCatalogClient';
-import { getMaktabahCatalog } from '@/lib/maktabah/reader-service';
+import { queryMaktabahBooks } from '@/lib/maktabah/reader-service';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 
 export const revalidate = 300;
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MaktabahCatalogPage() {
-  const { categories, books } = await getMaktabahCatalog();
+  const initialData = await queryMaktabahBooks({ page: 1, limit: 24 });
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Maktabah Kitab', path: '/kitab' },
@@ -28,7 +28,7 @@ export default async function MaktabahCatalogPage() {
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">
-        <div className="mx-auto max-w-[1320px] px-5">
+        <div className="mx-auto max-w-[1360px] px-5">
           <div className="mb-2 text-xs text-parchment-50/75">
             <Link href="/" className="hover:text-gold-300">
               Beranda
@@ -45,8 +45,20 @@ export default async function MaktabahCatalogPage() {
         </div>
       </section>
 
-      <main className="mx-auto max-w-[1320px] px-5 py-9">
-        <MaktabahCatalogClient categories={categories} books={books} />
+      <main className="mx-auto max-w-[1360px] px-5 py-8">
+        <MaktabahCatalogClient
+          categories={initialData.categories}
+          initialData={{
+            source: initialData.source,
+            items: initialData.items,
+            total: initialData.total,
+            totalAll: initialData.totalAll,
+            page: initialData.page,
+            limit: initialData.limit,
+            totalPages: initialData.totalPages,
+            categoryCounts: initialData.categoryCounts,
+          }}
+        />
       </main>
     </>
   );
