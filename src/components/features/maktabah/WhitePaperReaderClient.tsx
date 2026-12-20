@@ -381,6 +381,7 @@ export function WhitePaperReaderClient({
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const scrollStripRef = useRef<HTMLDivElement | null>(null);
+  const userPickedModeRef = useRef(false);
 
   const [aiTranslations, setAiTranslations] = useState<Record<string, string>>({});
   const [aiHarakat, setAiHarakat] = useState<Record<string, string>>({});
@@ -389,21 +390,34 @@ export function WhitePaperReaderClient({
 
   const palette = THEME_PALETTES[theme];
 
-  // Auto-switch to 1-Up on narrow viewports via matchMedia subscription.
+  // Auto-adapt layout cleanly for Phone Portrait, Tablet Portrait, Tablet Landscape & Desktop.
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
-    const apply = (matches: boolean): void => {
-      if (matches) {
-        setViewMode('1up');
-        setFontSize(16);
+    const mqLandscapeWide = window.matchMedia('(min-width: 900px) and (orientation: landscape)');
+    const mqCompact = window.matchMedia('(max-width: 639px)');
+    const mqTablet = window.matchMedia('(min-width: 640px) and (max-width: 1180px)');
+
+    const applyLayout = (): void => {
+      if (!userPickedModeRef.current) {
+        setViewMode(mqLandscapeWide.matches ? '2up' : '1up');
+      }
+      if (mqCompact.matches) {
+        setFontSize(15);
+      } else if (mqTablet.matches) {
+        setFontSize(mqLandscapeWide.matches ? 16 : 18);
+      } else {
+        setFontSize(17);
       }
     };
-    const raf = window.requestAnimationFrame(() => apply(mq.matches));
-    const onChange = (e: MediaQueryListEvent): void => apply(e.matches);
-    mq.addEventListener('change', onChange);
+
+    const raf = window.requestAnimationFrame(applyLayout);
+    mqLandscapeWide.addEventListener('change', applyLayout);
+    mqCompact.addEventListener('change', applyLayout);
+    mqTablet.addEventListener('change', applyLayout);
     return () => {
       window.cancelAnimationFrame(raf);
-      mq.removeEventListener('change', onChange);
+      mqLandscapeWide.removeEventListener('change', applyLayout);
+      mqCompact.removeEventListener('change', applyLayout);
+      mqTablet.removeEventListener('change', applyLayout);
     };
   }, []);
 
@@ -445,8 +459,7 @@ export function WhitePaperReaderClient({
               : `kitab-page-${clamped - 1}`;
         document.getElementById(targetId)?.scrollIntoView({
           behavior: 'smooth',
-          inline: 'center',
-          block: 'nearest',
+          block: 'start',
         });
         return;
       }
@@ -1162,18 +1175,17 @@ export function WhitePaperReaderClient({
               ) : null}
             </div>
           ) : (
-            /* MODE: AUTHENTIC RTL HORIZONTAL BOOK-STRIP SCROLL (Right -> Left) */
+            /* MODE: VERTICAL DOWNWARD CONTINUOUS SCROLL (Responsive Phone/Tablet/Desktop) */
             <div
               ref={scrollStripRef}
-              dir="rtl"
-              className="flex h-full w-full snap-x snap-mandatory items-center gap-6 overflow-x-auto overflow-y-hidden px-4 py-1"
+              className="flex h-full w-full flex-col items-center gap-6 overflow-x-hidden overflow-y-auto px-3 py-5 sm:px-6"
             >
               {/* Cover */}
               <div
                 id="kitab-slot-cover"
-                className="flex h-full max-h-[calc(100dvh-132px)] w-[min(86vw,440px)] shrink-0 snap-center items-center justify-center"
+                className="flex w-full max-w-[400px] shrink-0 items-center justify-center"
               >
-                <div className="w-full max-w-[390px]">
+                <div className="w-full">
                   <BookCover
                     titleAr={book.titleAr}
                     titleLatin={book.titleLatin}
@@ -1187,23 +1199,23 @@ export function WhitePaperReaderClient({
               {/* Info Kitab */}
               <div
                 id="kitab-slot-info"
-                className="h-full max-h-[calc(100dvh-132px)] w-[min(90vw,560px)] shrink-0 snap-center shadow-[0_18px_40px_-14px_rgba(0,0,0,0.38)]"
+                className="w-full max-w-[680px] shrink-0 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.34)]"
               >
                 <BookInfoSheet
                   book={book}
                   tocCount={toc.length}
                   palette={palette}
                   onStartReading={() => navigateToCursor(2)}
-                  fitViewport
+                  fitViewport={false}
                 />
               </div>
 
-              {/* Content pages right -> left */}
+              {/* Content pages stacked vertically top -> bottom */}
               {sortedPages.map((pg) => (
                 <div
                   key={pg.id}
                   id={`kitab-page-${pg.pageNumber}`}
-                  className="h-full max-h-[calc(100dvh-132px)] w-[min(90vw,580px)] shrink-0 snap-center shadow-[0_18px_40px_-14px_rgba(0,0,0,0.38)]"
+                  className="w-full max-w-[680px] shrink-0 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.34)]"
                 >
                   <PrintedKitabSheet
                     bookTitleAr={book.titleAr}
@@ -1214,7 +1226,7 @@ export function WhitePaperReaderClient({
                     showHarakat={showHarakat}
                     diacritizedOverride={aiHarakat[pg.id]}
                     fontSize={fontSize}
-                    fitViewport
+                    fitViewport={false}
                   />
                 </div>
               ))}
@@ -1292,7 +1304,10 @@ export function WhitePaperReaderClient({
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setViewMode(m.id)}
+                  onClick={() => {
+                    userPickedModeRef.current = true;
+                    setViewMode(m.id);
+                  }}
                   title={m.label}
                   className={`inline-flex h-6 items-center gap-1 rounded px-2 text-[10.5px] font-semibold transition active:scale-95 ${
                     viewMode === m.id ? 'bg-gold-500 text-emerald-950' : 'hover:bg-white/10'
