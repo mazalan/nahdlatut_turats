@@ -1,3 +1,4 @@
+export * from './rbac';
 export * from './auth';
 export * from './regions';
 export * from './ulama';

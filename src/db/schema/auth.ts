@@ -7,6 +7,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { roles } from './rbac';
 
 export const userRoleEnum = pgEnum('user_role', [
   'super_admin',
@@ -26,6 +27,7 @@ export const users = pgTable(
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
     role: userRoleEnum('role').notNull().default('kontributor'),
+    roleId: text('role_id').references(() => roles.id, { onDelete: 'set null' }),
     twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -34,6 +36,7 @@ export const users = pgTable(
   (t) => [
     uniqueIndex('users_email_idx').on(t.email),
     index('users_role_idx').on(t.role),
+    index('users_role_id_idx').on(t.roleId),
     index('users_active_idx').on(t.isActive),
   ],
 );
