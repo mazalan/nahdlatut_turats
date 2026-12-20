@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { MANUSCRIPTS } from '@/lib/data/turats-data';
+import { getPublicManuscripts } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Inventarisasi & Kodikologi Manuskrip Nusantara',
@@ -11,8 +13,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/inventaris' },
 };
 
-export default function InventarisPage() {
-  const spotlight = MANUSCRIPTS[0];
+export default async function InventarisPage() {
+  const manuscriptList = await getPublicManuscripts();
+  const spotlight = manuscriptList[0];
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Inventarisasi', path: '/inventaris' },
@@ -60,7 +63,7 @@ export default function InventarisPage() {
                 </tr>
               </thead>
               <tbody>
-                {MANUSCRIPTS.map((m) => (
+                {manuscriptList.map((m) => (
                   <tr key={m.inventoryCode} className="border-b border-line">
                     <td className="p-3 font-bold whitespace-nowrap text-brand">
                       {m.inventoryCode}

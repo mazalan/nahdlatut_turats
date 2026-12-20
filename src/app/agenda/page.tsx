@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AgendaClient } from '@/components/features/AgendaClient';
-import { TURATS_EVENTS } from '@/lib/data/turats-data';
+import { getPublicEvents } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd, buildEventJsonLd } from '@/lib/seo';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Kalender Agenda, Kajian & Workshop Filologi',
@@ -11,12 +13,13 @@ export const metadata: Metadata = {
   alternates: { canonical: '/agenda' },
 };
 
-export default function AgendaPage() {
+export default async function AgendaPage() {
+  const eventList = await getPublicEvents();
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Agenda', path: '/agenda' },
   ]);
-  const eventsLd = TURATS_EVENTS.map((ev) =>
+  const eventsLd = eventList.map((ev) =>
     buildEventJsonLd({
       name: ev.title,
       startDate: ev.startDateIso,
@@ -49,7 +52,7 @@ export default function AgendaPage() {
       </section>
 
       <main className="mx-auto max-w-[1320px] px-5 py-9">
-        <AgendaClient events={TURATS_EVENTS} />
+        <AgendaClient events={eventList} />
       </main>
     </>
   );

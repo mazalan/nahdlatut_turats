@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { TEAM_MEMBERS } from '@/lib/data/turats-data';
+import { getPublicTeamMembers } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Profil Tim Nahdlatut Turats',
@@ -11,9 +13,10 @@ export const metadata: Metadata = {
   alternates: { canonical: '/tim' },
 };
 
-export default function TimPage() {
-  const advisors = TEAM_MEMBERS.filter((m) => m.division === 'penasihat');
-  const leaders = TEAM_MEMBERS.filter((m) => m.division === 'pengurus');
+export default async function TimPage() {
+  const members = await getPublicTeamMembers();
+  const advisors = members.filter((m) => m.division === 'penasihat');
+  const leaders = members.filter((m) => m.division === 'pengurus');
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Profil Tim', path: '/tim' },

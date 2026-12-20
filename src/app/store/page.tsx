@@ -1,8 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { STORE_PRODUCTS, type StoreProduct } from '@/lib/data/store-data';
+import type { StoreProduct } from '@/lib/data/store-data';
+import { getPublicStoreProducts } from '@/lib/dal/public-modules';
 import { formatRupiah } from '@/lib/format';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Turats Store — Edisi Kritis, Kitab & Faksimili',
@@ -18,7 +21,8 @@ const COVER_STYLES: Readonly<Record<StoreProduct['theme'], string>> = {
   navy: 'from-[#1d3557] to-[#101e33] border-gold-400 text-[#f0dfb3]',
 };
 
-export default function StorePage() {
+export default async function StorePage() {
+  const productList = await getPublicStoreProducts();
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
     { name: 'Store', path: '/store' },
@@ -49,7 +53,7 @@ export default function StorePage() {
 
       <main className="mx-auto max-w-[1320px] px-5 py-9">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {STORE_PRODUCTS.map((product) => (
+          {productList.map((product) => (
             <Link
               key={product.slug}
               href={`/store/${product.slug}`}
