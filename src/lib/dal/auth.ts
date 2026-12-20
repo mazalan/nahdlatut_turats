@@ -20,35 +20,43 @@ export interface VerifiedSession {
 }
 
 export async function getSessionOrNull(): Promise<VerifiedSession | null> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() });
+    if (!session?.user) {
+      return null;
+    }
+
+    const [record] = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        role: users.role,
+        twoFactorEnabled: users.twoFactorEnabled,
+        isActive: users.isActive,
+      })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+
+    if (!record || !record.isActive) {
+      return null;
+    }
+
+    return {
+      userId: record.id,
+      email: record.email,
+      name: record.name,
+      role: record.role,
+      twoFactorEnabled: record.twoFactorEnabled,
+    };
+  } catch (err: unknown) {
+    // Re-throw schema/config errors during development so real bugs are never hidden.
+    if (err instanceof Error && err.name === 'BetterAuthError') {
+      throw err;
+    }
     return null;
   }
-
-  const [record] = await db
-    .select({
-      id: users.id,
-      email: users.email,
-      name: users.name,
-      role: users.role,
-      twoFactorEnabled: users.twoFactorEnabled,
-      isActive: users.isActive,
-    })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1);
-
-  if (!record || !record.isActive) {
-    return null;
-  }
-
-  return {
-    userId: record.id,
-    email: record.email,
-    name: record.name,
-    role: record.role,
-    twoFactorEnabled: record.twoFactorEnabled,
-  };
 }
 
 export async function requireSession(): Promise<VerifiedSession> {

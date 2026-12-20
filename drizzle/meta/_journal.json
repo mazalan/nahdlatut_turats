@@ -36,6 +36,13 @@
       "when": 1797730351645,
       "tag": "0004_ai_settings_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797730571654,
+      "tag": "0005_better_auth_schema_sync",
+      "breakpoints": true
     }
   ]
 }
