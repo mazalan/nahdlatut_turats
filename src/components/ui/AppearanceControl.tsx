@@ -24,7 +24,7 @@ export function AppearanceControl({ className }: { className?: string }) {
   const { fontPreset, fontSize, setFontPreset, setFontSize } = useTypography();
 
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"

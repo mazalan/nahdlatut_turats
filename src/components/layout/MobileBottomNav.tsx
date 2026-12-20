@@ -18,6 +18,9 @@ export function MobileBottomNav() {
     pathname.startsWith('/admin') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/setup') ||
+    pathname.startsWith('/kontributor/daftar') ||
+    pathname.startsWith('/peta-ulama') ||
+    pathname.startsWith('/peta-sanad') ||
     /^\/kitab\/.+/.test(pathname)
   ) {
     return null;

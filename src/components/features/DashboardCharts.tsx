@@ -42,24 +42,26 @@ export function DashboardCharts({ rumpunBreakdown, postStatusBreakdown }: Dashbo
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
-  const gridColor = isDark ? '#1e322b' : '#e4dbc5';
-  const axisColor = isDark ? '#93a79e' : '#596760';
+  const gridColor = 'var(--chart-grid)';
+  const axisColor = 'var(--chart-axis)';
   const barColor = isDark ? '#2ea07d' : '#0c3b2e';
   const tonePalette = isDark ? DARK_TONES : LIGHT_TONES;
 
   const tooltipStyle = {
-    backgroundColor: isDark ? '#13211c' : '#fdfbf6',
-    borderColor: isDark ? '#243931' : '#e2d5b8',
+    backgroundColor: 'var(--surface-card)',
+    borderColor: 'var(--border-subtle)',
     borderRadius: '12px',
-    color: isDark ? '#ece6d8' : '#16211d',
+    color: 'var(--text-primary)',
     fontSize: '12px',
   };
 
   const pieData = postStatusBreakdown.filter((item) => item.value > 0);
-  const cleanRumpun = rumpunBreakdown.map((r) => ({
-    name: r.name.replace(/[,،\s]+$/, '').trim(),
-    total: r.total,
-  }));
+  const cleanRumpun = rumpunBreakdown
+    .filter((r) => r.total > 0)
+    .map((r) => ({
+      name: r.name.replace(/[,،\s]+$/, '').trim(),
+      total: r.total,
+    }));
 
   return (
     <div className="grid gap-5 lg:grid-cols-3">

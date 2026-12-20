@@ -692,3 +692,66 @@ body {
   animation: progress-indeterminate 1.2s ease-in-out infinite;
   transform-origin: left center;
 }
+
+/* Theme-locked React Flow overrides (prevents OS dark-mode forcing black canvas!) */
+.react-flow {
+  --xy-background-color: transparent !important;
+  --xy-background-color-default: transparent !important;
+  --xy-controls-button-background-color: var(--surface-card) !important;
+  --xy-controls-button-background-color-hover: var(--surface-elevated) !important;
+  --xy-controls-button-color: var(--text-primary) !important;
+  --xy-controls-button-color-hover: var(--accent-primary) !important;
+  --xy-controls-button-border-color: var(--border-subtle) !important;
+  --xy-minimap-background-color: var(--surface-card) !important;
+  --xy-minimap-mask-background-color: rgba(12, 59, 46, 0.08) !important;
+  --xy-node-background-color: transparent !important;
+  --xy-node-border: none !important;
+  background-color: transparent !important;
+}
+
+html.dark .react-flow {
+  --xy-minimap-mask-background-color: rgba(0, 0, 0, 0.45) !important;
+}
+
+/* MapLibre popup theme alignment */
+.maplibregl-popup-content {
+  background: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 14px !important;
+  padding: 10px 12px !important;
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.28) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.maplibregl-popup-tip {
+  border-top-color: var(--surface-card) !important;
+  border-bottom-color: var(--surface-card) !important;
+}
+
+.maplibregl-ctrl-group {
+  background: var(--surface-card) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.18) !important;
+}
+
+.maplibregl-ctrl-group button {
+  color: var(--text-primary) !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border-subtle) !important;
+}
+
+@keyframes sanad-dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.react-flow__edge.animated path {
+  stroke-dasharray: 8 6;
+  animation: sanad-dash-flow 1.4s linear infinite;
+}

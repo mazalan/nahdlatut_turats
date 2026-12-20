@@ -296,8 +296,8 @@ export function AdminShellClient({
               </span>
             ) : null}
 
-            {/* User Profile Dropdown */}
-            <DropdownMenu.Root>
+            {/* User Profile Dropdown (modal={false} prevents body scroll-lock jumping sticky sidebar!) */}
+            <DropdownMenu.Root modal={false}>
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
