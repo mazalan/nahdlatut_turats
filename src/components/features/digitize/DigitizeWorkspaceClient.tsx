@@ -24,11 +24,14 @@ import {
   Save,
   ScrollText,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  deleteAllDigitizationPagesAction,
+  deleteDigitizationPageAction,
   publishDigitizationProjectAction,
   saveDigitizationPageAction,
 } from '@/app/admin/digitize/actions';
@@ -37,6 +40,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import type { ApparatusNote } from '@/db/schema';
 import type { DigitizationPageRow, DigitizationProjectSummary } from '@/lib/dal/digitization';
+import type { OcrQueueSnapshot } from '@/lib/digitization/ocr-queue';
 import {
   compressScanImageFile,
   splitPdfToWebpPages,
@@ -50,9 +54,21 @@ import { TahqiqVirtualKeyboard } from './TahqiqVirtualKeyboard';
 interface DigitizeWorkspaceClientProps {
   initialProject: DigitizationProjectSummary;
   initialPages: DigitizationPageRow[];
+  initialQueueSnapshot?: OcrQueueSnapshot;
   isR2Ready: boolean;
   visionModelLabel: string | null;
 }
+
+const EMPTY_QUEUE: OcrQueueSnapshot = {
+  running: false,
+  activePageIds: [],
+  queuedPageIds: [],
+  activePageNumber: null,
+  totalEnqueued: 0,
+  completedCount: 0,
+  failedCount: 0,
+  startedAt: null,
+};
 
 const PAGE_STATUS_DOT: Readonly<Record<DigitizationPageRow['status'], string>> = {
   queued: 'bg-fg-muted/45',
@@ -89,6 +105,7 @@ function formatTimerClock(sec: number): string {
 export function DigitizeWorkspaceClient({
   initialProject,
   initialPages,
+  initialQueueSnapshot,
   isR2Ready,
   visionModelLabel,
 }: DigitizeWorkspaceClientProps) {
@@ -131,35 +148,47 @@ export function DigitizeWorkspaceClient({
   const [mobilePane, setMobilePane] = useState<'scan' | 'editor'>('scan');
   const [selectedText, setSelectedText] = useState('');
 
-  // Async states
+  // Async & server background OCR states
   const [uploadingState, setUploadingState] = useState<{
     label: string;
     current: number;
     total: number;
   } | null>(null);
-  const [queueRunning, setQueueRunning] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    current: number;
-    total: number;
-    pageNumber: number;
-  } | null>(null);
-  const pauseRequestedRef = useRef(false);
-  const ocrAbortRef = useRef<AbortController | null>(null);
+  const [queueSnapshot, setQueueSnapshot] = useState<OcrQueueSnapshot>(
+    initialQueueSnapshot ?? EMPTY_QUEUE,
+  );
+  const [enqueueingOcr, setEnqueueingOcr] = useState(false);
+  const [cancellingOcr, setCancellingOcr] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [singleOcrBusy, setSingleOcrBusy] = useState(false);
   const [cropOcrBusy, setCropOcrBusy] = useState(false);
-  const [ocrTick, setOcrTick] = useState(0);
+  const [ocrAnchorMs, setOcrAnchorMs] = useState<number | null>(
+    initialQueueSnapshot?.startedAt ?? null,
+  );
+  const [nowMs, setNowMs] = useState<number>(() => initialQueueSnapshot?.startedAt ?? 0);
   const [publishing, setPublishing] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [deletePageTarget, setDeletePageTarget] = useState<DigitizationPageRow | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deletingPage, setDeletingPage] = useState(false);
 
-  const isAnyOcrBusy = singleOcrBusy || cropOcrBusy || queueRunning;
-  const ocrElapsedSec = isAnyOcrBusy ? ocrTick : 0;
+  const isDirtyRef = useRef(isDirty);
+  useEffect(() => {
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
+
+  const hasProcessingPage = useMemo(
+    () => pages.some((p) => p.status === 'processing'),
+    [pages],
+  );
+  const isServerOcrActive = queueSnapshot.running || hasProcessingPage;
+  const isAnyOcrBusy = isServerOcrActive || cropOcrBusy || enqueueingOcr;
+  const ocrElapsedSec =
+    isAnyOcrBusy && ocrAnchorMs ? Math.max(0, Math.floor((nowMs - ocrAnchorMs) / 1000)) : 0;
 
   useEffect(() => {
     if (!isAnyOcrBusy) return;
-    const startedAt = Date.now();
     const id = window.setInterval(() => {
-      setOcrTick(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+      setNowMs(Date.now());
     }, 1000);
     return () => {
       window.clearInterval(id);
@@ -383,80 +412,142 @@ export function DigitizeWorkspaceClient({
     }
   }
 
-  const runOcrForPage = useCallback(
-    async (pageId: string): Promise<DigitizationPageRow | null> => {
-      const controller = new AbortController();
-      ocrAbortRef.current = controller;
+  const activePageIdRef = useRef<string | null>(activePage?.id ?? null);
+  useEffect(() => {
+    activePageIdRef.current = activePage?.id ?? null;
+  }, [activePage?.id]);
 
-      setPages((prev) =>
-        prev.map((p) => (p.id === pageId ? { ...p, status: 'processing', errorMessage: null } : p)),
+  const pagesStatusMapRef = useRef<Map<string, DigitizationPageRow['status']>>(new Map());
+  useEffect(() => {
+    const next = new Map<string, DigitizationPageRow['status']>();
+    for (const p of pages) next.set(p.id, p.status);
+    pagesStatusMapRef.current = next;
+  }, [pages]);
+
+  const syncProjectStatus = useCallback(async (): Promise<void> => {
+    try {
+      const res = await fetch(
+        `/api/digitize/status?projectId=${encodeURIComponent(project.id)}`,
+        { cache: 'no-store' },
       );
-      try {
-        const res = await fetch('/api/digitize/ocr', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pageId }),
-          signal: controller.signal,
-        });
-        const json = (await res.json()) as { page?: DigitizationPageRow; error?: string };
-        if (!res.ok || !json.page) {
-          const msg = json.error ?? 'Vision OCR gagal memproses halaman.';
-          setPages((prev) =>
-            prev.map((p) => (p.id === pageId ? { ...p, status: 'failed', errorMessage: msg } : p)),
-          );
-          throw new Error(msg);
-        }
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        pages?: DigitizationPageRow[];
+        queue?: OcrQueueSnapshot;
+      };
+      if (!json.pages || !json.queue) return;
 
-        const updated = json.page;
-        setPages((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-        if (activePage?.id === updated.id) {
-          loadPageIntoEditor(updated);
-        }
-        return updated;
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          setPages((prev) =>
-            prev.map((p) => (p.id === pageId ? { ...p, status: 'queued', errorMessage: null } : p)),
-          );
-          throw new Error('OCR dibatalkan.');
-        }
-        throw err;
-      } finally {
-        if (ocrAbortRef.current === controller) {
-          ocrAbortRef.current = null;
+      const prevStatuses = pagesStatusMapRef.current;
+      const currentActiveId = activePageIdRef.current;
+
+      for (const p of json.pages) {
+        const prevSt = prevStatuses.get(p.id);
+        if (prevSt === 'processing' && p.status === 'ocr_done') {
+          toast.success(`OCR halaman ${p.pageNumber} selesai di latar belakang.`);
+          if (p.id === currentActiveId && !isDirtyRef.current) {
+            loadPageIntoEditor(p);
+          }
+        } else if (prevSt === 'processing' && p.status === 'failed') {
+          toast.error(p.errorMessage ?? `OCR halaman ${p.pageNumber} gagal.`);
         }
       }
-    },
-    [activePage, loadPageIntoEditor],
-  );
 
-  function handleCancelActiveOcr(): void {
-    pauseRequestedRef.current = true;
-    ocrAbortRef.current?.abort();
-  }
+      setPages(json.pages);
+      setQueueSnapshot(json.queue);
+      if (json.queue.startedAt) {
+        setOcrAnchorMs(json.queue.startedAt);
+      }
+    } catch {
+      // ignore transient poll hiccups
+    }
+  }, [loadPageIntoEditor, project.id]);
+
+  // Auto-poll server background OCR status while any job is active (survives page refresh!)
+  useEffect(() => {
+    if (!isServerOcrActive) return;
+    let disposed = false;
+    const timer = window.setInterval(() => {
+      if (!disposed) void syncProjectStatus();
+    }, 2500);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  }, [isServerOcrActive, syncProjectStatus]);
 
   async function handleRunSingleOcr(): Promise<void> {
     if (!activePage) return;
-    setOcrTick(0);
-    setSingleOcrBusy(true);
+    const now = Date.now();
+    setOcrAnchorMs(now);
+    setNowMs(now);
+    setEnqueueingOcr(true);
     try {
-      await runOcrForPage(activePage.id);
-      toast.success(`OCR halaman ${activePage.pageNumber} selesai.`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'OCR halaman gagal.';
-      if (msg === 'OCR dibatalkan.') {
-        toast.info('Proses OCR dibatalkan.');
-      } else {
-        toast.error(msg);
+      const res = await fetch('/api/digitize/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageId: activePage.id }),
+      });
+      const json = (await res.json()) as {
+        accepted?: boolean;
+        queue?: OcrQueueSnapshot;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(json.error ?? 'Gagal memulai OCR halaman.');
+        return;
       }
+      setPages((prev) =>
+        prev.map((p) =>
+          p.id === activePage.id ? { ...p, status: 'processing', errorMessage: null } : p,
+        ),
+      );
+      if (json.queue) {
+        setQueueSnapshot(json.queue);
+        if (json.queue.startedAt) setOcrAnchorMs(json.queue.startedAt);
+      }
+      toast.info(`OCR halaman ${activePage.pageNumber} berjalan di server (aman di-refresh).`);
+    } catch {
+      toast.error('Gagal menghubungi server OCR.');
     } finally {
-      setSingleOcrBusy(false);
+      setEnqueueingOcr(false);
+    }
+  }
+
+  async function handleCancelActiveOcr(targetPageId?: string): Promise<void> {
+    setCancellingOcr(true);
+    try {
+      const res = await fetch('/api/digitize/ocr/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: project.id,
+          ...(targetPageId ? { pageId: targetPageId } : {}),
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        queue?: OcrQueueSnapshot;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(json.error ?? 'Gagal membatalkan OCR.');
+        return;
+      }
+      if (json.queue) setQueueSnapshot(json.queue);
+      await syncProjectStatus();
+      toast.info(targetPageId ? 'OCR halaman dibatalkan.' : 'Seluruh antrean OCR dihentikan.');
+    } catch {
+      toast.error('Gagal menghubungi server untuk membatalkan OCR.');
+    } finally {
+      setCancellingOcr(false);
     }
   }
 
   async function handleCropOcr(croppedDataUrl: string): Promise<void> {
     if (!activePage) return;
-    setOcrTick(0);
+    const now = Date.now();
+    setOcrAnchorMs(now);
+    setNowMs(now);
     setCropOcrBusy(true);
     try {
       const res = await fetch('/api/digitize/copilot', {
@@ -490,26 +581,81 @@ export function DigitizeWorkspaceClient({
       toast.info('Semua halaman sudah diproses OCR.');
       return;
     }
-    setOcrTick(0);
-    setQueueRunning(true);
-    pauseRequestedRef.current = false;
-
-    let okCount = 0;
-    let failCount = 0;
-    for (let i = 0; i < targets.length; i += 1) {
-      const target = targets[i]!;
-      if (pauseRequestedRef.current) break;
-      setBatchProgress({ current: i + 1, total: targets.length, pageNumber: target.pageNumber });
-      try {
-        await runOcrForPage(target.id);
-        okCount += 1;
-      } catch {
-        failCount += 1;
+    const now = Date.now();
+    setOcrAnchorMs(now);
+    setNowMs(now);
+    setEnqueueingOcr(true);
+    try {
+      const res = await fetch('/api/digitize/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: project.id, mode: 'batch' }),
+      });
+      const json = (await res.json()) as {
+        accepted?: boolean;
+        queuedCount?: number;
+        queue?: OcrQueueSnapshot;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(json.error ?? 'Gagal memulai Batch OCR.');
+        return;
       }
+      if (json.queue) {
+        setQueueSnapshot(json.queue);
+        if (json.queue.startedAt) setOcrAnchorMs(json.queue.startedAt);
+      }
+      await syncProjectStatus();
+      toast.success(
+        `Batch OCR (${json.queuedCount ?? targets.length} halaman) berjalan di latar belakang server. Aman jika browser di-refresh.`,
+      );
+    } catch {
+      toast.error('Gagal memulai antrean Batch OCR.');
+    } finally {
+      setEnqueueingOcr(false);
     }
-    setBatchProgress(null);
-    setQueueRunning(false);
-    toast.success(`Batch OCR selesai: ${okCount} berhasil, ${failCount} gagal.`);
+  }
+
+  async function handleConfirmDeletePage(): Promise<void> {
+    if (!deletePageTarget) return;
+    const target = deletePageTarget;
+    setDeletingPage(true);
+    try {
+      const res = await deleteDigitizationPageAction(target.id);
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      const nextPages = pages.filter((p) => p.id !== target.id);
+      setPages(nextPages);
+      if (activePage?.id === target.id) {
+        const deletedIdx = pages.findIndex((p) => p.id === target.id);
+        const fallback = nextPages[Math.min(deletedIdx, nextPages.length - 1)] ?? null;
+        loadPageIntoEditor(fallback);
+      }
+      toast.success(res.message);
+      setDeletePageTarget(null);
+    } finally {
+      setDeletingPage(false);
+    }
+  }
+
+  async function handleConfirmDeleteAllPages(): Promise<void> {
+    setDeletingPage(true);
+    try {
+      const res = await deleteAllDigitizationPagesAction(project.id);
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      setPages([]);
+      setQueueSnapshot(EMPTY_QUEUE);
+      loadPageIntoEditor(null);
+      toast.success(res.message);
+      setDeleteAllOpen(false);
+    } finally {
+      setDeletingPage(false);
+    }
   }
 
   const handleSavePage = useCallback(
@@ -736,23 +882,27 @@ export function DigitizeWorkspaceClient({
             <span className="hidden lg:inline">Foto</span>
           </button>
 
-          {queueRunning ? (
+          {isServerOcrActive ? (
             <button
               type="button"
-              onClick={() => {
-                pauseRequestedRef.current = true;
-              }}
-              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-amber-500 px-2.5 text-[11px] font-bold text-white"
+              disabled={cancellingOcr}
+              onClick={() => void handleCancelActiveOcr()}
+              title="Hentikan antrean Vision OCR di server"
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
             >
-              <Pause className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Jeda OCR</span>
+              {cancellingOcr ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Pause className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">Batalkan OCR</span>
             </button>
           ) : (
             <button
               type="button"
-              disabled={counts.queued + counts.failed === 0}
+              disabled={counts.queued + counts.failed === 0 || enqueueingOcr}
               onClick={() => void handleBatchOcr()}
-              title="Jalankan antrean Vision OCR untuk halaman yang belum diproses"
+              title="Jalankan antrean Vision OCR di latar belakang server (aman di-refresh)"
               className="hidden h-8 cursor-pointer items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-2.5 text-[11px] font-bold text-fg transition hover:bg-gold-400/30 disabled:opacity-40 md:inline-flex"
             >
               <Play className="h-3.5 w-3.5 text-accent-gold" />
@@ -863,30 +1013,42 @@ export function DigitizeWorkspaceClient({
         </div>
       ) : null}
 
-      {/* Progress Strip when Batch OCR is running */}
-      {queueRunning && batchProgress ? (
+      {/* Progress Strip when Background Server OCR Queue is running */}
+      {isServerOcrActive ? (
         <div className="relative flex shrink-0 items-center justify-between gap-3 overflow-hidden border-b border-gold-400/40 bg-emerald-950 px-4 py-1.5 text-xs text-white">
-          <span className="inline-flex items-center gap-2 font-medium">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-gold-400" />
-            <span>
-              Batch OCR · Halaman {batchProgress.pageNumber} ({batchProgress.current}/
-              {batchProgress.total})
+          <span className="inline-flex min-w-0 items-center gap-2 font-medium">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-gold-400" />
+            <span className="truncate">
+              Background OCR Server
+              {queueSnapshot.activePageNumber
+                ? ` · Hal ${queueSnapshot.activePageNumber}`
+                : ''}
+              {queueSnapshot.totalEnqueued > 1
+                ? ` (${Math.min(
+                    queueSnapshot.completedCount + queueSnapshot.failedCount + 1,
+                    queueSnapshot.totalEnqueued,
+                  )}/${queueSnapshot.totalEnqueued})`
+                : ''}
             </span>
-            <span className="hidden text-white/70 sm:inline">
+            <span className="hidden rounded-full bg-emerald-800/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 lg:inline">
+              Aman di-refresh
+            </span>
+            <span className="hidden truncate text-white/70 xl:inline">
               — {getOcrStageLabel(ocrElapsedSec)}
             </span>
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[11px]">
               {formatTimerClock(ocrElapsedSec)}
             </span>
             <button
               type="button"
-              onClick={handleCancelActiveOcr}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/25"
+              disabled={cancellingOcr}
+              onClick={() => void handleCancelActiveOcr()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-rose-500/85 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
             >
               <X className="h-3 w-3" />
-              Hentikan
+              {cancellingOcr ? 'Membatalkan…' : 'Batalkan'}
             </button>
           </div>
           <div className="absolute right-0 bottom-0 left-0 h-[2px] bg-white/10">
@@ -921,38 +1083,64 @@ export function DigitizeWorkspaceClient({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Optional Collapsible Left Filmstrip Rail */}
         {filmstripOpen ? (
-          <aside className="flex h-full w-44 shrink-0 flex-col border-r border-line bg-surface-soft">
-            <div className="border-b border-line px-3 py-2 text-[10.5px] font-bold tracking-wider text-fg-muted uppercase">
-              Halaman ({counts.total})
+          <aside className="flex h-full w-52 shrink-0 flex-col border-r border-line bg-surface-soft">
+            <div className="flex items-center justify-between gap-1 border-b border-line px-3 py-2">
+              <span className="text-[10.5px] font-bold tracking-wider text-fg-muted uppercase">
+                Halaman ({counts.total})
+              </span>
+              {pages.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteAllOpen(true)}
+                  title="Hapus semua halaman & file scan (misal salah upload PDF)"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Hapus Semua
+                </button>
+              ) : null}
             </div>
             <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
               {pages.map((p) => {
                 const active = activePage?.id === p.id;
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
-                    onClick={() => loadPageIntoEditor(p)}
-                    className={`flex w-full cursor-pointer items-center gap-2 rounded-xl border p-1.5 text-left transition ${
+                    className={`group flex w-full items-center gap-1.5 rounded-xl border p-1.5 transition ${
                       active
                         ? 'border-brand bg-brand-soft text-brand shadow-xs'
                         : 'border-line bg-surface hover:border-line-strong'
                     }`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={p.imageUrl}
-                      alt={`Scan halaman ${p.pageNumber}`}
-                      className="h-12 w-9 shrink-0 rounded border border-line object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-bold">Hal {p.pageNumber}</p>
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-fg-muted">
-                        <span className={`h-2 w-2 rounded-full ${PAGE_STATUS_DOT[p.status]}`} />
-                        {p.status}
-                      </span>
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => loadPageIntoEditor(p)}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.imageUrl}
+                        alt={`Scan halaman ${p.pageNumber}`}
+                        className="h-12 w-9 shrink-0 rounded border border-line object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-mono text-xs font-bold">Hal {p.pageNumber}</p>
+                        <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-fg-muted">
+                          <span className={`h-2 w-2 rounded-full ${PAGE_STATUS_DOT[p.status]}`} />
+                          {p.status}
+                        </span>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletePageTarget(p)}
+                      title={`Hapus halaman ${p.pageNumber} & file scan-nya`}
+                      aria-label={`Hapus halaman ${p.pageNumber}`}
+                      className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-fg-muted opacity-70 transition hover:bg-rose-50 hover:text-rose-600 hover:opacity-100 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -968,7 +1156,7 @@ export function DigitizeWorkspaceClient({
                 imageUrl={activePage?.imageUrl ?? null}
                 pageNumber={activePage?.pageNumber ?? null}
                 cropBusy={cropOcrBusy}
-                ocrScanning={singleOcrBusy || activePage?.status === 'processing'}
+                ocrScanning={activePage?.status === 'processing'}
                 ocrElapsedSec={ocrElapsedSec}
                 onCropOcr={(dataUrl) => void handleCropOcr(dataUrl)}
               />
@@ -1041,19 +1229,44 @@ export function DigitizeWorkspaceClient({
                       <span className="hidden lg:inline">Pegon</span>
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={!activePage || singleOcrBusy}
-                      onClick={() => void handleRunSingleOcr()}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-2.5 text-[11px] font-bold text-fg transition hover:bg-gold-400/30 disabled:opacity-40"
-                    >
-                      {singleOcrBusy ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3 w-3" />
-                      )}
-                      OCR Hal Ini
-                    </button>
+                    {activePage?.status === 'processing' ? (
+                      <button
+                        type="button"
+                        disabled={cancellingOcr}
+                        onClick={() => void handleCancelActiveOcr(activePage.id)}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                      >
+                        <X className="h-3 w-3" />
+                        Batalkan OCR
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!activePage || enqueueingOcr}
+                        onClick={() => void handleRunSingleOcr()}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-2.5 text-[11px] font-bold text-fg transition hover:bg-gold-400/30 disabled:opacity-40"
+                      >
+                        {enqueueingOcr ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3 w-3" />
+                        )}
+                        OCR Hal Ini
+                      </button>
+                    )}
+
+                    {activePage ? (
+                      <button
+                        type="button"
+                        disabled={deletingPage}
+                        onClick={() => setDeletePageTarget(activePage)}
+                        title={`Hapus halaman ${activePage.pageNumber} & file scan dari penyimpanan`}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-rose-200/80 bg-surface px-2 text-[11px] font-semibold text-rose-600 transition hover:border-rose-400 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span className="hidden xl:inline">Hapus Hal</span>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -1127,7 +1340,7 @@ export function DigitizeWorkspaceClient({
                 ) : null}
 
                 {/* Interactive Live OCR Progress Banner (Right Panel) */}
-                {singleOcrBusy || cropOcrBusy || activePage?.status === 'processing' ? (
+                {cropOcrBusy || activePage?.status === 'processing' ? (
                   <div
                     role="status"
                     aria-live="polite"
@@ -1139,12 +1352,17 @@ export function DigitizeWorkspaceClient({
                           <Sparkles className="h-3.5 w-3.5 animate-pulse" />
                         </span>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <p className="truncate font-semibold text-fg">
                               {cropOcrBusy
                                 ? 'Memindai area potongan (Crop OCR)…'
                                 : `Vision AI memindai Halaman ${activePage?.pageNumber ?? ''}`}
                             </p>
+                            {!cropOcrBusy ? (
+                              <span className="rounded-full bg-emerald-700/15 px-2 py-0.5 text-[10px] font-semibold text-brand">
+                                Latar belakang · Aman di-refresh
+                              </span>
+                            ) : null}
                             {visionModelLabel ? (
                               <span className="hidden rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted sm:inline">
                                 {visionModelLabel}
@@ -1162,14 +1380,15 @@ export function DigitizeWorkspaceClient({
                           <Loader2 className="h-3 w-3 animate-spin" />
                           {formatTimerClock(ocrElapsedSec)}
                         </span>
-                        {singleOcrBusy || queueRunning ? (
+                        {activePage?.status === 'processing' ? (
                           <button
                             type="button"
-                            onClick={handleCancelActiveOcr}
-                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-rose-300/60 bg-surface px-2.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                            disabled={cancellingOcr}
+                            onClick={() => void handleCancelActiveOcr(activePage.id)}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-rose-300/60 bg-surface px-2.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
                           >
                             <X className="h-3 w-3" />
-                            Batalkan
+                            {cancellingOcr ? 'Membatalkan…' : 'Batalkan'}
                           </button>
                         ) : null}
                       </div>
@@ -1185,7 +1404,7 @@ export function DigitizeWorkspaceClient({
                 {/* FULL-HEIGHT EDITOR BODY */}
                 {editorMode === 'unified' ? (
                   <div className="relative flex min-h-0 flex-1 flex-col">
-                    {(singleOcrBusy || activePage?.status === 'processing') &&
+                    {activePage?.status === 'processing' &&
                     unifiedTextAr.trim().length === 0 ? (
                       <div
                         aria-hidden="true"
@@ -1345,13 +1564,13 @@ export function DigitizeWorkspaceClient({
               imageUrl={activePage?.imageUrl ?? null}
               pageNumber={activePage?.pageNumber ?? null}
               cropBusy={cropOcrBusy}
-              ocrScanning={singleOcrBusy || activePage?.status === 'processing'}
+              ocrScanning={activePage?.status === 'processing'}
               ocrElapsedSec={ocrElapsedSec}
               onCropOcr={(dataUrl) => void handleCropOcr(dataUrl)}
             />
           ) : (
             <div className="flex h-full flex-col bg-surface">
-              {singleOcrBusy || activePage?.status === 'processing' ? (
+              {activePage?.status === 'processing' ? (
                 <div className="flex items-center justify-between gap-2 border-b border-gold-400/40 bg-brand-soft/60 px-3 py-2 text-[11px]">
                   <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-fg">
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
@@ -1363,7 +1582,8 @@ export function DigitizeWorkspaceClient({
                     </span>
                     <button
                       type="button"
-                      onClick={handleCancelActiveOcr}
+                      disabled={cancellingOcr}
+                      onClick={() => void handleCancelActiveOcr(activePage.id)}
                       className="rounded border border-rose-300 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600"
                     >
                       Batal
@@ -1385,14 +1605,36 @@ export function DigitizeWorkspaceClient({
                 className="font-arab flex-1 resize-none bg-surface p-4 text-fg outline-none"
               />
               <div className="flex items-center justify-between gap-2 border-t border-line bg-surface-soft p-2.5">
-                <button
-                  type="button"
-                  disabled={!activePage || singleOcrBusy}
-                  onClick={() => void handleRunSingleOcr()}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-3 text-xs font-bold text-fg"
-                >
-                  OCR
-                </button>
+                {activePage?.status === 'processing' ? (
+                  <button
+                    type="button"
+                    disabled={cancellingOcr}
+                    onClick={() => void handleCancelActiveOcr(activePage.id)}
+                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-bold text-rose-700"
+                  >
+                    Batal
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!activePage || enqueueingOcr}
+                    onClick={() => void handleRunSingleOcr()}
+                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-3 text-xs font-bold text-fg"
+                  >
+                    OCR
+                  </button>
+                )}
+                {activePage ? (
+                  <button
+                    type="button"
+                    disabled={deletingPage}
+                    onClick={() => setDeletePageTarget(activePage)}
+                    aria-label="Hapus halaman"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={!activePage || saving}
@@ -1447,6 +1689,28 @@ export function DigitizeWorkspaceClient({
         confirmLabel="Ya, Terbitkan Sekarang"
         tone="info"
         onConfirm={() => void executePublish()}
+      />
+
+      <ConfirmDialog
+        open={deletePageTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletePageTarget(null);
+        }}
+        title={`Hapus Halaman ${deletePageTarget?.pageNumber ?? ''}?`}
+        description="File gambar scan pada penyimpanan lokal/R2 beserta teks hasil OCR halaman ini akan dihapus permanen. Jika halaman sedang diproses OCR, prosesnya otomatis dibatalkan."
+        confirmLabel={deletingPage ? 'Menghapus…' : 'Ya, Hapus Halaman'}
+        tone="danger"
+        onConfirm={() => void handleConfirmDeletePage()}
+      />
+
+      <ConfirmDialog
+        open={deleteAllOpen}
+        onOpenChange={setDeleteAllOpen}
+        title={`Hapus Semua ${pages.length} Halaman Scan?`}
+        description="Seluruh file scan yang telah diunggah dan teks OCR di proyek ini akan dihapus permanen agar Anda dapat mengunggah ulang file PDF/foto yang benar."
+        confirmLabel={deletingPage ? 'Membersihkan…' : 'Ya, Hapus Semua Halaman'}
+        tone="danger"
+        onConfirm={() => void handleConfirmDeleteAllPages()}
       />
     </div>
   );

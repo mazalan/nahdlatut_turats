@@ -6,6 +6,7 @@ import {
   escapeXml,
   formatApparatusFootnotesAr,
 } from '@/lib/digitization/exporter';
+import { resolveSafeLocalUploadPath } from '@/lib/media/image-utils';
 import {
   apparatusNoteSchema,
   composeUnifiedArabicText,
@@ -126,5 +127,14 @@ describe('Studio Tahqiq & Kodikologi Utilities', () => {
         codicology: { siglum: 'NT-01', material: 'Dluwang' },
       }).success,
     ).toBe(true);
+  });
+
+  it('safely resolves local scan keys for deletion while blocking traversal', () => {
+    const valid = resolveSafeLocalUploadPath(
+      'local/digitize/2026/12/a1b2c3d4.webp'.split('/'),
+    );
+    expect(valid).toContain('/storage/uploads/local/digitize/2026/12/a1b2c3d4.webp');
+    expect(resolveSafeLocalUploadPath(['local', '..', '..', '.env'])).toBeNull();
+    expect(resolveSafeLocalUploadPath([])).toBeNull();
   });
 });

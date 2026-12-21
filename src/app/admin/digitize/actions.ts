@@ -16,6 +16,7 @@ import {
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { recalculateProjectCounters } from '@/lib/dal/digitization';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
+import { cancelOcrJobs, deletePhysicalScanFile } from '@/lib/digitization/ocr-queue';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 import { toArabicIndicNumber } from '@/lib/maktabah/parser';
 import { assignTocParents } from '@/lib/maktabah/toc-tree';
@@ -173,21 +174,132 @@ export async function saveDigitizationPageAction(raw: unknown): Promise<Digitize
   }
 }
 
+export async function deleteDigitizationPageAction(
+  pageId: string,
+): Promise<DigitizeActionResult> {
+  try {
+    const actor = await requireMenuPermission('digitize', 'delete');
+    const [page] = await db
+      .select({
+        id: digitizationPages.id,
+        projectId: digitizationPages.projectId,
+        pageNumber: digitizationPages.pageNumber,
+        imageR2Key: digitizationPages.imageR2Key,
+      })
+      .from(digitizationPages)
+      .where(eq(digitizationPages.id, pageId))
+      .limit(1);
+
+    if (!page) {
+      return { ok: false, message: 'Halaman scan tidak ditemukan.' };
+    }
+
+    // Abort OCR if this page is currently processing or queued
+    await cancelOcrJobs({ projectId: page.projectId, pageId: page.id });
+
+    // Remove physical scan file from Local Storage or Cloudflare R2
+    try {
+      await deletePhysicalScanFile(page.imageR2Key);
+    } catch {
+      // Proceed with DB deletion even if physical file was already removed externally
+    }
+
+    await db.delete(digitizationPages).where(eq(digitizationPages.id, page.id));
+    await recalculateProjectCounters(page.projectId);
+
+    await writeAuditLog({
+      actorId: actor.userId,
+      action: 'digitize.page_deleted',
+      targetType: 'digitization_pages',
+      targetId: page.id,
+      metadata: `project=${page.projectId}, page=${page.pageNumber}, key=${page.imageR2Key}`,
+    });
+
+    revalidatePath(`/admin/digitize/${page.projectId}`);
+    revalidatePath('/admin/digitize');
+    return {
+      ok: true,
+      message: `Halaman ${page.pageNumber} beserta file scan-nya berhasil dihapus.`,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Gagal menghapus halaman scan.',
+    };
+  }
+}
+
+export async function deleteAllDigitizationPagesAction(
+  projectId: string,
+): Promise<DigitizeActionResult> {
+  try {
+    const actor = await requireMenuPermission('digitize', 'delete');
+    await cancelOcrJobs({ projectId });
+
+    const existingPages = await db
+      .select({ id: digitizationPages.id, imageR2Key: digitizationPages.imageR2Key })
+      .from(digitizationPages)
+      .where(eq(digitizationPages.projectId, projectId));
+
+    if (existingPages.length === 0) {
+      return { ok: false, message: 'Tidak ada halaman scan untuk dihapus.' };
+    }
+
+    await Promise.allSettled(
+      existingPages.map((p) => deletePhysicalScanFile(p.imageR2Key)),
+    );
+
+    await db.delete(digitizationPages).where(eq(digitizationPages.projectId, projectId));
+    await recalculateProjectCounters(projectId);
+
+    await writeAuditLog({
+      actorId: actor.userId,
+      action: 'digitize.pages_cleared',
+      targetType: 'digitization_projects',
+      targetId: projectId,
+      metadata: `deletedPages=${existingPages.length}`,
+    });
+
+    revalidatePath(`/admin/digitize/${projectId}`);
+    revalidatePath('/admin/digitize');
+    return {
+      ok: true,
+      message: `${existingPages.length} halaman beserta seluruh file scan berhasil dihapus.`,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Gagal membersihkan halaman scan proyek.',
+    };
+  }
+}
+
 export async function deleteDigitizationProjectAction(
   projectId: string,
 ): Promise<DigitizeActionResult> {
   try {
     const actor = await requireMenuPermission('digitize', 'delete');
+    await cancelOcrJobs({ projectId });
+
+    const projectPages = await db
+      .select({ imageR2Key: digitizationPages.imageR2Key })
+      .from(digitizationPages)
+      .where(eq(digitizationPages.projectId, projectId));
+
+    await Promise.allSettled(
+      projectPages.map((p) => deletePhysicalScanFile(p.imageR2Key)),
+    );
+
     await db.delete(digitizationProjects).where(eq(digitizationProjects.id, projectId));
     await writeAuditLog({
       actorId: actor.userId,
       action: 'digitize.project_deleted',
       targetType: 'digitization_projects',
       targetId: projectId,
-      metadata: 'Deleted project and queued pages',
+      metadata: `Deleted project and ${projectPages.length} uploaded scan files`,
     });
     revalidatePath('/admin/digitize');
-    return { ok: true, message: 'Proyek digitalisasi dihapus.' };
+    return { ok: true, message: 'Proyek digitalisasi dan file scan terkait dihapus.' };
   } catch (err: unknown) {
     return {
       ok: false,
