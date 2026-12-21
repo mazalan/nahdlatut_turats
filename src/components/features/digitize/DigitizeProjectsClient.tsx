@@ -19,7 +19,7 @@ import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 
 interface DigitizeProjectsClientProps {
   isDatabaseLive: boolean;
-  isR2Ready: boolean;
+  storageDriver: 'local' | 'r2';
   visionModelLabel: string | null;
   projects: DigitizationProjectSummary[];
 }
@@ -41,7 +41,7 @@ const STATUS_STYLE: Readonly<
 
 export function DigitizeProjectsClient({
   isDatabaseLive,
-  isR2Ready,
+  storageDriver,
   visionModelLabel,
   projects,
 }: DigitizeProjectsClientProps) {
@@ -108,8 +108,8 @@ export function DigitizeProjectsClient({
 
   return (
     <div className="space-y-6">
-      {/* Status Readiness Banner */}
-      {!isDatabaseLive || !isR2Ready || !visionModelLabel ? (
+      {/* Status Readiness Banner (Local Storage is first-class — NEVER blocks on R2!) */}
+      {!isDatabaseLive || !visionModelLabel ? (
         <div className="rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -118,15 +118,26 @@ export function DigitizeProjectsClient({
               <ul className="list-disc space-y-0.5 pl-4">
                 {!isDatabaseLive ? (
                   <li>
-                    Database PostgreSQL belum aktif / migrasi <code>0008</code> belum dijalankan.
+                    Database PostgreSQL belum siap / jalankan migrasi terbaru:{' '}
+                    <code className="font-mono font-semibold">bun run db:migrate</code>.
                   </li>
                 ) : null}
-                {!isR2Ready ? (
-                  <li>
-                    Cloudflare R2 belum dikonfigurasi di <code>.env</code> (diperlukan untuk
-                    menyimpan gambar scan WebP).
-                  </li>
-                ) : null}
+                <li>
+                  Penyimpanan scan aktif:{' '}
+                  <strong>
+                    {storageDriver === 'r2' ? 'Cloudflare R2' : 'Penyimpanan Lokal (Siap Pakai)'}
+                  </strong>
+                  {storageDriver === 'local' ? (
+                    <>
+                      {' '}
+                      — dapat dipindah ke R2 kapan saja melalui{' '}
+                      <Link href="/admin/settings" className="font-semibold underline">
+                        Pengaturan Situs
+                      </Link>
+                      .
+                    </>
+                  ) : null}
+                </li>
                 {!visionModelLabel ? (
                   <li>
                     Model Vision AI belum aktif. Atur di{' '}
@@ -142,8 +153,9 @@ export function DigitizeProjectsClient({
         </div>
       ) : (
         <div className="rounded-2xl border border-emerald-700/25 bg-brand-soft px-4 py-3 text-xs text-fg">
-          <strong>Siap Beroperasi:</strong> Cloudflare R2 terhubung · Model Vision OCR aktif:{' '}
-          <code className="font-mono font-semibold">{visionModelLabel}</code>
+          <strong>Siap Beroperasi:</strong> Penyimpanan{' '}
+          <strong>{storageDriver === 'r2' ? 'Cloudflare R2' : 'Lokal (Hybrid)'}</strong> aktif ·
+          Model Vision OCR: <code className="font-mono font-semibold">{visionModelLabel}</code>
         </div>
       )}
 

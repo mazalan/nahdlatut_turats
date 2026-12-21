@@ -85,6 +85,20 @@
       "when": 1797784798691,
       "tag": "0011_site_settings_and_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797808500000,
+      "tag": "0012_ai_ops_and_kitab_nusantara",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797822000000,
+      "tag": "0013_tahqiq_studio_pro",
+      "breakpoints": true
     }
   ]
 }
