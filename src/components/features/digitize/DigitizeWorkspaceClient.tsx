@@ -3,37 +3,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
-  AlertCircle,
   ArrowLeft,
   BookCheck,
+  BookMarked,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
   ExternalLink,
+  FileDiff,
   ImagePlus,
+  Keyboard,
+  LayoutPanelLeft,
   Loader2,
   Pause,
   Play,
   RefreshCw,
-  RotateCcw,
-  RotateCw,
   Save,
+  ScrollText,
   Sparkles,
   Upload,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   publishDigitizationProjectAction,
   saveDigitizationPageAction,
 } from '@/app/admin/digitize/actions';
+import { AppearanceControl } from '@/components/ui/AppearanceControl';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import type { ApparatusNote } from '@/db/schema';
 import type { DigitizationPageRow, DigitizationProjectSummary } from '@/lib/dal/digitization';
 import {
   compressScanImageFile,
   splitPdfToWebpPages,
   type RenderedScanPage,
 } from '@/lib/digitization/pdf-splitter';
+import { composeUnifiedArabicText } from '@/lib/validators/digitization';
+import { ManuscriptDeepViewer } from './ManuscriptDeepViewer';
+import { TahqiqScholarDrawer, type ScholarDrawerTab } from './TahqiqScholarDrawer';
+import { TahqiqVirtualKeyboard } from './TahqiqVirtualKeyboard';
 
 interface DigitizeWorkspaceClientProps {
   initialProject: DigitizationProjectSummary;
@@ -42,19 +53,15 @@ interface DigitizeWorkspaceClientProps {
   visionModelLabel: string | null;
 }
 
-const PAGE_STATUS_META: Readonly<
-  Record<DigitizationPageRow['status'], { label: string; dot: string; badge: string }>
-> = {
-  queued: {
-    label: 'Antre OCR',
-    dot: 'bg-fg-muted/50',
-    badge: 'bg-surface-elevated text-fg-secondary',
-  },
-  processing: { label: 'Memproses', dot: 'bg-amber-400 animate-pulse', badge: 'bg-amber-100 text-amber-900' },
-  ocr_done: { label: 'Hasil OCR', dot: 'bg-sky-500', badge: 'bg-sky-100 text-sky-900' },
-  reviewed: { label: 'Tersahihkan', dot: 'bg-emerald-600', badge: 'bg-emerald-soft text-emerald-900' },
-  failed: { label: 'Gagal', dot: 'bg-red-500', badge: 'bg-red-100 text-red-800' },
+const PAGE_STATUS_DOT: Readonly<Record<DigitizationPageRow['status'], string>> = {
+  queued: 'bg-fg-muted/45',
+  processing: 'bg-amber-400 animate-pulse',
+  ocr_done: 'bg-sky-500',
+  reviewed: 'bg-emerald-600',
+  failed: 'bg-rose-500',
 };
+
+const QUICK_PEGON_CHIPS = ['چ', 'ڠ', 'ڤ', 'گ', 'ڽ', '﴿ ﴾', '« »', '[بياض]', '[كذا]', 'اهـ'] as const;
 
 export function DigitizeWorkspaceClient({
   initialProject,
@@ -67,48 +74,66 @@ export function DigitizeWorkspaceClient({
   const [pages, setPages] = useState<DigitizationPageRow[]>(initialPages);
   const [activePageId, setActivePageId] = useState<string | null>(initialPages[0]?.id ?? null);
 
-  // Editor form state (always updated inside explicit event handlers — never sync setState in useEffect)
+  // Editor state — Default is 1 long full-height RTL canvas!
   const firstPage = initialPages[0] ?? null;
+  const initialUnified = firstPage
+    ? (firstPage.unifiedTextAr ??
+        composeUnifiedArabicText({
+          headingAr: firstPage.headingAr,
+          matanAr: firstPage.matanAr,
+          syarahAr: firstPage.syarahAr,
+          footnotesAr: firstPage.footnotesAr,
+        }))
+    : '';
+
+  const [editorMode, setEditorMode] = useState<'unified' | 'structured'>('unified');
+  const [unifiedTextAr, setUnifiedTextAr] = useState(initialUnified);
   const [headingAr, setHeadingAr] = useState(firstPage?.headingAr ?? '');
   const [matanAr, setMatanAr] = useState(firstPage?.matanAr ?? '');
   const [syarahAr, setSyarahAr] = useState(firstPage?.syarahAr ?? '');
   const [footnotesAr, setFootnotesAr] = useState(firstPage?.footnotesAr ?? '');
+  const [catchwordAr, setCatchwordAr] = useState(firstPage?.catchwordAr ?? '');
+  const [apparatusNotes, setApparatusNotes] = useState<ApparatusNote[]>(
+    firstPage?.apparatusNotes ?? [],
+  );
   const [uncertainWords, setUncertainWords] = useState<string[]>(firstPage?.uncertainWords ?? []);
   const [isDirty, setIsDirty] = useState(false);
 
-  // Scan viewer controls
-  const [zoom, setZoom] = useState(1);
-  const [rotation, setRotation] = useState(0);
-  const [contrast, setContrast] = useState(110);
-  const [brightness, setBrightness] = useState(100);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    origX: 0,
-    origY: 0,
-  });
-
-  // Mobile view switch
+  // Studio workspace chrome state
+  const [fontSize, setFontSize] = useState(21);
+  const [filmstripOpen, setFilmstripOpen] = useState(false);
+  const [scholarDrawerTab, setScholarDrawerTab] = useState<ScholarDrawerTab | null>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'scan' | 'editor'>('scan');
+  const [selectedText, setSelectedText] = useState('');
 
-  // Upload & OCR queue state
-  const [uploadingState, setUploadingState] = useState<{ label: string; current: number; total: number } | null>(null);
+  // Async states
+  const [uploadingState, setUploadingState] = useState<{
+    label: string;
+    current: number;
+    total: number;
+  } | null>(null);
   const [queueRunning, setQueueRunning] = useState(false);
   const pauseRequestedRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [singleOcrBusy, setSingleOcrBusy] = useState(false);
+  const [cropOcrBusy, setCropOcrBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
-  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const unifiedTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const activePage = useMemo(
     () => pages.find((p) => p.id === activePageId) ?? pages[0] ?? null,
     [activePageId, pages],
+  );
+
+  const activeIndex = useMemo(
+    () => (activePage ? pages.findIndex((p) => p.id === activePage.id) : -1),
+    [activePage, pages],
   );
 
   const counts = useMemo(() => {
@@ -127,16 +152,71 @@ export function DigitizeWorkspaceClient({
 
   const loadPageIntoEditor = useCallback((page: DigitizationPageRow | null) => {
     setActivePageId(page?.id ?? null);
+    const unified = page
+      ? (page.unifiedTextAr ??
+          composeUnifiedArabicText({
+            headingAr: page.headingAr,
+            matanAr: page.matanAr,
+            syarahAr: page.syarahAr,
+            footnotesAr: page.footnotesAr,
+          }))
+      : '';
+    setUnifiedTextAr(unified);
     setHeadingAr(page?.headingAr ?? '');
     setMatanAr(page?.matanAr ?? '');
     setSyarahAr(page?.syarahAr ?? '');
     setFootnotesAr(page?.footnotesAr ?? '');
+    setCatchwordAr(page?.catchwordAr ?? '');
+    setApparatusNotes(page?.apparatusNotes ?? []);
     setUncertainWords(page?.uncertainWords ?? []);
+    setSelectedText('');
     setIsDirty(false);
-    setPan({ x: 0, y: 0 });
   }, []);
 
-  const uploadSingleRenderedPage = async (rendered: RenderedScanPage): Promise<DigitizationPageRow | null> => {
+  const insertAtCursor = useCallback((snippet: string) => {
+    const el = unifiedTextareaRef.current;
+    if (!el || editorMode !== 'unified') {
+      setUnifiedTextAr((prev) => `${prev}${snippet}`);
+      setSyarahAr((prev) => `${prev}${snippet}`);
+      setIsDirty(true);
+      return;
+    }
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    const nextVal = `${el.value.slice(0, start)}${snippet}${el.value.slice(end)}`;
+    setUnifiedTextAr(nextVal);
+    setSyarahAr(nextVal);
+    setIsDirty(true);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }, [editorMode]);
+
+  const uploadSingleRenderedPage = async (
+    rendered: RenderedScanPage,
+  ): Promise<DigitizationPageRow | null> => {
+    // Hybrid upload: prefer Local Storage endpoint when R2 isn't configured, or R2 presign when ready
+    if (!isR2Ready) {
+      const fd = new FormData();
+      fd.append('projectId', project.id);
+      fd.append('pageNumber', String(rendered.pageNumber));
+      fd.append('file', rendered.blob, `page-${rendered.pageNumber}.webp`);
+      const res = await fetch('/api/digitize/upload/local', {
+        method: 'POST',
+        body: fd,
+      });
+      const json = (await res.json()) as {
+        page?: DigitizationPageRow | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error ?? `Gagal mengunggah halaman ${rendered.pageNumber}.`);
+      }
+      return json.page ?? null;
+    }
+
     const presignRes = await fetch('/api/digitize/upload/presign', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -179,10 +259,10 @@ export function DigitizeWorkspaceClient({
       page?: DigitizationPageRow | null;
       error?: string;
     };
-    if (!confirmRes.ok || !confirm.page) {
-      throw new Error(confirm.error ?? `Verifikasi magic bytes halaman ${rendered.pageNumber} gagal.`);
+    if (!confirmRes.ok) {
+      throw new Error(confirm.error ?? `Validasi halaman ${rendered.pageNumber} ditolak.`);
     }
-    return confirm.page;
+    return confirm.page ?? null;
   };
 
   async function handlePdfUpload(e: React.ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -190,84 +270,70 @@ export function DigitizeWorkspaceClient({
     e.target.value = '';
     if (!file) return;
 
-    setFeedback(null);
-    const nextPageNum = pages.reduce((max, p) => Math.max(max, p.pageNumber), 0) + 1;
-
     try {
-      setUploadingState({ label: 'Memecah PDF di browser…', current: 0, total: 1 });
-      const renderedPages = await splitPdfToWebpPages(file, nextPageNum, (cur, total) => {
-        setUploadingState({ label: 'Merender halaman PDF ke WebP…', current: cur, total });
-      });
+      const nextStart = pages.reduce((max, p) => Math.max(max, p.pageNumber), 0) + 1;
+      setUploadingState({ label: 'Memecah PDF ke halaman WebP…', current: 0, total: 1 });
+      const renderedList = await splitPdfToWebpPages(file, nextStart, (current, total) =>
+        setUploadingState({ label: 'Merender halaman PDF…', current, total }),
+      );
 
-      const added: DigitizationPageRow[] = [];
-      for (let i = 0; i < renderedPages.length; i++) {
-        const rp = renderedPages[i];
-        if (!rp) continue;
+      const uploadedPages: DigitizationPageRow[] = [];
+      for (let i = 0; i < renderedList.length; i += 1) {
+        const item = renderedList[i]!;
         setUploadingState({
-          label: 'Mengunggah scan ke Cloudflare R2…',
+          label: 'Mengunggah scan halaman…',
           current: i + 1,
-          total: renderedPages.length,
+          total: renderedList.length,
         });
-        const uploaded = await uploadSingleRenderedPage(rp);
-        if (uploaded) added.push(uploaded);
+        const persisted = await uploadSingleRenderedPage(item);
+        if (persisted) uploadedPages.push(persisted);
       }
 
-      if (added.length > 0) {
-        setPages((prev) => {
-          const map = new Map(prev.map((x) => [x.id, x]));
-          for (const a of added) map.set(a.id, a);
-          return Array.from(map.values()).sort((a, b) => a.pageNumber - b.pageNumber);
-        });
-        if (!activePageId && added[0]) loadPageIntoEditor(added[0]);
-        setFeedback({ ok: true, message: `${added.length} halaman PDF berhasil dipecah & diunggah ke R2.` });
-      }
-    } catch (err: unknown) {
-      setFeedback({
-        ok: false,
-        message: err instanceof Error ? err.message : 'Gagal memproses file PDF.',
+      setPages((prev) => {
+        const map = new Map(prev.map((p) => [p.pageNumber, p]));
+        for (const p of uploadedPages) map.set(p.pageNumber, p);
+        const sorted = Array.from(map.values()).sort((a, b) => a.pageNumber - b.pageNumber);
+        if (!activePageId && sorted[0]) loadPageIntoEditor(sorted[0]);
+        return sorted;
       });
+      toast.success(`${uploadedPages.length} halaman PDF berhasil diunggah & siap OCR.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memproses file PDF.');
     } finally {
       setUploadingState(null);
     }
   }
 
-  async function handleBatchImageUpload(e: React.ChangeEvent<HTMLInputElement>): Promise<void> {
-    const files = e.target.files ? Array.from(e.target.files) : [];
+  async function handleImageFilesUpload(e: React.ChangeEvent<HTMLInputElement>): Promise<void> {
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (files.length === 0) return;
 
-    setFeedback(null);
-    const startPageNum = pages.reduce((max, p) => Math.max(max, p.pageNumber), 0) + 1;
-
     try {
-      const added: DigitizationPageRow[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (!file) continue;
+      const startNum = pages.reduce((max, p) => Math.max(max, p.pageNumber), 0) + 1;
+      const uploadedPages: DigitizationPageRow[] = [];
+
+      for (let i = 0; i < files.length; i += 1) {
         setUploadingState({
-          label: 'Mengompresi & mengunggah foto scan…',
+          label: 'Mengompresi & mengunggah foto…',
           current: i + 1,
           total: files.length,
         });
-        const compressed = await compressScanImageFile(file, startPageNum + i);
-        const uploaded = await uploadSingleRenderedPage(compressed);
-        if (uploaded) added.push(uploaded);
+        const rendered = await compressScanImageFile(files[i]!, startNum + i);
+        const persisted = await uploadSingleRenderedPage(rendered);
+        if (persisted) uploadedPages.push(persisted);
       }
 
-      if (added.length > 0) {
-        setPages((prev) => {
-          const map = new Map(prev.map((x) => [x.id, x]));
-          for (const a of added) map.set(a.id, a);
-          return Array.from(map.values()).sort((a, b) => a.pageNumber - b.pageNumber);
-        });
-        if (!activePageId && added[0]) loadPageIntoEditor(added[0]);
-        setFeedback({ ok: true, message: `${added.length} gambar scan berhasil diunggah ke R2.` });
-      }
-    } catch (err: unknown) {
-      setFeedback({
-        ok: false,
-        message: err instanceof Error ? err.message : 'Gagal mengunggah gambar scan.',
+      setPages((prev) => {
+        const map = new Map(prev.map((p) => [p.pageNumber, p]));
+        for (const p of uploadedPages) map.set(p.pageNumber, p);
+        const sorted = Array.from(map.values()).sort((a, b) => a.pageNumber - b.pageNumber);
+        if (!activePageId && sorted[0]) loadPageIntoEditor(sorted[0]);
+        return sorted;
       });
+      toast.success(`${uploadedPages.length} foto halaman berhasil diunggah.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengunggah gambar scan.');
     } finally {
       setUploadingState(null);
     }
@@ -278,710 +344,899 @@ export function DigitizeWorkspaceClient({
       setPages((prev) =>
         prev.map((p) => (p.id === pageId ? { ...p, status: 'processing', errorMessage: null } : p)),
       );
-      try {
-        const res = await fetch('/api/digitize/ocr', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pageId }),
-        });
-        const json = (await res.json()) as {
-          page?: DigitizationPageRow | null;
-          error?: string;
-        };
-        if (!res.ok || !json.page) {
-          const errMsg = json.error ?? 'OCR gagal.';
-          setPages((prev) =>
-            prev.map((p) =>
-              p.id === pageId ? { ...p, status: 'failed', errorMessage: errMsg } : p,
-            ),
-          );
-          return null;
-        }
-        const updated = json.page;
-        setPages((prev) => prev.map((p) => (p.id === pageId ? updated : p)));
-        if (activePageId === pageId) {
-          loadPageIntoEditor(updated);
-        }
-        return updated;
-      } catch (err: unknown) {
-        const errMsg = err instanceof Error ? err.message : 'Koneksi OCR gagal.';
+      const res = await fetch('/api/digitize/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageId }),
+      });
+      const json = (await res.json()) as { page?: DigitizationPageRow; error?: string };
+      if (!res.ok || !json.page) {
+        const msg = json.error ?? 'Vision OCR gagal memproses halaman.';
         setPages((prev) =>
-          prev.map((p) => (p.id === pageId ? { ...p, status: 'failed', errorMessage: errMsg } : p)),
+          prev.map((p) => (p.id === pageId ? { ...p, status: 'failed', errorMessage: msg } : p)),
         );
-        return null;
+        throw new Error(msg);
       }
+
+      const updated = json.page;
+      setPages((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      if (activePage?.id === updated.id) {
+        loadPageIntoEditor(updated);
+      }
+      return updated;
     },
-    [activePageId, loadPageIntoEditor],
+    [activePage?.id, loadPageIntoEditor],
   );
 
-  async function handleRunBatchOcr(onlyFailed = false): Promise<void> {
-    if (queueRunning) {
-      pauseRequestedRef.current = true;
-      return;
+  async function handleRunSingleOcr(): Promise<void> {
+    if (!activePage) return;
+    setSingleOcrBusy(true);
+    try {
+      await runOcrForPage(activePage.id);
+      toast.success(`OCR halaman ${activePage.pageNumber} selesai.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'OCR halaman gagal.');
+    } finally {
+      setSingleOcrBusy(false);
     }
+  }
 
-    const targets = pages.filter((p) =>
-      onlyFailed ? p.status === 'failed' : p.status === 'queued' || p.status === 'failed',
-    );
+  async function handleCropOcr(croppedDataUrl: string): Promise<void> {
+    if (!activePage) return;
+    setCropOcrBusy(true);
+    try {
+      const res = await fetch('/api/digitize/copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'crop_ocr',
+          projectId: project.id,
+          pageId: activePage.id,
+          scriptType: project.scriptType,
+          croppedImageDataUrl: croppedDataUrl,
+        }),
+      });
+      const json = (await res.json()) as { insertText?: string; error?: string };
+      if (!res.ok || !json.insertText) {
+        toast.error(json.error ?? 'OCR area potongan gagal.');
+        return;
+      }
+      insertAtCursor(`\n${json.insertText}\n`);
+      toast.success('Hasil Crop OCR berhasil disisipkan ke editor!');
+    } catch {
+      toast.error('Gagal memproses Crop OCR.');
+    } finally {
+      setCropOcrBusy(false);
+    }
+  }
+
+  async function handleBatchOcr(): Promise<void> {
+    const targets = pages.filter((p) => p.status === 'queued' || p.status === 'failed');
     if (targets.length === 0) {
-      setFeedback({ ok: true, message: 'Tidak ada halaman dalam antrean OCR.' });
+      toast.info('Semua halaman sudah diproses OCR.');
       return;
     }
-
-    setFeedback(null);
-    pauseRequestedRef.current = false;
     setQueueRunning(true);
+    pauseRequestedRef.current = false;
 
     let okCount = 0;
     let failCount = 0;
-
     for (const target of targets) {
-      if (pauseRequestedRef.current) {
-        setFeedback({ ok: true, message: `Antrean dijeda (${okCount} berhasil, ${failCount} gagal).` });
-        break;
+      if (pauseRequestedRef.current) break;
+      try {
+        await runOcrForPage(target.id);
+        okCount += 1;
+      } catch {
+        failCount += 1;
       }
-      const res = await runOcrForPage(target.id);
-      if (res) okCount += 1;
-      else failCount += 1;
-    }
-
-    if (!pauseRequestedRef.current) {
-      setFeedback({
-        ok: failCount === 0,
-        message: `Antrean OCR selesai: ${okCount} halaman berhasil, ${failCount} gagal.`,
-      });
     }
     setQueueRunning(false);
+    toast.success(`Batch OCR selesai: ${okCount} berhasil, ${failCount} gagal.`);
   }
 
-  const handleSave = useCallback(
-    async (targetStatus: 'ocr_done' | 'reviewed', advanceNext = false): Promise<void> => {
+  const handleSavePage = useCallback(
+    async (nextStatus: 'ocr_done' | 'reviewed', advanceNext = false): Promise<void> => {
       if (!activePage) return;
       setSaving(true);
-      setFeedback(null);
-
       try {
+        const finalUnified =
+          editorMode === 'unified'
+            ? unifiedTextAr
+            : composeUnifiedArabicText({ headingAr, matanAr, syarahAr, footnotesAr });
+        const finalSyarah = editorMode === 'unified' ? unifiedTextAr : syarahAr;
+
         const res = await saveDigitizationPageAction({
           pageId: activePage.id,
           headingAr: headingAr.trim() || null,
           matanAr: matanAr.trim() || null,
-          syarahAr: syarahAr.trim() || null,
+          syarahAr: finalSyarah.trim() || null,
           footnotesAr: footnotesAr.trim() || null,
+          unifiedTextAr: finalUnified.trim() || null,
+          catchwordAr: catchwordAr.trim() || null,
+          apparatusNotes,
           uncertainWords,
-          status: targetStatus,
+          status: nextStatus,
         });
 
         if (!res.ok) {
-          setFeedback(res);
+          toast.error(res.message);
           return;
         }
 
-        const nextPages = pages.map((p) =>
-          p.id === activePage.id
-            ? {
-                ...p,
-                headingAr: headingAr.trim() || null,
-                matanAr: matanAr.trim() || null,
-                syarahAr: syarahAr.trim() || null,
-                footnotesAr: footnotesAr.trim() || null,
-                uncertainWords,
-                status: targetStatus,
-              }
-            : p,
-        );
-        setPages(nextPages);
-        setIsDirty(false);
-        setFeedback(res);
+        const updatedPage: DigitizationPageRow = {
+          ...activePage,
+          headingAr: headingAr.trim() || null,
+          matanAr: matanAr.trim() || null,
+          syarahAr: finalSyarah.trim() || null,
+          footnotesAr: footnotesAr.trim() || null,
+          unifiedTextAr: finalUnified.trim() || null,
+          catchwordAr: catchwordAr.trim() || null,
+          apparatusNotes,
+          uncertainWords,
+          status: nextStatus,
+          errorMessage: null,
+        };
 
-        if (advanceNext) {
-          const idx = nextPages.findIndex((p) => p.id === activePage.id);
-          const next = nextPages[idx + 1];
-          if (next) loadPageIntoEditor(next);
+        setPages((prev) => prev.map((p) => (p.id === updatedPage.id ? updatedPage : p)));
+        setIsDirty(false);
+        toast.success(res.message);
+
+        if (advanceNext && activeIndex >= 0 && activeIndex < pages.length - 1) {
+          loadPageIntoEditor(pages[activeIndex + 1] ?? null);
         }
       } finally {
         setSaving(false);
       }
     },
-    [activePage, footnotesAr, headingAr, loadPageIntoEditor, matanAr, pages, syarahAr, uncertainWords],
+    [
+      activeIndex,
+      activePage,
+      apparatusNotes,
+      catchwordAr,
+      editorMode,
+      footnotesAr,
+      headingAr,
+      loadPageIntoEditor,
+      matanAr,
+      pages,
+      syarahAr,
+      uncertainWords,
+      unifiedTextAr,
+    ],
   );
 
-  async function handleReOcrCurrent(): Promise<void> {
-    if (!activePage) return;
-    setSingleOcrBusy(true);
-    setFeedback(null);
-    const updated = await runOcrForPage(activePage.id);
-    if (updated) {
-      loadPageIntoEditor(updated);
-      setFeedback({ ok: true, message: `Halaman ${activePage.pageNumber} selesai di-OCR ulang.` });
-    } else {
-      setFeedback({ ok: false, message: 'Gagal menjalankan OCR ulang. Periksa konfigurasi Vision AI.' });
-    }
-    setSingleOcrBusy(false);
-  }
+  // Keyboard shortcuts: Ctrl/Cmd+S (save draft) & Ctrl/Cmd+Enter (mark reviewed & next page)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSavePage('ocr_done', false);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        void handleSavePage('reviewed', true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSavePage]);
 
-  async function confirmPublish(): Promise<void> {
+  async function executePublish(): Promise<void> {
+    setPublishConfirmOpen(false);
     setPublishing(true);
-    setFeedback(null);
     try {
       const res = await publishDigitizationProjectAction(project.id);
-      setFeedback(res);
-      if (res.ok) {
+      if (res.ok && res.slug) {
+        setProject((prev) => ({ ...prev, status: 'published', publishedBookSlug: res.slug ?? null }));
         toast.success(res.message);
-        if (res.slug) {
-          setProject((prev) => ({
-            ...prev,
-            status: 'published',
-            publishedBookSlug: res.slug ?? prev.publishedBookSlug,
-          }));
-          router.refresh();
-        }
+        router.refresh();
       } else {
         toast.error(res.message);
       }
     } finally {
       setPublishing(false);
-      setPublishConfirmOpen(false);
     }
   }
 
-  // Keyboard shortcuts: Ctrl/Cmd+S (save draft), Ctrl/Cmd+Enter (mark reviewed & next)
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent): void {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        void handleSave('ocr_done', false);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        void handleSave('reviewed', true);
-      }
+  function handleHighlightUncertainWord(word: string): void {
+    const el = unifiedTextareaRef.current;
+    if (!el) return;
+    const idx = el.value.indexOf(word);
+    if (idx === -1) {
+      toast.info(`Kata "${word}" tidak ditemukan di teks saat ini.`);
+      return;
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSave]);
+    el.focus();
+    el.setSelectionRange(idx, idx + word.length);
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Studio Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
-        <div className="flex min-w-0 items-center gap-3">
+    <div className="fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-canvas text-fg">
+      {/* Hidden File Inputs */}
+      <input
+        ref={pdfInputRef}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        onChange={(e) => void handlePdfUpload(e)}
+      />
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        className="hidden"
+        onChange={(e) => void handleImageFilesUpload(e)}
+      />
+
+      {/* SLIM 48px TOP STUDIO COMMAND BAR */}
+      <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 text-xs shadow-xs">
+        {/* Left: Back + Title + Filmstrip Toggle */}
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/admin/digitize"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-fg hover:bg-surface-elevated"
-            aria-label="Kembali ke daftar proyek"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-soft text-fg transition hover:border-brand hover:text-brand"
+            title="Kembali ke daftar proyek digitalisasi"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setFilmstripOpen((v) => !v)}
+            title="Tampilkan / sembunyikan daftar halaman"
+            className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition ${
+              filmstripOpen
+                ? 'border-brand bg-brand-soft text-brand'
+                : 'border-line bg-surface-soft text-fg-secondary hover:text-fg'
+            }`}
+          >
+            <LayoutPanelLeft className="h-4 w-4" />
+          </button>
+
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-serif truncate text-xl font-semibold text-fg">
+            <div className="flex items-center gap-1.5">
+              <span className="font-serif truncate text-sm font-semibold text-fg">
                 {project.titleLatin}
-              </h1>
-              <span className="rounded-full bg-surface-elevated px-2 py-0.5 text-[10px] font-semibold uppercase text-fg-muted">
+              </span>
+              <span className="hidden rounded-full bg-brand-soft px-2 py-0.5 text-[9.5px] font-bold text-brand uppercase sm:inline">
                 {project.scriptType}
               </span>
             </div>
-            <p className="text-[11px] text-fg-muted">
-              {counts.total} hlm · {counts.queued} antre · {counts.ocrDone} hasil OCR ·{' '}
-              <strong className="text-brand">{counts.reviewed} tersahihkan</strong>
-              {counts.failed > 0 ? (
-                <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
-                  · {counts.failed} gagal
-                </span>
-              ) : null}
+            <p className="hidden truncate text-[10px] text-fg-muted md:block">
+              {counts.reviewed}/{counts.total} sahih · {isR2Ready ? 'R2' : 'Lokal'} ·{' '}
+              {visionModelLabel ?? 'AI belum aktif'}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {/* Hidden file inputs */}
-          <input
-            ref={pdfInputRef}
-            type="file"
-            accept="application/pdf"
-            className="hidden"
-            onChange={(e) => void handlePdfUpload(e)}
-          />
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            className="hidden"
-            onChange={(e) => void handleBatchImageUpload(e)}
-          />
-
+        {/* Center: Clean Page Navigator */}
+        <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface-soft px-1.5 py-0.5">
           <button
             type="button"
-            disabled={!isR2Ready || Boolean(uploadingState)}
+            disabled={activeIndex <= 0}
+            onClick={() => loadPageIntoEditor(pages[activeIndex - 1] ?? null)}
+            aria-label="Halaman sebelumnya"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-surface-elevated disabled:opacity-30"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="min-w-[68px] text-center font-mono text-[11px] font-bold text-fg">
+            {activePage ? `Hal ${activePage.pageNumber}/${counts.total}` : '0 Hal'}
+          </span>
+          <button
+            type="button"
+            disabled={activeIndex < 0 || activeIndex >= pages.length - 1}
+            onClick={() => loadPageIntoEditor(pages[activeIndex + 1] ?? null)}
+            aria-label="Halaman berikutnya"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-surface-elevated disabled:opacity-30"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Right: Upload, Batch OCR, Scholar Tools, Export, Publish */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            disabled={uploadingState !== null}
             onClick={() => pdfInputRef.current?.click()}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3 font-semibold text-fg hover:border-accent-gold disabled:opacity-45"
+            title="Unggah file PDF kitab scan"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 text-[11px] font-semibold text-fg transition hover:border-brand disabled:opacity-50"
           >
-            <Upload className="h-3.5 w-3.5" />
-            Upload PDF
+            <Upload className="h-3.5 w-3.5 text-brand" />
+            <span className="hidden lg:inline">PDF</span>
           </button>
 
           <button
             type="button"
-            disabled={!isR2Ready || Boolean(uploadingState)}
+            disabled={uploadingState !== null}
             onClick={() => imageInputRef.current?.click()}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3 font-semibold text-fg hover:border-accent-gold disabled:opacity-45"
+            title="Unggah foto halaman (JPG/PNG/WebP)"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 text-[11px] font-semibold text-fg transition hover:border-brand disabled:opacity-50"
           >
-            <ImagePlus className="h-3.5 w-3.5" />
-            Upload Scan
+            <ImagePlus className="h-3.5 w-3.5 text-brand" />
+            <span className="hidden lg:inline">Foto</span>
           </button>
 
-          <button
-            type="button"
-            disabled={!visionModelLabel || !isR2Ready || counts.total === 0}
-            onClick={() => void handleRunBatchOcr(false)}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 font-semibold transition disabled:opacity-45 ${
-              queueRunning
-                ? 'bg-amber-600 text-white hover:bg-amber-700'
-                : 'bg-gold-500 text-emerald-950 hover:bg-gold-400'
-            }`}
-          >
-            {queueRunning ? (
-              <>
-                <Pause className="h-3.5 w-3.5" />
-                Jeda OCR
-              </>
-            ) : (
-              <>
-                <Play className="h-3.5 w-3.5" />
-                Jalankan OCR
-              </>
-            )}
-          </button>
-
-          {counts.failed > 0 && !queueRunning ? (
+          {queueRunning ? (
             <button
               type="button"
-              onClick={() => void handleRunBatchOcr(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 font-semibold text-red-800 hover:bg-red-100"
+              onClick={() => {
+                pauseRequestedRef.current = true;
+              }}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-amber-500 px-2.5 text-[11px] font-bold text-white"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry ({counts.failed})
+              <Pause className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Jeda OCR</span>
             </button>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              disabled={counts.queued + counts.failed === 0}
+              onClick={() => void handleBatchOcr()}
+              title="Jalankan antrean Vision OCR untuk halaman yang belum diproses"
+              className="hidden h-8 cursor-pointer items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-2.5 text-[11px] font-bold text-fg transition hover:bg-gold-400/30 disabled:opacity-40 md:inline-flex"
+            >
+              <Play className="h-3.5 w-3.5 text-accent-gold" />
+              <span>Batch OCR ({counts.queued + counts.failed})</span>
+            </button>
+          )}
+
+          {/* Export Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setExportMenuOpen((v) => !v)}
+              title="Ekspor edisi tahqiq (TEI-XML / Markdown / Cetak)"
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 text-[11px] font-semibold text-fg hover:border-line-strong"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Ekspor</span>
+            </button>
+            {exportMenuOpen ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="Tutup menu ekspor"
+                  className="fixed inset-0 z-40 cursor-default"
+                  onClick={() => setExportMenuOpen(false)}
+                />
+                <div className="absolute right-0 z-50 mt-1.5 w-48 rounded-xl border border-line bg-surface p-1 text-xs shadow-2xl">
+                  <a
+                    href={`/api/digitize/export?projectId=${project.id}&format=tei`}
+                    onClick={() => setExportMenuOpen(false)}
+                    className="block rounded-lg px-3 py-2 font-medium text-fg hover:bg-surface-elevated"
+                  >
+                    TEI-XML P5 (Standar Filologi)
+                  </a>
+                  <a
+                    href={`/api/digitize/export?projectId=${project.id}&format=md`}
+                    onClick={() => setExportMenuOpen(false)}
+                    className="block rounded-lg px-3 py-2 font-medium text-fg hover:bg-surface-elevated"
+                  >
+                    Markdown + Hasyiyah (.md)
+                  </a>
+                  <a
+                    href={`/api/digitize/export?projectId=${project.id}&format=html`}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setExportMenuOpen(false)}
+                    className="block rounded-lg px-3 py-2 font-medium text-fg hover:bg-surface-elevated"
+                  >
+                    Pratinjau Cetak Kitab (PDF)
+                  </a>
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          {/* Toggle Scholar Drawer (AI & MCP / Apparatus / Kodikologi / Diff) */}
+          <button
+            type="button"
+            onClick={() => setScholarDrawerTab((prev) => (prev ? null : 'ai'))}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+              scholarDrawerTab
+                ? 'border-brand bg-brand text-brand-fg'
+                : 'border-line bg-surface-soft text-fg hover:border-brand hover:text-brand'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Asisten Tahqiq</span>
+          </button>
 
           <button
             type="button"
-            disabled={publishing || counts.total === 0}
+            disabled={publishing}
             onClick={() => setPublishConfirmOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-45"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-brand px-3 text-[11px] font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover disabled:opacity-50"
           >
-            {publishing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <BookCheck className="h-3.5 w-3.5" />
-            )}
-            Terbitkan ke Maktabah
+            <BookCheck className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{publishing ? 'Menerbitkan…' : 'Terbitkan'}</span>
           </button>
 
           {project.publishedBookSlug ? (
             <Link
               href={`/kitab/${project.publishedBookSlug}`}
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-emerald-700 px-3 font-semibold text-emerald-900 hover:bg-emerald-soft/60"
+              target="_blank"
+              title="Buka kitab terbit di Reader"
+              className="hidden h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-soft text-brand hover:border-brand xl:inline-flex"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              Lihat Kitab
             </Link>
           ) : null}
-        </div>
-      </div>
 
-      {/* Upload Progress Banner */}
+          <div className="hidden items-center gap-1 md:flex">
+            <AppearanceControl className="h-8 w-8 rounded-lg" />
+            <ThemeToggle className="h-8 w-8 rounded-lg" />
+          </div>
+        </div>
+      </header>
+
+      {/* Progress Strip when uploading PDF/Images */}
       {uploadingState ? (
-        <div className="rounded-xl border border-gold-400/50 bg-accent-gold-soft px-4 py-3 text-xs text-fg">
-          <div className="mb-1.5 flex items-center justify-between font-semibold">
-            <span className="inline-flex items-center gap-2">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              {uploadingState.label}
-            </span>
-            <span className="tabular-nums">
-              {uploadingState.current}/{uploadingState.total}
-            </span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-surface">
-            <div
-              className="h-full rounded-full bg-emerald-800 transition-all"
-              style={{
-                width: `${Math.round((uploadingState.current / Math.max(1, uploadingState.total)) * 100)}%`,
-              }}
-            />
-          </div>
+        <div className="flex shrink-0 items-center justify-between bg-brand px-4 py-1.5 text-xs font-medium text-brand-fg">
+          <span className="inline-flex items-center gap-2">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            {uploadingState.label}
+          </span>
+          <span className="font-mono">
+            {uploadingState.current} / {uploadingState.total}
+          </span>
         </div>
       ) : null}
 
-      {feedback ? (
-        <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs font-medium ${
-            feedback.ok
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-              : 'border-red-300 bg-red-50 text-red-800'
+      {/* Mobile Pane Switcher */}
+      <div className="grid grid-cols-2 border-b border-line bg-surface-soft p-1 text-xs md:hidden">
+        <button
+          type="button"
+          onClick={() => setMobilePane('scan')}
+          className={`rounded-lg py-1.5 font-semibold ${
+            mobilePane === 'scan' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
           }`}
         >
-          <span>{feedback.message}</span>
-        </div>
-      ) : null}
+          Gambar Manuskrip
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('editor')}
+          className={`rounded-lg py-1.5 font-semibold ${
+            mobilePane === 'editor' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
+          }`}
+        >
+          Teks Tahqiq
+        </button>
+      </div>
 
-      {/* Filmstrip Page Rail */}
-      {pages.length > 0 ? (
-        <div className="flex gap-2 overflow-x-auto rounded-xl border border-line bg-surface-soft p-2.5">
-          {pages.map((p) => {
-            const st = PAGE_STATUS_META[p.status];
-            const selected = activePage?.id === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => loadPageIntoEditor(p)}
-                className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  selected
-                    ? 'border-brand bg-brand text-brand-fg shadow-xs'
-                    : 'border-line bg-surface text-fg-secondary hover:border-line-strong'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${st.dot}`} />
-                <span>Hlm {p.pageNumber}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {/* Empty State or Split-Screen Workspace */}
-      {!activePage ? (
-        <div className="rounded-2xl border border-dashed border-line bg-surface p-14 text-center">
-          <Upload className="mx-auto mb-3 h-10 w-10 text-fg-muted opacity-50" />
-          <h2 className="font-serif text-xl font-semibold text-fg">
-            Unggah Scan Kitab Pertama
-          </h2>
-          <p className="mx-auto mt-1.5 max-w-md text-xs text-fg-muted">
-            Pilih file <strong>PDF multi-halaman</strong> (otomatis dipecah menjadi gambar WebP di
-            browser agar VPS tetap ringan) atau unggah <strong>banyak foto scan sekaligus</strong>.
-          </p>
-        </div>
-      ) : (
-        <>
-          {/* Mobile pane toggle */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-soft p-1 text-xs font-semibold lg:hidden">
-            <button
-              type="button"
-              onClick={() => setMobilePane('scan')}
-              className={`cursor-pointer rounded-lg py-2 ${mobilePane === 'scan' ? 'bg-brand text-brand-fg' : 'text-fg-secondary'}`}
-            >
-              Scan Asli (Hlm {activePage.pageNumber})
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobilePane('editor')}
-              className={`cursor-pointer rounded-lg py-2 ${mobilePane === 'editor' ? 'bg-brand text-brand-fg' : 'text-fg-secondary'}`}
-            >
-              Editor Pentashihan
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* LEFT: Scan Viewer (Zoom, Pan, Rotate, Contrast, Brightness) */}
-            <section
-              className={`flex flex-col overflow-hidden rounded-2xl border border-line bg-[#1a1d1b] shadow-sm ${
-                mobilePane === 'editor' ? 'hidden lg:flex' : 'flex'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#121614] px-3 py-2 text-[11px] text-parchment-50">
-                <div className="flex items-center gap-1">
+      {/* MAIN STUDIO WORKSPACE BODY */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Optional Collapsible Left Filmstrip Rail */}
+        {filmstripOpen ? (
+          <aside className="flex h-full w-44 shrink-0 flex-col border-r border-line bg-surface-soft">
+            <div className="border-b border-line px-3 py-2 text-[10.5px] font-bold tracking-wider text-fg-muted uppercase">
+              Halaman ({counts.total})
+            </div>
+            <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
+              {pages.map((p) => {
+                const active = activePage?.id === p.id;
+                return (
                   <button
+                    key={p.id}
                     type="button"
-                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded border border-white/15 hover:bg-white/10"
-                    aria-label="Perkecil scan"
+                    onClick={() => loadPageIntoEditor(p)}
+                    className={`flex w-full cursor-pointer items-center gap-2 rounded-xl border p-1.5 text-left transition ${
+                      active
+                        ? 'border-brand bg-brand-soft text-brand shadow-xs'
+                        : 'border-line bg-surface hover:border-line-strong'
+                    }`}
                   >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="min-w-[42px] text-center font-mono">
-                    {Math.round(zoom * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(3, Number((z + 0.15).toFixed(2))))}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded border border-white/15 hover:bg-white/10"
-                    aria-label="Perbesar scan"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRotation((r) => (r + 90) % 360)}
-                    title="Putar 90°"
-                    className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded border border-white/15 hover:bg-white/10"
-                  >
-                    <RotateCw className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setZoom(1);
-                      setRotation(0);
-                      setContrast(110);
-                      setBrightness(100);
-                      setPan({ x: 0, y: 0 });
-                    }}
-                    title="Reset tampilan scan"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded border border-white/15 hover:bg-white/10"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-1.5">
-                    <span className="opacity-75">Kontras</span>
-                    <input
-                      type="range"
-                      min={50}
-                      max={200}
-                      value={contrast}
-                      onChange={(e) => setContrast(Number(e.target.value))}
-                      className="w-16 accent-[#d4b062]"
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.imageUrl}
+                      alt={`Scan halaman ${p.pageNumber}`}
+                      className="h-12 w-9 shrink-0 rounded border border-line object-cover"
                     />
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <span className="opacity-75">Cahaya</span>
-                    <input
-                      type="range"
-                      min={60}
-                      max={160}
-                      value={brightness}
-                      onChange={(e) => setBrightness(Number(e.target.value))}
-                      className="w-16 accent-[#d4b062]"
-                    />
-                  </label>
-                </div>
-              </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono text-xs font-bold">Hal {p.pageNumber}</p>
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-fg-muted">
+                        <span className={`h-2 w-2 rounded-full ${PAGE_STATUS_DOT[p.status]}`} />
+                        {p.status}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        ) : null}
 
-              <div
-                className="relative flex h-[560px] cursor-grab items-center justify-center overflow-hidden active:cursor-grabbing lg:h-[680px]"
-                onPointerDown={(e) => {
-                  dragRef.current = {
-                    active: true,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    origX: pan.x,
-                    origY: pan.y,
-                  };
-                }}
-                onPointerMove={(e) => {
-                  if (!dragRef.current.active) return;
-                  setPan({
-                    x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
-                    y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
-                  });
-                }}
-                onPointerUp={() => {
-                  dragRef.current.active = false;
-                }}
-                onPointerLeave={() => {
-                  dragRef.current.active = false;
-                }}
-              >
-                {/* Using standard img here because R2 signed/dynamic URLs carry arbitrary aspect ratios and CSS pan/zoom filters */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={activePage.imageUrl}
-                  alt={`Scan halaman ${activePage.pageNumber}`}
-                  draggable={false}
-                  style={{
-                    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`,
-                    filter: `contrast(${contrast}%) brightness(${brightness}%)`,
-                  }}
-                  className="max-h-full max-w-full select-none object-contain transition-transform duration-75"
-                />
-              </div>
-            </section>
+        {/* RESIZABLE 2-PANE STUDIO (Desktop md+) */}
+        <div className="hidden min-h-0 flex-1 md:flex">
+          <Group orientation="horizontal" id="nt-tahqiq-studio-split">
+            {/* LEFT PANEL: Deep-Zoom Manuscript Lab */}
+            <Panel defaultSize={48} minSize={26}>
+              <ManuscriptDeepViewer
+                imageUrl={activePage?.imageUrl ?? null}
+                pageNumber={activePage?.pageNumber ?? null}
+                cropBusy={cropOcrBusy}
+                onCropOcr={(dataUrl) => void handleCropOcr(dataUrl)}
+              />
+            </Panel>
 
-            {/* RIGHT: RTL Pentashihan Editor */}
-            <section
-              className={`flex flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5 ${
-                mobilePane === 'scan' ? 'hidden lg:flex' : 'flex'
-              }`}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${PAGE_STATUS_META[activePage.status].badge}`}
-                  >
-                    {PAGE_STATUS_META[activePage.status].label}
-                  </span>
-                  {activePage.ocrModelUsed ? (
-                    <span className="font-mono text-[10.5px] text-fg-muted">
-                      {activePage.ocrModelUsed}
-                    </span>
-                  ) : null}
-                  {isDirty ? (
-                    <span className="text-[10.5px] font-semibold text-amber-600 dark:text-amber-400">
-                      • Belum disimpan
-                    </span>
-                  ) : null}
-                </div>
+            <Separator className="group relative w-1.5 cursor-col-resize bg-line transition-colors hover:bg-brand">
+              <div className="absolute top-1/2 left-1/2 h-10 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg-muted/40 group-hover:bg-brand-fg" />
+            </Separator>
 
-                <button
-                  type="button"
-                  disabled={singleOcrBusy || queueRunning || !visionModelLabel || !isR2Ready}
-                  onClick={() => void handleReOcrCurrent()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3 text-[11px] font-semibold text-fg hover:border-accent-gold disabled:opacity-45"
-                >
-                  {singleOcrBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5 text-gold-600" />
-                  )}
-                  Re-OCR Halaman Ini
-                </button>
-              </div>
+            {/* RIGHT PANEL: Full-Height Long-Form RTL Transcription & Tahqiq Editor */}
+            <Panel defaultSize={52} minSize={32}>
+              <div className="flex h-full flex-col bg-surface">
+                {/* Clean Editor Sub-Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-soft px-3 py-1.5 text-xs">
+                  <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode('unified')}
+                      className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                        editorMode === 'unified'
+                          ? 'bg-brand text-brand-fg'
+                          : 'text-fg-muted hover:text-fg'
+                      }`}
+                    >
+                      Naskah Penuh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode('structured')}
+                      className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                        editorMode === 'structured'
+                          ? 'bg-brand text-brand-fg'
+                          : 'text-fg-muted hover:text-fg'
+                      }`}
+                    >
+                      Matan · Syarah
+                    </button>
+                  </div>
 
-              {activePage.errorMessage ? (
-                <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{activePage.errorMessage}</span>
-                </div>
-              ) : null}
-
-              {/* Uncertain Words Review Pills */}
-              {uncertainWords.length > 0 ? (
-                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                  <p className="mb-1.5 font-semibold text-amber-950">
-                    Kata Ragu Hasil OCR ({uncertainWords.length}) — klik untuk tandai sudah dicek:
-                  </p>
-                  <div dir="rtl" className="flex flex-wrap gap-1.5">
-                    {uncertainWords.map((word, idx) => (
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex items-center rounded-lg border border-line bg-surface px-1">
                       <button
-                        key={`${word}-${idx}`}
                         type="button"
-                        onClick={() => {
-                          setUncertainWords((prev) => prev.filter((_, i) => i !== idx));
-                          setIsDirty(true);
-                        }}
-                        className="font-arab cursor-pointer rounded-full border border-amber-300/70 bg-surface px-2.5 py-0.5 text-sm text-fg hover:bg-amber-500/15"
+                        onClick={() => setFontSize((s) => Math.max(15, s - 2))}
+                        className="px-1.5 py-1 text-[10.5px] font-bold text-fg-secondary hover:text-fg"
                       >
-                        {word} ×
+                        A-
+                      </button>
+                      <span className="px-1 font-mono text-[10px] text-fg-muted">{fontSize}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFontSize((s) => Math.min(34, s + 2))}
+                        className="px-1.5 py-1 text-[10.5px] font-bold text-fg-secondary hover:text-fg"
+                      >
+                        A+
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setKeyboardOpen((v) => !v)}
+                      title="Keyboard Arab / Pegon / Jawi"
+                      className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition ${
+                        keyboardOpen
+                          ? 'border-brand bg-brand-soft text-brand'
+                          : 'border-line bg-surface text-fg-secondary hover:text-fg'
+                      }`}
+                    >
+                      <Keyboard className="h-3.5 w-3.5" />
+                      <span className="hidden lg:inline">Pegon</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!activePage || singleOcrBusy}
+                      onClick={() => void handleRunSingleOcr()}
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-2.5 text-[11px] font-bold text-fg transition hover:bg-gold-400/30 disabled:opacity-40"
+                    >
+                      {singleOcrBusy ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      OCR Hal Ini
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Pegon & Philology Chips Strip */}
+                <div className="flex flex-wrap items-center gap-1 border-b border-line bg-surface px-3 py-1.5">
+                  {QUICK_PEGON_CHIPS.map((sym) => (
+                    <button
+                      key={sym}
+                      type="button"
+                      onClick={() => insertAtCursor(sym)}
+                      className="font-arab cursor-pointer rounded-md border border-line bg-surface-soft px-2 py-0.5 text-sm font-semibold text-fg transition hover:border-brand hover:bg-brand-soft hover:text-brand"
+                    >
+                      {sym}
+                    </button>
+                  ))}
+
+                  <div className="ml-auto flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'ai', icon: Sparkles, label: 'Verifikasi MCP' },
+                        { id: 'apparatus', icon: BookMarked, label: `Apparatus (${apparatusNotes.length})` },
+                        { id: 'codicology', icon: ScrollText, label: 'Kodikologi' },
+                        { id: 'diff', icon: FileDiff, label: 'Diff' },
+                      ] as const
+                    ).map((btn) => {
+                      const Icon = btn.icon;
+                      return (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          onClick={() =>
+                            setScholarDrawerTab((prev) => (prev === btn.id ? null : btn.id))
+                          }
+                          className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[10.5px] font-semibold transition ${
+                            scholarDrawerTab === btn.id
+                              ? 'bg-brand text-brand-fg'
+                              : 'text-fg-muted hover:bg-surface-elevated hover:text-fg'
+                          }`}
+                        >
+                          <Icon className="h-3 w-3" />
+                          <span className="hidden xl:inline">{btn.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Uncertain Words Alert Bar (only when Vision AI flags blurry words) */}
+                {uncertainWords.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-amber-300/40 bg-amber-50/70 px-3 py-1.5 text-[11px] dark:bg-amber-500/10">
+                    <span className="font-bold text-amber-800 dark:text-amber-300">
+                      Kata Ragu OCR:
+                    </span>
+                    {uncertainWords.map((w, i) => (
+                      <button
+                        key={`${w}-${i}`}
+                        type="button"
+                        lang="ar"
+                        dir="rtl"
+                        onClick={() => {
+                          handleHighlightUncertainWord(w);
+                          setSelectedText(w);
+                          setScholarDrawerTab('ai');
+                        }}
+                        className="font-arab cursor-pointer rounded-full border border-amber-400/60 bg-surface px-2 py-0.5 text-xs font-semibold text-fg hover:border-brand"
+                      >
+                        {w}
                       </button>
                     ))}
                   </div>
-                </div>
-              ) : null}
+                ) : null}
 
-              <div className="flex-1 space-y-3 text-xs">
-                <div>
-                  <label className="mb-1 block font-semibold text-fg-secondary">
-                    Judul Bab / Fasal (otomatis masuk Fihris)
-                  </label>
-                  <input
-                    dir="rtl"
-                    lang="ar"
-                    value={headingAr}
-                    onChange={(e) => {
-                      setHeadingAr(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    placeholder="باب الطهارة"
-                    className="font-arab h-11 w-full rounded-lg border border-line bg-surface-soft px-3 text-right text-lg text-fg outline-none focus:border-brand"
-                  />
-                </div>
+                {/* FULL-HEIGHT EDITOR BODY */}
+                {editorMode === 'unified' ? (
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <textarea
+                      ref={unifiedTextareaRef}
+                      dir="rtl"
+                      lang="ar"
+                      value={unifiedTextAr}
+                      onChange={(e) => {
+                        setUnifiedTextAr(e.target.value);
+                        setSyarahAr(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      onSelect={(e) => {
+                        const target = e.currentTarget;
+                        const sel = target.value
+                          .slice(target.selectionStart, target.selectionEnd)
+                          .trim();
+                        if (sel) setSelectedText(sel);
+                      }}
+                      style={{ fontSize: `${fontSize}px`, lineHeight: 2.05 }}
+                      placeholder="Hasil OCR akan tampil di sini memanjang penuh dari atas ke bawah. Blok kalimat/hadis/kata buram lalu klik Verifikasi MCP untuk mengecek ke Shamela & Turath…"
+                      className="font-arab min-h-0 w-full flex-1 resize-none bg-surface px-6 py-5 text-fg outline-none placeholder:text-base placeholder:text-fg-muted/60"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+                    <label className="block font-semibold text-fg-secondary">
+                      Judul Bab / Fasal (opsional — otomatis menjadi Fihris)
+                      <input
+                        type="text"
+                        dir="rtl"
+                        lang="ar"
+                        value={headingAr}
+                        onChange={(e) => {
+                          setHeadingAr(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="font-arab mt-1 h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-lg text-fg outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block font-semibold text-fg-secondary">
+                      Matan (opsional)
+                      <textarea
+                        dir="rtl"
+                        lang="ar"
+                        value={matanAr}
+                        onChange={(e) => {
+                          setMatanAr(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="font-arab mt-1 h-28 w-full rounded-xl border border-line bg-surface-soft p-3 text-lg leading-[1.95] text-fg outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block font-semibold text-fg-secondary">
+                      Syarah / Teks Utama
+                      <textarea
+                        dir="rtl"
+                        lang="ar"
+                        value={syarahAr}
+                        onChange={(e) => {
+                          setSyarahAr(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="font-arab mt-1 h-64 w-full rounded-xl border border-line bg-surface-soft p-3 text-lg leading-[2.0] text-fg outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block font-semibold text-fg-secondary">
+                      Hasyiyah / Catatan Kaki Bawaan Scan
+                      <textarea
+                        dir="rtl"
+                        lang="ar"
+                        value={footnotesAr}
+                        onChange={(e) => {
+                          setFootnotesAr(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="font-arab mt-1 h-24 w-full rounded-xl border border-line bg-surface-soft p-3 text-base leading-[1.8] text-fg outline-none focus:border-brand"
+                      />
+                    </label>
+                  </div>
+                )}
 
-                <div>
-                  <label className="mb-1 block font-semibold text-fg-secondary">
-                    Blok Matan (opsional)
-                  </label>
-                  <textarea
-                    dir="rtl"
-                    lang="ar"
-                    rows={3}
-                    value={matanAr}
-                    onChange={(e) => {
-                      setMatanAr(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    placeholder="Teks matan terpisah jika ada…"
-                    className="font-arab w-full rounded-lg border border-line bg-surface-soft p-3 text-right text-lg leading-[1.9] text-fg outline-none focus:border-brand"
-                  />
-                </div>
+                {/* BOTTOM EDITOR FOOTER: Catchword (Ta'qibah) + Save / Verify Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-soft px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] font-medium text-fg-muted">
+                      <span>التعقيبة:</span>
+                      <input
+                        type="text"
+                        dir="rtl"
+                        lang="ar"
+                        value={catchwordAr}
+                        onChange={(e) => {
+                          setCatchwordAr(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="Kata alihan..."
+                        className="font-arab h-7 w-28 rounded-lg border border-line bg-surface px-2 text-sm text-fg outline-none focus:border-brand"
+                      />
+                    </label>
+                    {isDirty ? (
+                      <span className="text-[10.5px] font-semibold text-amber-600">
+                        • Belum disimpan
+                      </span>
+                    ) : null}
+                  </div>
 
-                <div>
-                  <label className="mb-1 block font-semibold text-fg-secondary">
-                    Syarah / Isi Utama Halaman
-                  </label>
-                  <textarea
-                    dir="rtl"
-                    lang="ar"
-                    rows={8}
-                    value={syarahAr}
-                    onChange={(e) => {
-                      setSyarahAr(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    placeholder="Hasil transkripsi isi kitab…"
-                    className="font-arab w-full rounded-lg border border-line bg-surface-soft p-3 text-right text-lg leading-[2.0] text-fg outline-none focus:border-brand"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-semibold text-fg-secondary">
-                    Hasyiyah / Catatan Kaki (opsional)
-                  </label>
-                  <textarea
-                    dir="rtl"
-                    lang="ar"
-                    rows={3}
-                    value={footnotesAr}
-                    onChange={(e) => {
-                      setFootnotesAr(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    placeholder="(١) ..."
-                    className="font-arab w-full rounded-lg border border-line bg-surface-soft p-3 text-right text-base leading-[1.85] text-fg outline-none focus:border-brand"
-                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!activePage || saving}
+                      onClick={() => void handleSavePage('ocr_done', false)}
+                      title="Simpan draf (Ctrl+S)"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[11.5px] font-semibold text-fg transition hover:border-line-strong disabled:opacity-40"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Simpan Draf
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!activePage || saving}
+                      onClick={() => void handleSavePage('reviewed', true)}
+                      title="Tandai sahih & lanjut halaman berikutnya (Ctrl+Enter)"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-4 text-[11.5px] font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover disabled:opacity-40"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Sahihkan &amp; Lanjut →
+                    </button>
+                  </div>
                 </div>
               </div>
+            </Panel>
+          </Group>
+        </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                <span className="text-[10.5px] text-fg-muted">
-                  Pintasan: <code>Ctrl+S</code> simpan · <code>Ctrl+Enter</code> sahihkan &amp; lanjut
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSave('ocr_done', false)}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-soft px-3.5 text-xs font-semibold text-fg hover:border-line-strong disabled:opacity-50"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    Simpan Draf
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSave('reviewed', true)}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Sahihkan &amp; Lanjut
-                  </button>
-                </div>
+        {/* MOBILE VIEW (<md) */}
+        <div className="flex min-h-0 flex-1 flex-col md:hidden">
+          {mobilePane === 'scan' ? (
+            <ManuscriptDeepViewer
+              imageUrl={activePage?.imageUrl ?? null}
+              pageNumber={activePage?.pageNumber ?? null}
+              cropBusy={cropOcrBusy}
+              onCropOcr={(dataUrl) => void handleCropOcr(dataUrl)}
+            />
+          ) : (
+            <div className="flex h-full flex-col bg-surface">
+              <textarea
+                dir="rtl"
+                lang="ar"
+                value={unifiedTextAr}
+                onChange={(e) => {
+                  setUnifiedTextAr(e.target.value);
+                  setSyarahAr(e.target.value);
+                  setIsDirty(true);
+                }}
+                style={{ fontSize: `${Math.max(17, fontSize - 2)}px`, lineHeight: 2 }}
+                placeholder="Hasil OCR akan tampil penuh di sini…"
+                className="font-arab flex-1 resize-none bg-surface p-4 text-fg outline-none"
+              />
+              <div className="flex items-center justify-between gap-2 border-t border-line bg-surface-soft p-2.5">
+                <button
+                  type="button"
+                  disabled={!activePage || singleOcrBusy}
+                  onClick={() => void handleRunSingleOcr()}
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-gold-400/60 bg-accent-gold-soft px-3 text-xs font-bold text-fg"
+                >
+                  OCR
+                </button>
+                <button
+                  type="button"
+                  disabled={!activePage || saving}
+                  onClick={() => void handleSavePage('reviewed', true)}
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-brand text-xs font-semibold text-brand-fg"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Sahihkan &amp; Lanjut
+                </button>
               </div>
-            </section>
-          </div>
-        </>
-      )}
+            </div>
+          )}
+        </div>
+
+        {/* COLLAPSIBLE RIGHT SCHOLAR DRAWER (AI+MCP, Apparatus, Codicology, Diff) */}
+        {scholarDrawerTab ? (
+          <TahqiqScholarDrawer
+            activeTab={scholarDrawerTab}
+            onChangeTab={setScholarDrawerTab}
+            onClose={() => setScholarDrawerTab(null)}
+            project={project}
+            pageId={activePage?.id ?? null}
+            selectedText={selectedText}
+            pageText={unifiedTextAr}
+            rawOcrSnapshot={activePage?.rawOcrSnapshot ?? ''}
+            apparatusNotes={apparatusNotes}
+            onChangeApparatus={(next) => {
+              setApparatusNotes(next);
+              setIsDirty(true);
+            }}
+            onInsertIntoEditor={insertAtCursor}
+            onProjectCategoryChanged={(catId) =>
+              setProject((prev) => ({ ...prev, categoryId: catId }))
+            }
+          />
+        ) : null}
+      </div>
+
+      {/* Floating Arab / Pegon / Jawi Virtual Keyboard */}
+      {keyboardOpen ? (
+        <TahqiqVirtualKeyboard
+          onInsert={insertAtCursor}
+          onClose={() => setKeyboardOpen(false)}
+        />
+      ) : null}
+
       <ConfirmDialog
         open={publishConfirmOpen}
         onOpenChange={setPublishConfirmOpen}
-        tone="info"
-        title={`Terbitkan "${project.titleLatin}" ke Maktabah?`}
-        description="Seluruh halaman yang berisi teks akan langsung ditayangkan di katalog /kitab dengan tata letak kertas putih modern. Anda masih dapat menyempurnakan pentashihan di kemudian hari."
+        title="Terbitkan ke Maktabah Publik?"
+        description={`Kitab "${project.titleLatin}" beserta seluruh teks dan catatan Apparatus Criticus akan diterbitkan ke Maktabah (kategori: ${project.categoryNameId}).`}
         confirmLabel="Ya, Terbitkan Sekarang"
-        loading={publishing}
-        onConfirm={confirmPublish}
+        tone="info"
+        onConfirm={() => void executePublish()}
       />
     </div>
   );

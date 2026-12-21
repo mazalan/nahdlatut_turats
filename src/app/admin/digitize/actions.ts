@@ -11,14 +11,17 @@ import {
   maktabahCategories,
   maktabahPages,
   maktabahToc,
+  manuscripts,
 } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { recalculateProjectCounters } from '@/lib/dal/digitization';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
+import { toArabicIndicNumber } from '@/lib/maktabah/parser';
 import { assignTocParents } from '@/lib/maktabah/toc-tree';
 import { slugifyTitle } from '@/lib/validators/cms';
 import {
+  digitizationCodicologyUpdateSchema,
   digitizationPageUpdateSchema,
   digitizationProjectCreateSchema,
 } from '@/lib/validators/digitization';
@@ -122,6 +125,18 @@ export async function saveDigitizationPageAction(raw: unknown): Promise<Digitize
         matanAr: parsed.data.matanAr?.trim() || null,
         syarahAr: parsed.data.syarahAr?.trim() || null,
         footnotesAr: parsed.data.footnotesAr?.trim() || null,
+        ...(parsed.data.unifiedTextAr !== undefined
+          ? { unifiedTextAr: parsed.data.unifiedTextAr?.trim() || null }
+          : {}),
+        ...(parsed.data.catchwordAr !== undefined
+          ? { catchwordAr: parsed.data.catchwordAr?.trim() || null }
+          : {}),
+        ...(parsed.data.apparatusNotes !== undefined
+          ? { apparatusNotes: parsed.data.apparatusNotes }
+          : {}),
+        ...(parsed.data.regionAnnotations !== undefined
+          ? { regionAnnotations: parsed.data.regionAnnotations }
+          : {}),
         uncertainWords: parsed.data.uncertainWords,
         status: parsed.data.status,
         errorMessage: null,
@@ -212,7 +227,9 @@ export async function publishDigitizationProjectAction(
         headingAr: digitizationPages.headingAr,
         matanAr: digitizationPages.matanAr,
         syarahAr: digitizationPages.syarahAr,
+        unifiedTextAr: digitizationPages.unifiedTextAr,
         footnotesAr: digitizationPages.footnotesAr,
+        apparatusNotes: digitizationPages.apparatusNotes,
         status: digitizationPages.status,
       })
       .from(digitizationPages)
@@ -221,6 +238,7 @@ export async function publishDigitizationProjectAction(
 
     const publishablePages = pages.filter(
       (p) =>
+        (p.unifiedTextAr && p.unifiedTextAr.trim().length > 0) ||
         (p.syarahAr && p.syarahAr.trim().length > 0) ||
         (p.matanAr && p.matanAr.trim().length > 0) ||
         (p.headingAr && p.headingAr.trim().length > 0),
@@ -297,10 +315,23 @@ export async function publishDigitizationProjectAction(
 
       await tx.insert(maktabahPages).values(
         publishablePages.map((p) => {
+          const baseText = p.syarahAr?.trim() || p.unifiedTextAr?.trim() || '';
           const composedSyarah = p.headingAr
-            ? `﴿ ${p.headingAr} ﴾\n\n${p.syarahAr ?? ''}`.trim()
-            : (p.syarahAr ?? '');
-          const rawCombined = [p.matanAr, composedSyarah, p.footnotesAr].filter(Boolean).join('\n\n');
+            ? `﴿ ${p.headingAr} ﴾\n\n${baseText}`.trim()
+            : baseText;
+          const appNotes = Array.isArray(p.apparatusNotes) ? p.apparatusNotes : [];
+          const apparatusLines = appNotes.map((n, idx) => {
+            const num = toArabicIndicNumber(idx + 1);
+            const anchor = n.anchorText ? `«${n.anchorText}»: ` : '';
+            const cit = n.sourceCitation ? ` (${n.sourceCitation})` : '';
+            return `(${num}) ${anchor}${n.noteAr}${cit}`;
+          });
+          const mergedFootnotes = [p.footnotesAr?.trim(), ...apparatusLines]
+            .filter(Boolean)
+            .join('\n') || null;
+          const rawCombined = [p.matanAr, composedSyarah, mergedFootnotes]
+            .filter(Boolean)
+            .join('\n\n');
           return {
             id: `mpage-${randomUUID()}`,
             bookId,
@@ -309,7 +340,7 @@ export async function publishDigitizationProjectAction(
             bodyRawAr: rawCombined || composedSyarah,
             matanAr: p.matanAr,
             syarahAr: composedSyarah,
-            footnotesAr: p.footnotesAr,
+            footnotesAr: mergedFootnotes,
             bodyNormalizedAr: normalizeArabicSearch(rawCombined || composedSyarah),
             isCuratedLocal: true,
             verifiedBy: actor.userId,
@@ -363,6 +394,7 @@ export async function publishDigitizationProjectAction(
     });
 
     revalidatePath('/kitab');
+    revalidatePath('/kitab-nusantara');
     revalidatePath(`/kitab/${result.slug}`);
     revalidatePath('/admin/maktabah');
     revalidatePath(`/admin/digitize/${project.id}`);
@@ -376,6 +408,147 @@ export async function publishDigitizationProjectAction(
     return {
       ok: false,
       message: err instanceof Error ? err.message : 'Gagal menerbitkan kitab ke Maktabah.',
+    };
+  }
+}
+
+export async function saveDigitizationCodicologyAction(
+  raw: unknown,
+): Promise<DigitizeActionResult> {
+  try {
+    const actor = await requireMenuPermission('digitize', 'update');
+    const parsed = digitizationCodicologyUpdateSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        message: parsed.error.issues[0]?.message ?? 'Data kodikologi tidak valid.',
+      };
+    }
+
+    const d = parsed.data;
+    if (d.categoryId) {
+      const catSeed = MAKTABAH_CATEGORIES.find((c) => c.id === d.categoryId);
+      if (catSeed) {
+        await db
+          .insert(maktabahCategories)
+          .values({
+            id: catSeed.id,
+            shamelaCategoryId: catSeed.shamelaCategoryId,
+            nameAr: catSeed.nameAr,
+            nameId: catSeed.nameId,
+            slug: catSeed.slug,
+            coverTheme: catSeed.coverTheme,
+            sortOrder: catSeed.sortOrder,
+          })
+          .onConflictDoNothing();
+      }
+    }
+
+    await db
+      .update(digitizationProjects)
+      .set({
+        ...(d.categoryId ? { categoryId: d.categoryId } : {}),
+        ...(d.editionInfo !== undefined ? { editionInfo: d.editionInfo?.trim() || null } : {}),
+        codicologyJson: d.codicology,
+        ...(d.witnesses !== undefined ? { witnessesJson: d.witnesses } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(digitizationProjects.id, d.projectId));
+
+    await writeAuditLog({
+      actorId: actor.userId,
+      action: 'digitize.codicology_updated',
+      targetType: 'digitization_projects',
+      targetId: d.projectId,
+      metadata: `siglum=${d.codicology.siglum ?? '-'}, category=${d.categoryId ?? 'unchanged'}`,
+    });
+
+    revalidatePath(`/admin/digitize/${d.projectId}`);
+    return { ok: true, message: 'Lembar kodikologi & pengaturan proyek tersimpan.' };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Gagal menyimpan lembar kodikologi.',
+    };
+  }
+}
+
+export async function syncCodicologyToInventoryAction(
+  projectId: string,
+): Promise<DigitizeActionResult> {
+  try {
+    const actor = await requireMenuPermission('digitize', 'publish');
+    const [proj] = await db
+      .select()
+      .from(digitizationProjects)
+      .where(eq(digitizationProjects.id, projectId))
+      .limit(1);
+
+    if (!proj) return { ok: false, message: 'Proyek tidak ditemukan.' };
+
+    const c = proj.codicologyJson ?? {};
+    const code = (c.siglum?.trim() || `NT-DIG-${proj.id.slice(-6).toUpperCase()}`).slice(0, 60);
+    const slug = `${slugifyTitle(proj.titleLatin) || 'manuskrip'}-${proj.id.slice(-6)}`;
+    const colophonParts = [c.colophonScribe, c.colophonDate, c.colophonPlace].filter(Boolean);
+
+    await db
+      .insert(manuscripts)
+      .values({
+        id: `ms-dig-${proj.id.slice(-10)}`,
+        inventoryCode: code,
+        slug,
+        title: proj.titleLatin,
+        arabicTitle: proj.titleAr,
+        collectionOwner: c.repository?.trim() || 'Koleksi Digitalisasi Nahdlatut Turats',
+        scriptType: proj.scriptType,
+        material: [c.material, c.watermark ? `Watermark: ${c.watermark}` : '']
+          .filter(Boolean)
+          .join(' · ') || 'Kertas Naskah',
+        dimensions: c.dimensionsCm?.trim() || null,
+        inkNotes: [c.inkColors, c.scriptStyle].filter(Boolean).join(' · ') || null,
+        colophon: colophonParts.length > 0 ? colophonParts.join(' · ') : null,
+        physicalCondition: c.condition?.trim() || 'Terarsip & Digital',
+        status: 'digital',
+        accessLevel: 'public',
+        totalPages: proj.totalPages,
+      })
+      .onConflictDoUpdate({
+        target: manuscripts.inventoryCode,
+        set: {
+          title: proj.titleLatin,
+          arabicTitle: proj.titleAr,
+          collectionOwner: c.repository?.trim() || 'Koleksi Digitalisasi Nahdlatut Turats',
+          material:
+            [c.material, c.watermark ? `Watermark: ${c.watermark}` : '']
+              .filter(Boolean)
+              .join(' · ') || 'Kertas Naskah',
+          dimensions: c.dimensionsCm?.trim() || null,
+          inkNotes: [c.inkColors, c.scriptStyle].filter(Boolean).join(' · ') || null,
+          colophon: colophonParts.length > 0 ? colophonParts.join(' · ') : null,
+          physicalCondition: c.condition?.trim() || 'Terarsip & Digital',
+          totalPages: proj.totalPages,
+          updatedAt: new Date(),
+        },
+      });
+
+    await writeAuditLog({
+      actorId: actor.userId,
+      action: 'digitize.synced_to_inventory',
+      targetType: 'manuscripts',
+      targetId: code,
+      metadata: `projectId=${proj.id}`,
+    });
+
+    revalidatePath('/inventaris');
+    revalidatePath('/admin/inventaris');
+    return {
+      ok: true,
+      message: `Data kodikologi (${code}) berhasil disinkronkan ke Inventaris Turats.`,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Gagal menyinkronkan ke Inventaris.',
     };
   }
 }

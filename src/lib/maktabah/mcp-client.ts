@@ -370,3 +370,190 @@ export async function fetchTurathBookMetadata(
     maxHeadingPage,
   };
 }
+
+export type TahqiqCorpusScope = 'all' | 'hadis' | 'tafsir' | 'fikih' | 'tarajim' | 'lughah';
+
+export interface TahqiqSourceMatch {
+  provider: 'shamela' | 'turath' | 'local';
+  bookId: number | null;
+  pageId: number | null;
+  bookSlug: string | null;
+  bookTitleAr: string;
+  authorNameAr: string;
+  volumeNumber: number | null;
+  printedPage: number | null;
+  snippetAr: string;
+  citationAr: string;
+}
+
+const SHAMELA_SCOPE_CATS: Readonly<Record<TahqiqCorpusScope, number[]>> = {
+  all: [],
+  hadis: [6, 7, 8, 9, 10],
+  tafsir: [3, 4],
+  fikih: [11, 12, 14, 15, 16, 17, 18, 19, 22],
+  tarajim: [25, 26, 27],
+  lughah: [29, 30, 31],
+};
+
+function stripTagsQuick(raw: string): string {
+  return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export async function searchShamelaForTahqiq(
+  query: string,
+  scope: TahqiqCorpusScope = 'all',
+  limit = 6,
+): Promise<TahqiqSourceMatch[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const keywords = clean
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2)
+    .slice(0, 6);
+  if (keywords.length === 0) return [];
+
+  interface ShamelaFlatHit {
+    book_id?: number;
+    page_id?: number;
+    title?: string;
+    book_title?: string;
+    author?: string;
+    author_name?: string;
+    volume?: number | string;
+    page?: number | string;
+    snippet?: string;
+    text?: string;
+    excerpt?: string;
+  }
+
+  const categoryIds = SHAMELA_SCOPE_CATS[scope] ?? [];
+  const res = await callMcpTool<{
+    results?: ShamelaFlatHit[];
+    hits?: ShamelaFlatHit[];
+    books?: {
+      book_id?: number;
+      title?: string;
+      author?: string;
+      pages?: { page_id?: number; page?: number; volume?: number; snippet?: string; text?: string }[];
+    }[];
+  }>(
+    SHAMELA_MCP_URL,
+    'shamela_find',
+    {
+      keywords,
+      ...(categoryIds.length > 0 ? { category_ids: categoryIds } : {}),
+      difficulty: 'easy',
+    },
+    10_000,
+  );
+
+  if (!res) return [];
+  const out: TahqiqSourceMatch[] = [];
+
+  const flatRows: ShamelaFlatHit[] = res.results ?? res.hits ?? [];
+  for (const r of flatRows) {
+    if (out.length >= limit) break;
+    const bookTitleAr = (r.title ?? r.book_title ?? '').trim();
+    const snippetAr = stripTagsQuick(r.snippet ?? r.text ?? r.excerpt ?? '');
+    if (!bookTitleAr && !snippetAr) continue;
+    const vol = r.volume ? Number(r.volume) || null : null;
+    const pg = r.page ? Number(r.page) || null : r.page_id ?? null;
+    const authorNameAr = (r.author ?? r.author_name ?? 'مؤلف').trim();
+    out.push({
+      provider: 'shamela',
+      bookId: typeof r.book_id === 'number' ? r.book_id : null,
+      pageId: typeof r.page_id === 'number' ? r.page_id : null,
+      bookSlug: null,
+      bookTitleAr: bookTitleAr || 'المكتبة الشاملة',
+      authorNameAr,
+      volumeNumber: vol,
+      printedPage: pg,
+      snippetAr: snippetAr.slice(0, 420),
+      citationAr: `${bookTitleAr || 'الشاملة'}${vol ? `، ج ${vol}` : ''}${pg ? `، ص ${pg}` : ''}`,
+    });
+  }
+
+  if (out.length === 0 && Array.isArray(res.books)) {
+    for (const b of res.books) {
+      if (out.length >= limit) break;
+      const firstPage = b.pages?.[0];
+      const bookTitleAr = (b.title ?? '').trim();
+      if (!bookTitleAr) continue;
+      const vol = firstPage?.volume ?? null;
+      const pg = firstPage?.page ?? firstPage?.page_id ?? null;
+      out.push({
+        provider: 'shamela',
+        bookId: typeof b.book_id === 'number' ? b.book_id : null,
+        pageId: typeof firstPage?.page_id === 'number' ? firstPage.page_id : 1,
+        bookSlug: null,
+        bookTitleAr,
+        authorNameAr: (b.author ?? 'مؤلف').trim(),
+        volumeNumber: vol,
+        printedPage: pg,
+        snippetAr: stripTagsQuick(firstPage?.snippet ?? firstPage?.text ?? bookTitleAr).slice(0, 420),
+        citationAr: `${bookTitleAr}${vol ? `، ج ${vol}` : ''}${pg ? `، ص ${pg}` : ''}`,
+      });
+    }
+  }
+
+  return out;
+}
+
+export async function searchTurathForTahqiq(
+  query: string,
+  limit = 6,
+): Promise<TahqiqSourceMatch[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const res = await callMcpTool<{
+    data?: {
+      book_id?: number;
+      page_id?: number;
+      vol?: string | number;
+      page?: number | string;
+      text?: string;
+      snippet?: string;
+      meta?: {
+        book_name?: string;
+        author_name?: string;
+        name?: string;
+        author?: string;
+      };
+      book_name?: string;
+      author_name?: string;
+    }[];
+  }>(
+    TURATH_MCP_URL,
+    'search_turath',
+    {
+      query: clean,
+      limit,
+    },
+    10_000,
+  );
+
+  if (!res?.data || !Array.isArray(res.data)) return [];
+
+  return res.data.slice(0, limit).map((item) => {
+    const bookTitleAr = (item.meta?.book_name ?? item.meta?.name ?? item.book_name ?? 'كتاب تراثي').trim();
+    const authorNameAr = (item.meta?.author_name ?? item.meta?.author ?? item.author_name ?? 'مؤلف').trim();
+    const vol = item.vol ? Number(item.vol) || null : null;
+    const pg = item.page ? Number(item.page) || null : item.page_id ?? null;
+    const snippetAr = stripTagsQuick(item.text ?? item.snippet ?? '').slice(0, 420);
+    return {
+      provider: 'turath' as const,
+      bookId: typeof item.book_id === 'number' ? item.book_id : null,
+      pageId: typeof item.page_id === 'number' ? item.page_id : null,
+      bookSlug: null,
+      bookTitleAr,
+      authorNameAr,
+      volumeNumber: vol,
+      printedPage: pg,
+      snippetAr,
+      citationAr: `${bookTitleAr}${vol ? `، ج ${vol}` : ''}${pg ? `، ص ${pg}` : ''}`,
+    };
+  });
+}

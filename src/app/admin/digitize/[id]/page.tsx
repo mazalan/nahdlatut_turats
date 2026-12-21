@@ -4,7 +4,7 @@ import { DigitizeWorkspaceClient } from '@/components/features/digitize/Digitize
 import { getDigitizationProjectWithPages } from '@/lib/dal/digitization';
 import { checkMenuPageAccess } from '@/lib/dal/rbac';
 import { getMaskedAiConfig } from '@/lib/services/ai-provider';
-import { isR2Configured } from '@/lib/storage/r2';
+import { getEffectiveStorageConfig } from '@/lib/storage/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,9 +19,10 @@ export default async function AdminDigitizeProjectPage({ params }: PageProps) {
   if (access.status === 'forbidden') {
     return <AdminAccessDenied menuLabel="Studio Digitalisasi" roleName={access.ctx.roleName} />;
   }
-  const [data, aiConfig] = await Promise.all([
+  const [data, aiConfig, storageCfg] = await Promise.all([
     getDigitizationProjectWithPages(id),
     getMaskedAiConfig(),
+    getEffectiveStorageConfig(),
   ]);
 
   if (!data) {
@@ -36,7 +37,7 @@ export default async function AdminDigitizeProjectPage({ params }: PageProps) {
     <DigitizeWorkspaceClient
       initialProject={data.project}
       initialPages={data.pages}
-      isR2Ready={isR2Configured()}
+      isR2Ready={storageCfg.activeDriver === 'r2' && storageCfg.hasR2Credentials}
       visionModelLabel={visionModelLabel}
     />
   );

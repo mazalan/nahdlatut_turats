@@ -92,6 +92,12 @@ export function AdminShellClient({
   }
 
   const segments = pathname.split('/').filter(Boolean);
+
+  // Full-viewport Studio Tahqiq (/admin/digitize/[id]) renders edge-to-edge without sidebar or admin header
+  if (/^\/admin\/digitize\/[^/]+/.test(pathname)) {
+    return <>{children}</>;
+  }
+
   const breadcrumbs = segments.map((seg, idx) => ({
     label: SEGMENT_LABELS[seg] ?? (seg.length > 16 ? 'Detail' : seg),
     href: '/' + segments.slice(0, idx + 1).join('/'),

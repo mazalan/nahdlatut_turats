@@ -6,6 +6,10 @@ import {
   digitizationProjects,
   maktabahBooks,
   maktabahCategories,
+  type ApparatusNote,
+  type CodicologyMetadata,
+  type ManuscriptWitness,
+  type RegionAnnotation,
 } from '@/db/schema';
 
 export interface DigitizationProjectSummary {
@@ -18,6 +22,8 @@ export interface DigitizationProjectSummary {
   categoryNameId: string;
   scriptType: 'arab' | 'pegon' | 'jawi';
   editionInfo: string | null;
+  codicologyJson: CodicologyMetadata;
+  witnessesJson: ManuscriptWitness[];
   status: 'draft' | 'processing' | 'reviewing' | 'published';
   totalPages: number;
   processedPages: number;
@@ -39,6 +45,11 @@ export interface DigitizationPageRow {
   matanAr: string | null;
   syarahAr: string | null;
   footnotesAr: string | null;
+  unifiedTextAr: string | null;
+  rawOcrSnapshot: string | null;
+  catchwordAr: string | null;
+  apparatusNotes: ApparatusNote[];
+  regionAnnotations: RegionAnnotation[];
   uncertainWords: string[];
   ocrModelUsed: string | null;
   errorMessage: string | null;
@@ -61,6 +72,8 @@ export async function listDigitizationProjects(): Promise<{
         categoryNameId: maktabahCategories.nameId,
         scriptType: digitizationProjects.scriptType,
         editionInfo: digitizationProjects.editionInfo,
+        codicologyJson: digitizationProjects.codicologyJson,
+        witnessesJson: digitizationProjects.witnessesJson,
         status: digitizationProjects.status,
         totalPages: digitizationProjects.totalPages,
         processedPages: digitizationProjects.processedPages,
@@ -80,6 +93,8 @@ export async function listDigitizationProjects(): Promise<{
       isDatabaseLive: true,
       projects: rows.map((r) => ({
         ...r,
+        codicologyJson: (r.codicologyJson ?? {}) as CodicologyMetadata,
+        witnessesJson: Array.isArray(r.witnessesJson) ? r.witnessesJson : [],
         publishedBookSlug: r.publishedBookSlug ?? null,
         createdAt: r.createdAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
@@ -107,6 +122,8 @@ export async function getDigitizationProjectWithPages(projectId: string): Promis
           categoryNameId: maktabahCategories.nameId,
           scriptType: digitizationProjects.scriptType,
           editionInfo: digitizationProjects.editionInfo,
+          codicologyJson: digitizationProjects.codicologyJson,
+          witnessesJson: digitizationProjects.witnessesJson,
           status: digitizationProjects.status,
           totalPages: digitizationProjects.totalPages,
           processedPages: digitizationProjects.processedPages,
@@ -133,6 +150,11 @@ export async function getDigitizationProjectWithPages(projectId: string): Promis
           matanAr: digitizationPages.matanAr,
           syarahAr: digitizationPages.syarahAr,
           footnotesAr: digitizationPages.footnotesAr,
+          unifiedTextAr: digitizationPages.unifiedTextAr,
+          rawOcrSnapshot: digitizationPages.rawOcrSnapshot,
+          catchwordAr: digitizationPages.catchwordAr,
+          apparatusNotes: digitizationPages.apparatusNotes,
+          regionAnnotations: digitizationPages.regionAnnotations,
           uncertainWords: digitizationPages.uncertainWords,
           ocrModelUsed: digitizationPages.ocrModelUsed,
           errorMessage: digitizationPages.errorMessage,
@@ -149,12 +171,16 @@ export async function getDigitizationProjectWithPages(projectId: string): Promis
     return {
       project: {
         ...project,
+        codicologyJson: (project.codicologyJson ?? {}) as CodicologyMetadata,
+        witnessesJson: Array.isArray(project.witnessesJson) ? project.witnessesJson : [],
         publishedBookSlug: project.publishedBookSlug ?? null,
         createdAt: project.createdAt.toISOString(),
         updatedAt: project.updatedAt.toISOString(),
       },
       pages: pageRows.map((p) => ({
         ...p,
+        apparatusNotes: Array.isArray(p.apparatusNotes) ? p.apparatusNotes : [],
+        regionAnnotations: Array.isArray(p.regionAnnotations) ? p.regionAnnotations : [],
         uncertainWords: Array.isArray(p.uncertainWords) ? p.uncertainWords : [],
         updatedAt: p.updatedAt.toISOString(),
       })),
