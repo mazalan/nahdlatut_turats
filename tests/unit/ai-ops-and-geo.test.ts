@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { estimateCostMicroUsd, formatMicroUsd, isLikelyVisionModel } from '@/lib/ai/presets';
+import {
+  buildEmptyAiResponseError,
+  extractChatCompletionText,
+} from '@/lib/ai/response-parser';
 import { formatProvinceDisplay, normalizeProvinceKey } from '@/lib/geo/province-match';
 
 describe('AI Operations Helpers', () => {
@@ -21,6 +25,59 @@ describe('AI Operations Helpers', () => {
     expect(micro).toBe(45_000);
     expect(formatMicroUsd(micro)).toBe('$0.045');
     expect(formatMicroUsd(0)).toBe('$0.00');
+  });
+
+  it('extracts text across string, content-part arrays, inline <think> tags, and reasoning models', () => {
+    // Inline <think> tag (e.g. MiniMax / DeepSeek / Qwen)
+    const thinkRes = extractChatCompletionText({
+      choices: [
+        {
+          message: { content: '<think>User asked for OK.</think>\nOK' },
+          finish_reason: 'stop',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 8 },
+    });
+    expect(thinkRes.text).toBe('OK');
+    expect(thinkRes.reasoning).toBe('User asked for OK.');
+    expect(thinkRes.usedReasoningFallback).toBe(false);
+
+    // Content parts array
+    const partsRes = extractChatCompletionText({
+      choices: [
+        {
+          message: {
+            content: [
+              { type: 'reasoning', text: 'internal step' },
+              { type: 'text', text: 'Hasil terjemahan kitab.' },
+            ],
+          },
+          finish_reason: 'stop',
+        },
+      ],
+    });
+    expect(partsRes.text).toBe('Hasil terjemahan kitab.');
+    expect(partsRes.reasoning).toBe('internal step');
+
+    // Reasoning model exhausting max_tokens (content empty, reasoning_content filled)
+    const truncatedPayload = {
+      choices: [
+        {
+          message: { content: '', reasoning_content: 'Thinking about replying OK...' },
+          finish_reason: 'length',
+        },
+      ],
+      usage: { prompt_tokens: 313, completion_tokens: 16 },
+    };
+    const strictRes = extractChatCompletionText(truncatedPayload);
+    expect(strictRes.text).toBe('');
+    expect(buildEmptyAiResponseError(strictRes)).toContain('max_tokens');
+
+    const fallbackRes = extractChatCompletionText(truncatedPayload, {
+      allowReasoningFallback: true,
+    });
+    expect(fallbackRes.text).toBe('Thinking about replying OK...');
+    expect(fallbackRes.usedReasoningFallback).toBe(true);
   });
 });
 

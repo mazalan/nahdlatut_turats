@@ -310,6 +310,8 @@ export async function testAiProfileConnectionAction(profileId?: string): Promise
           }),
           maxTokensPerReq: row.maxTokensPerReq,
           dailyQuotaPerUser: row.dailyQuotaPerUser,
+          temperaturePct: row.temperaturePct,
+          timeoutMs: row.timeoutMs,
         };
       }
     }
@@ -319,17 +321,24 @@ export async function testAiProfileConnectionAction(profileId?: string): Promise
     }
 
     const start = Date.now();
+    // Reasoning models (e.g. MiniMax M3, DeepSeek R1, Gemini Thinking) spend tokens
+    // in reasoning_content before writing message.content, so give >= 512 tokens.
     const res = await callOpenAiCompatible(
       config,
-      [{ role: 'user', content: 'Jawab satu kata saja: OK' }],
-      16,
+      [{ role: 'user', content: 'Jawab satu kata saja tanpa penjelasan: OK' }],
+      { maxTokens: 512, allowReasoningFallback: true },
     );
     const latencyMs = Date.now() - start;
+
+    const preview = res.text.replace(/\s+/g, ' ').slice(0, 60);
+    const suffix = res.usedReasoningFallback
+      ? ' (model reasoning aktif — pastikan Maks Token/Req >= 2048 untuk tugas penuh)'
+      : '';
 
     return {
       ok: true,
       latencyMs,
-      message: `Koneksi OK ke ${config.modelName} (${latencyMs} ms) · Balasan: "${res.text.slice(0, 40)}"`,
+      message: `Koneksi OK ke ${config.modelName} (${latencyMs} ms) · Balasan: "${preview}"${suffix}`,
     };
   } catch (err: unknown) {
     return {

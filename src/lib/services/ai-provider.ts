@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { aiProviderConfigs, aiUsageLogs } from '@/db/schema';
+import {
+  buildEmptyAiResponseError,
+  extractChatCompletionText,
+} from '@/lib/ai/response-parser';
 import { hasSameConsonants } from '@/lib/arabic';
 import { decryptSecret } from '@/lib/crypto';
 import { assertSafeResolvedHost } from '@/lib/security/ssrf';
@@ -33,11 +37,8 @@ export interface DecryptedAiConfig {
   apiKey: string;
   maxTokensPerReq: number;
   dailyQuotaPerUser: number;
-}
-
-interface ChatCompletionResponse {
-  choices?: { message?: { content?: string } }[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  temperaturePct?: number;
+  timeoutMs?: number;
 }
 
 export async function getMaskedAiConfig(): Promise<MaskedAiConfig | null> {
@@ -79,6 +80,8 @@ export async function getActiveAiConfig(): Promise<DecryptedAiConfig | null> {
       apiKeyAuthTag: aiProviderConfigs.apiKeyAuthTag,
       maxTokensPerReq: aiProviderConfigs.maxTokensPerReq,
       dailyQuotaPerUser: aiProviderConfigs.dailyQuotaPerUser,
+      temperaturePct: aiProviderConfigs.temperaturePct,
+      timeoutMs: aiProviderConfigs.timeoutMs,
     })
     .from(aiProviderConfigs)
     .where(eq(aiProviderConfigs.isActive, true))
@@ -101,6 +104,8 @@ export async function getActiveAiConfig(): Promise<DecryptedAiConfig | null> {
     apiKey,
     maxTokensPerReq: row.maxTokensPerReq,
     dailyQuotaPerUser: row.dailyQuotaPerUser,
+    temperaturePct: row.temperaturePct,
+    timeoutMs: row.timeoutMs,
   };
 }
 
@@ -137,13 +142,35 @@ export async function recordAiUsage(input: {
   });
 }
 
+export interface AiCompletionOptions {
+  maxTokens?: number;
+  allowReasoningFallback?: boolean;
+}
+
 export async function callOpenAiCompatible(
   config: DecryptedAiConfig,
   messages: { role: 'system' | 'user'; content: string }[],
-  maxTokensOverride?: number,
-): Promise<{ text: string; promptTokens: number; completionTokens: number }> {
+  maxTokensOrOptions?: number | AiCompletionOptions,
+): Promise<{
+  text: string;
+  promptTokens: number;
+  completionTokens: number;
+  usedReasoningFallback?: boolean;
+}> {
   const safeBaseUrl = await assertSafeResolvedHost(config.baseUrl);
   const endpoint = `${safeBaseUrl}/chat/completions`;
+  const opts: AiCompletionOptions =
+    typeof maxTokensOrOptions === 'number'
+      ? { maxTokens: maxTokensOrOptions }
+      : (maxTokensOrOptions ?? {});
+  const temperature =
+    typeof config.temperaturePct === 'number'
+      ? Math.max(0, Math.min(1, config.temperaturePct / 100))
+      : 0.2;
+  const timeoutMs =
+    typeof config.timeoutMs === 'number' && config.timeoutMs >= 5000
+      ? Math.min(config.timeoutMs, 120_000)
+      : 35_000;
 
   const res = await fetch(endpoint, {
     method: 'POST',
@@ -153,27 +180,39 @@ export async function callOpenAiCompatible(
     },
     body: JSON.stringify({
       model: config.modelName,
-      temperature: 0.2,
-      max_tokens: maxTokensOverride ?? config.maxTokensPerReq,
+      temperature,
+      max_tokens: opts.maxTokens ?? config.maxTokensPerReq,
       messages,
     }),
-    signal: AbortSignal.timeout(35_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!res.ok) {
-    throw new Error(`Provider AI menolak permintaan (HTTP ${res.status}).`);
+    let detail = '';
+    try {
+      const errBody = (await res.json()) as { error?: { message?: unknown } };
+      if (typeof errBody?.error?.message === 'string' && errBody.error.message.trim()) {
+        detail = ` — ${errBody.error.message.trim().slice(0, 180)}`;
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(`Provider AI menolak permintaan (HTTP ${res.status})${detail}.`);
   }
 
-  const json = (await res.json()) as ChatCompletionResponse;
-  const text = json.choices?.[0]?.message?.content?.trim();
-  if (!text) {
-    throw new Error('Provider AI tidak mengembalikan teks hasil.');
+  const json: unknown = await res.json();
+  const extracted = extractChatCompletionText(json, {
+    allowReasoningFallback: opts.allowReasoningFallback,
+  });
+  if (!extracted.text) {
+    throw new Error(buildEmptyAiResponseError(extracted));
   }
 
   return {
-    text,
-    promptTokens: json.usage?.prompt_tokens ?? 0,
-    completionTokens: json.usage?.completion_tokens ?? 0,
+    text: extracted.text,
+    promptTokens: extracted.promptTokens,
+    completionTokens: extracted.completionTokens,
+    usedReasoningFallback: extracted.usedReasoningFallback,
   };
 }
 
@@ -293,16 +332,20 @@ export async function callOpenAiCompatibleVision(
     throw new Error(`Endpoint Vision AI menolak permintaan (HTTP ${res.status}).`);
   }
 
-  const json = (await res.json()) as ChatCompletionResponse;
-  const rawContent = json.choices?.[0]?.message?.content?.trim();
-  if (!rawContent) {
-    throw new Error('Model Vision AI tidak mengembalikan teks hasil OCR.');
+  const json: unknown = await res.json();
+  const extracted = extractChatCompletionText(json);
+  if (!extracted.text) {
+    throw new Error(
+      extracted.reasoning && extracted.finishReason === 'length'
+        ? 'Model Vision AI menghabiskan batas max_tokens untuk penalaran sebelum menghasilkan JSON OCR. Naikkan "Maks Token / Request" pada profil AI.'
+        : 'Model Vision AI tidak mengembalikan teks hasil OCR.',
+    );
   }
 
   return {
-    parsed: parseVisionOcrJson(rawContent),
+    parsed: parseVisionOcrJson(extracted.text),
     modelUsed,
-    promptTokens: json.usage?.prompt_tokens ?? 0,
-    completionTokens: json.usage?.completion_tokens ?? 0,
+    promptTokens: extracted.promptTokens,
+    completionTokens: extracted.completionTokens,
   };
 }
