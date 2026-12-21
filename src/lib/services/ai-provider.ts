@@ -4,7 +4,10 @@ import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { aiProviderConfigs, aiUsageLogs } from '@/db/schema';
 import {
+  AI_TOKEN_FLOORS,
   buildEmptyAiResponseError,
+  computeEscalatedTokenBudget,
+  computeSafeTokenBudget,
   extractChatCompletionText,
 } from '@/lib/ai/response-parser';
 import { hasSameConsonants } from '@/lib/arabic';
@@ -142,9 +145,22 @@ export async function recordAiUsage(input: {
   });
 }
 
+async function readProviderErrorDetail(res: Response): Promise<string> {
+  try {
+    const errBody = (await res.json()) as { error?: { message?: unknown } };
+    if (typeof errBody?.error?.message === 'string' && errBody.error.message.trim()) {
+      return ` — ${errBody.error.message.trim().slice(0, 180)}`;
+    }
+  } catch {
+    // ignore non-JSON error body
+  }
+  return '';
+}
+
 export interface AiCompletionOptions {
   maxTokens?: number;
   allowReasoningFallback?: boolean;
+  disableAutoEscalate?: boolean;
 }
 
 export async function callOpenAiCompatible(
@@ -169,49 +185,77 @@ export async function callOpenAiCompatible(
       : 0.2;
   const timeoutMs =
     typeof config.timeoutMs === 'number' && config.timeoutMs >= 5000
-      ? Math.min(config.timeoutMs, 120_000)
-      : 35_000;
+      ? Math.min(config.timeoutMs, 180_000)
+      : 60_000;
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.modelName,
-      temperature,
-      max_tokens: opts.maxTokens ?? config.maxTokensPerReq,
-      messages,
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const initialMaxTokens =
+    opts.maxTokens ?? computeSafeTokenBudget(config.maxTokensPerReq, AI_TOKEN_FLOORS.text);
 
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const errBody = (await res.json()) as { error?: { message?: unknown } };
-      if (typeof errBody?.error?.message === 'string' && errBody.error.message.trim()) {
-        detail = ` — ${errBody.error.message.trim().slice(0, 180)}`;
-      }
-    } catch {
-      // ignore non-JSON error body
+  async function runAttempt(
+    attemptMessages: { role: 'system' | 'user'; content: string }[],
+    maxTokens: number,
+  ) {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.modelName,
+        temperature,
+        max_tokens: maxTokens,
+        messages: attemptMessages,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!res.ok) {
+      const detail = await readProviderErrorDetail(res);
+      throw new Error(`Provider AI menolak permintaan (HTTP ${res.status})${detail}.`);
     }
-    throw new Error(`Provider AI menolak permintaan (HTTP ${res.status})${detail}.`);
+
+    const json: unknown = await res.json();
+    return extractChatCompletionText(json, {
+      allowReasoningFallback: opts.allowReasoningFallback,
+    });
   }
 
-  const json: unknown = await res.json();
-  const extracted = extractChatCompletionText(json, {
-    allowReasoningFallback: opts.allowReasoningFallback,
-  });
+  let extracted = await runAttempt(messages, initialMaxTokens);
+  let totalPromptTokens = extracted.promptTokens;
+  let totalCompletionTokens = extracted.completionTokens;
+
+  // Auto-escalate once if a reasoning model spent all tokens thinking before answering
+  if (
+    !extracted.text &&
+    extracted.finishReason === 'length' &&
+    !opts.disableAutoEscalate &&
+    !opts.allowReasoningFallback
+  ) {
+    const escalated = computeEscalatedTokenBudget(initialMaxTokens, 8192);
+    if (escalated) {
+      const conciseMessages: { role: 'system' | 'user'; content: string }[] = [
+        {
+          role: 'system',
+          content:
+            'Berpikir secara sangat ringkas lalu langsung tulis jawaban akhir yang diminta tanpa uraian panjang.',
+        },
+        ...messages,
+      ];
+      extracted = await runAttempt(conciseMessages, escalated);
+      totalPromptTokens += extracted.promptTokens;
+      totalCompletionTokens += extracted.completionTokens;
+    }
+  }
+
   if (!extracted.text) {
     throw new Error(buildEmptyAiResponseError(extracted));
   }
 
   return {
     text: extracted.text,
-    promptTokens: extracted.promptTokens,
-    completionTokens: extracted.completionTokens,
+    promptTokens: totalPromptTokens,
+    completionTokens: totalCompletionTokens,
     usedReasoningFallback: extracted.usedReasoningFallback,
   };
 }
@@ -295,57 +339,92 @@ export async function callOpenAiCompatibleVision(
     '- syarahAr: isi teks utama halaman (wajib terisi jika halaman memiliki isi).',
     '- footnotesAr: catatan kaki/hasyiyah di bawah garis pemisah (atau null jika tidak ada).',
     '- uncertainWords: daftar kata yang buram/terpotong/kurang jelas untuk dicek pentashih.',
-    'Jangan mengarang kata yang tidak ada di gambar. Keluarkan HANYA objek JSON valid tanpa teks tambahan.',
+    'Jangan mengarang kata yang tidak ada di gambar. Berpikir sangat ringkas (tanpa penalaran panjang) lalu langsung keluarkan HANYA objek JSON valid tanpa teks tambahan.',
   ].join('\n');
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: modelUsed,
-      temperature: 0.1,
-      max_tokens: Math.max(config.maxTokensPerReq, 3000),
-      messages: [
-        { role: 'system', content: systemPrompt },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: 'Transkripsikan halaman kitab pada gambar ini ke JSON terstruktur sesuai aturan kodikologi.',
-            },
-            {
-              type: 'image_url',
-              image_url: { url: input.imageDataUrl, detail: 'high' },
-            },
-          ],
-        },
-      ],
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const timeoutMs = Math.max(
+    typeof config.timeoutMs === 'number' && config.timeoutMs >= 5000
+      ? Math.min(config.timeoutMs, 180_000)
+      : 90_000,
+    90_000,
+  );
+  const initialMaxTokens = computeSafeTokenBudget(
+    config.maxTokensPerReq,
+    AI_TOKEN_FLOORS.visionOcr,
+  );
 
-  if (!res.ok) {
-    throw new Error(`Endpoint Vision AI menolak permintaan (HTTP ${res.status}).`);
+  async function runVisionAttempt(maxTokens: number, extraSystemNote?: string) {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: modelUsed,
+        temperature: 0.1,
+        max_tokens: maxTokens,
+        messages: [
+          {
+            role: 'system',
+            content: extraSystemNote ? `${systemPrompt}\n${extraSystemNote}` : systemPrompt,
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: 'Transkripsikan halaman kitab pada gambar ini ke JSON terstruktur sesuai aturan kodikologi. Langsung keluarkan JSON.',
+              },
+              {
+                type: 'image_url',
+                image_url: { url: input.imageDataUrl, detail: 'high' },
+              },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!res.ok) {
+      const detail = await readProviderErrorDetail(res);
+      throw new Error(`Endpoint Vision AI menolak permintaan (HTTP ${res.status})${detail}.`);
+    }
+
+    const json: unknown = await res.json();
+    return extractChatCompletionText(json);
   }
 
-  const json: unknown = await res.json();
-  const extracted = extractChatCompletionText(json);
+  let extracted = await runVisionAttempt(initialMaxTokens);
+  let totalPromptTokens = extracted.promptTokens;
+  let totalCompletionTokens = extracted.completionTokens;
+
+  // Auto-escalate once if a reasoning vision model exhausted initialMaxTokens while thinking
+  if (!extracted.text && extracted.finishReason === 'length') {
+    const escalated = computeEscalatedTokenBudget(initialMaxTokens, 16_384);
+    if (escalated) {
+      extracted = await runVisionAttempt(
+        escalated,
+        'PENTING: Lewati penalaran panjang dan segera tulis objek JSON hasil OCR sekarang juga.',
+      );
+      totalPromptTokens += extracted.promptTokens;
+      totalCompletionTokens += extracted.completionTokens;
+    }
+  }
+
   if (!extracted.text) {
     throw new Error(
       extracted.reasoning && extracted.finishReason === 'length'
-        ? 'Model Vision AI menghabiskan batas max_tokens untuk penalaran sebelum menghasilkan JSON OCR. Naikkan "Maks Token / Request" pada profil AI.'
-        : 'Model Vision AI tidak mengembalikan teks hasil OCR.',
+        ? 'Model Vision AI tetap menghabiskan batas token untuk penalaran meski sudah dieskalasi otomatis (hingga 32.768 token). Gunakan model Vision non-reasoning (misal gemini-2.5-flash / gpt-4o / qwen-vl) untuk OCR lebih cepat & hemat.'
+        : buildEmptyAiResponseError(extracted),
     );
   }
 
   return {
     parsed: parseVisionOcrJson(extracted.text),
     modelUsed,
-    promptTokens: extracted.promptTokens,
-    completionTokens: extracted.completionTokens,
+    promptTokens: totalPromptTokens,
+    completionTokens: totalCompletionTokens,
   };
 }

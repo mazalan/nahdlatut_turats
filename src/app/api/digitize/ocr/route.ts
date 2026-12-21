@@ -19,6 +19,8 @@ import {
   digitizationOcrRequestSchema,
 } from '@/lib/validators/digitization';
 
+export const maxDuration = 180;
+
 async function loadScanImageDataUrl(storageKey: string): Promise<string> {
   if (storageKey.startsWith('local/')) {
     const absPath = resolveSafeLocalUploadPath(storageKey.split('/'));

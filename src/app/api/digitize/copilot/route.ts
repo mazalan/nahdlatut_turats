@@ -14,6 +14,8 @@ import {
   translateArabicPage,
 } from '@/lib/services/ai-provider';
 
+export const maxDuration = 180;
+
 const copilotSchema = z.object({
   mode: z.enum([
     'takhrij_hadis',

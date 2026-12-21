@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { estimateCostMicroUsd, formatMicroUsd, isLikelyVisionModel } from '@/lib/ai/presets';
 import {
+  AI_TOKEN_FLOORS,
   buildEmptyAiResponseError,
+  computeEscalatedTokenBudget,
+  computeSafeTokenBudget,
   extractChatCompletionText,
 } from '@/lib/ai/response-parser';
 import { formatProvinceDisplay, normalizeProvinceKey } from '@/lib/geo/province-match';
@@ -78,6 +81,16 @@ describe('AI Operations Helpers', () => {
     });
     expect(fallbackRes.text).toBe('Thinking about replying OK...');
     expect(fallbackRes.usedReasoningFallback).toBe(true);
+  });
+
+  it('enforces safe token floors and automatic escalation caps for reasoning OCR & text models', () => {
+    expect(computeSafeTokenBudget(2000, AI_TOKEN_FLOORS.visionOcr)).toBe(8192);
+    expect(computeSafeTokenBudget(12000, AI_TOKEN_FLOORS.visionOcr)).toBe(12000);
+    expect(computeSafeTokenBudget(100_000, AI_TOKEN_FLOORS.visionOcr)).toBe(65_536);
+
+    expect(computeEscalatedTokenBudget(8192, 16_384)).toBe(16_384);
+    expect(computeEscalatedTokenBudget(20_000, 16_384)).toBe(32_768);
+    expect(computeEscalatedTokenBudget(32_768, 16_384)).toBeNull();
   });
 });
 

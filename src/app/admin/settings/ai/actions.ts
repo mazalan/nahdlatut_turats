@@ -31,10 +31,10 @@ const aiProfileSchema = z.object({
         'API Key mengandung karakter non-ASCII (misal tanda "…" hasil salin terpotong atau spasi). Salin ulang API Key utuh dari dashboard provider.',
     })
     .optional(),
-  maxTokensPerReq: z.number().int().min(256).max(32_000).default(2000),
+  maxTokensPerReq: z.number().int().min(256).max(65_536).default(8192),
   dailyQuotaPerUser: z.number().int().min(1).max(1000).default(25),
   temperaturePct: z.number().int().min(0).max(100).default(20),
-  timeoutMs: z.number().int().min(5000).max(120_000).default(35_000),
+  timeoutMs: z.number().int().min(5000).max(180_000).default(90_000),
   inputPriceCentsPer1m: z.number().int().min(0).max(100_000).default(0),
   outputPriceCentsPer1m: z.number().int().min(0).max(100_000).default(0),
   cachedModels: z.array(z.string().max(160)).max(500).optional(),

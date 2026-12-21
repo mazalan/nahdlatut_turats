@@ -182,13 +182,13 @@ export function AiSettingsClient({
   );
   const [apiKey, setApiKey] = useState('');
   const [maxTokensPerReq, setMaxTokensPerReq] = useState(
-    String(initialSelected?.maxTokensPerReq ?? 2000),
+    String(initialSelected?.maxTokensPerReq ?? 8192),
   );
   const [dailyQuotaPerUser, setDailyQuotaPerUser] = useState(
     String(initialSelected?.dailyQuotaPerUser ?? 25),
   );
   const [temperaturePct, setTemperaturePct] = useState(initialSelected?.temperaturePct ?? 20);
-  const [timeoutMs, setTimeoutMs] = useState(String(initialSelected?.timeoutMs ?? 35000));
+  const [timeoutMs, setTimeoutMs] = useState(String(initialSelected?.timeoutMs ?? 90000));
   const [inputPriceCents, setInputPriceCents] = useState(
     String(initialSelected?.inputPriceCentsPer1m ?? 15),
   );
@@ -246,10 +246,10 @@ export function AiSettingsClient({
     setFallbackModelName('');
     setVisionModelName(def.defaultVisionModel);
     setApiKey('');
-    setMaxTokensPerReq('2000');
+    setMaxTokensPerReq('8192');
     setDailyQuotaPerUser('25');
     setTemperaturePct(20);
-    setTimeoutMs('35000');
+    setTimeoutMs('90000');
     setInputPriceCents('0');
     setOutputPriceCents('0');
     setEnableTranslate(true);
@@ -680,11 +680,14 @@ export function AiSettingsClient({
                 <input
                   type="number"
                   min={256}
-                  max={32000}
+                  max={65536}
                   value={maxTokensPerReq}
                   onChange={(e) => setMaxTokensPerReq(e.target.value)}
                   className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand"
                 />
+                <p className="mt-1 text-[10px] text-fg-muted">
+                  OCR otomatis memakai minimal 8192 token &amp; eskalasi hingga 32.768 bila perlu.
+                </p>
               </div>
               <div>
                 <label className="mb-1 block font-semibold text-fg-secondary">Kuota/User/Hari</label>

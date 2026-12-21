@@ -196,7 +196,7 @@ export function buildEmptyAiResponseError(extracted: ExtractedChatCompletion): s
     return `Model AI menolak permintaan: ${extracted.refusal.slice(0, 180)}`;
   }
   if (extracted.reasoning && extracted.finishReason === 'length') {
-    return 'Model reasoning menghabiskan batas max_tokens saat berpikir sebelum menulis jawaban akhir. Naikkan "Maks Token / Request" pada profil AI (minimal 2048).';
+    return 'Model reasoning menghabiskan batas max_tokens saat berpikir sebelum menulis jawaban akhir. Naikkan "Maks Token / Request" pada profil AI (disarankan 8192–16384).';
   }
   if (extracted.reasoning) {
     return 'Model hanya mengembalikan teks penalaran (reasoning_content) tanpa isi jawaban akhir pada message.content.';
@@ -205,4 +205,31 @@ export function buildEmptyAiResponseError(extracted: ExtractedChatCompletion): s
     return 'Respons diblokir oleh filter keamanan provider AI (content_filter).';
   }
   return 'Provider AI tidak mengembalikan teks hasil.';
+}
+
+export const AI_TOKEN_FLOORS = {
+  text: 4096,
+  visionOcr: 8192,
+  maxEscalated: 32_768,
+  maxConfigured: 65_536,
+} as const;
+
+export function computeSafeTokenBudget(
+  configuredTokens: number,
+  floor: number,
+  hardCap: number = AI_TOKEN_FLOORS.maxConfigured,
+): number {
+  const safeConfigured =
+    Number.isFinite(configuredTokens) && configuredTokens > 0 ? Math.floor(configuredTokens) : floor;
+  return Math.min(Math.max(safeConfigured, floor), hardCap);
+}
+
+export function computeEscalatedTokenBudget(
+  previousTokens: number,
+  minEscalated: number,
+  hardCap: number = AI_TOKEN_FLOORS.maxEscalated,
+): number | null {
+  if (previousTokens >= hardCap) return null;
+  const next = Math.min(Math.max(previousTokens * 2, minEscalated), hardCap);
+  return next > previousTokens ? next : null;
 }
