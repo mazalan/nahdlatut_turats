@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import { db } from '@/db';
 import { digitizationPages, digitizationProjects } from '@/db/schema';
 import { recalculateProjectCounters } from '@/lib/dal/digitization';
@@ -21,6 +22,19 @@ import {
 
 export const maxDuration = 180;
 
+async function optimizeBufferForVision(rawBuf: Buffer): Promise<string> {
+  try {
+    const optimized = await sharp(rawBuf)
+      .rotate()
+      .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 84, mozjpeg: true })
+      .toBuffer();
+    return `data:image/jpeg;base64,${optimized.toString('base64')}`;
+  } catch {
+    return `data:image/webp;base64,${rawBuf.toString('base64')}`;
+  }
+}
+
 async function loadScanImageDataUrl(storageKey: string): Promise<string> {
   if (storageKey.startsWith('local/')) {
     const absPath = resolveSafeLocalUploadPath(storageKey.split('/'));
@@ -28,14 +42,18 @@ async function loadScanImageDataUrl(storageKey: string): Promise<string> {
       throw new Error('Path file lokal tidak valid.');
     }
     const buf = await readFile(absPath);
-    const ext = storageKey.split('.').pop()?.toLowerCase();
-    const mime = ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/webp';
-    return `data:${mime};base64,${buf.toString('base64')}`;
+    return optimizeBufferForVision(buf);
   }
   if (!isR2Configured()) {
     throw new Error('File berada di R2 tetapi kredensial R2 belum dikonfigurasi.');
   }
-  return readR2ObjectAsDataUrl(storageKey);
+  const r2DataUrl = await readR2ObjectAsDataUrl(storageKey);
+  const commaIdx = r2DataUrl.indexOf(',');
+  if (commaIdx !== -1) {
+    const rawBuf = Buffer.from(r2DataUrl.slice(commaIdx + 1), 'base64');
+    return optimizeBufferForVision(rawBuf);
+  }
+  return r2DataUrl;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -103,6 +121,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const vision = await callOpenAiCompatibleVision(config, {
       scriptType: row.scriptType,
       imageDataUrl,
+      signal: request.signal,
     });
 
     const unified = composeUnifiedArabicText({
@@ -193,15 +212,25 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: err.message }, { status: 403 });
     }
 
-    const message = err instanceof Error ? err.message : 'Vision OCR gagal memproses halaman.';
+    const wasAborted =
+      request.signal.aborted || (err instanceof Error && err.name === 'AbortError');
+    const message = wasAborted
+      ? 'OCR dibatalkan oleh pengguna.'
+      : err instanceof Error
+        ? err.message
+        : 'Vision OCR gagal memproses halaman.';
     if (targetPageId && targetProjectId) {
       await db
         .update(digitizationPages)
-        .set({ status: 'failed', errorMessage: message.slice(0, 260), updatedAt: new Date() })
+        .set({
+          status: wasAborted ? 'queued' : 'failed',
+          errorMessage: wasAborted ? null : message.slice(0, 260),
+          updatedAt: new Date(),
+        })
         .where(eq(digitizationPages.id, targetPageId));
       await recalculateProjectCounters(targetProjectId);
     }
 
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json({ error: message }, { status: wasAborted ? 499 : 502 });
   }
 }

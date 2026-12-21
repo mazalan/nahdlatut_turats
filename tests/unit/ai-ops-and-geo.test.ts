@@ -5,7 +5,11 @@ import {
   buildEmptyAiResponseError,
   computeEscalatedTokenBudget,
   computeSafeTokenBudget,
+  createSseAccumulator,
   extractChatCompletionText,
+  feedSseDataLine,
+  finalizeSseAccumulator,
+  formatAiFetchError,
 } from '@/lib/ai/response-parser';
 import { formatProvinceDisplay, normalizeProvinceKey } from '@/lib/geo/province-match';
 
@@ -91,6 +95,28 @@ describe('AI Operations Helpers', () => {
     expect(computeEscalatedTokenBudget(8192, 16_384)).toBe(16_384);
     expect(computeEscalatedTokenBudget(20_000, 16_384)).toBe(32_768);
     expect(computeEscalatedTokenBudget(32_768, 16_384)).toBeNull();
+  });
+
+  it('assembles SSE streaming chunks with reasoning_content, <think> tags, and usage', () => {
+    const acc = createSseAccumulator();
+    const lines = [
+      'data: {"choices":[{"delta":{"reasoning_content":"Reading line 1..."}}]}',
+      'data: {"choices":[{"delta":{"content":"<think>check</think>{\\"syarahAr\\":\\"بسم الله\\"}"}}]}',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":420,"completion_tokens":35}}',
+      'data: [DONE]',
+    ];
+    for (const l of lines) {
+      feedSseDataLine(acc, l);
+    }
+    const result = finalizeSseAccumulator(acc);
+    expect(result.text).toBe('{"syarahAr":"بسم الله"}');
+    expect(result.reasoning).toContain('Reading line 1...');
+    expect(result.finishReason).toBe('stop');
+    expect(result.promptTokens).toBe(420);
+    expect(result.completionTokens).toBe(35);
+
+    const timeoutMsg = formatAiFetchError(new DOMException('The operation was aborted due to timeout', 'TimeoutError'), 150);
+    expect(timeoutMsg).toContain('150 detik');
   });
 });
 

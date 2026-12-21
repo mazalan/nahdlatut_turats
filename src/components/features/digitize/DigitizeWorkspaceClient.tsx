@@ -25,6 +25,7 @@ import {
   ScrollText,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -62,6 +63,28 @@ const PAGE_STATUS_DOT: Readonly<Record<DigitizationPageRow['status'], string>> =
 };
 
 const QUICK_PEGON_CHIPS = ['چ', 'ڠ', 'ڤ', 'گ', 'ڽ', '﴿ ﴾', '« »', '[بياض]', '[كذا]', 'اهـ'] as const;
+
+const OCR_PROGRESS_STAGES = [
+  { atSec: 0, label: 'Mengoptimalkan citra manuskrip & mengirim ke Vision AI…' },
+  { atSec: 4, label: 'Membaca baris aksara Arab / Pegon & tanda baca…' },
+  { atSec: 12, label: 'Memisahkan judul bab, matan, syarah & catatan kaki…' },
+  { atSec: 26, label: 'Menyelesaikan penalaran model & menyusun JSON terstruktur…' },
+  { atSec: 50, label: 'Model reasoning masih bekerja aktif — koneksi streaming tetap terhubung…' },
+] as const;
+
+function getOcrStageLabel(elapsedSec: number): string {
+  let label: string = OCR_PROGRESS_STAGES[0].label;
+  for (const step of OCR_PROGRESS_STAGES) {
+    if (elapsedSec >= step.atSec) label = step.label;
+  }
+  return label;
+}
+
+function formatTimerClock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export function DigitizeWorkspaceClient({
   initialProject,
@@ -115,12 +138,33 @@ export function DigitizeWorkspaceClient({
     total: number;
   } | null>(null);
   const [queueRunning, setQueueRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    pageNumber: number;
+  } | null>(null);
   const pauseRequestedRef = useRef(false);
+  const ocrAbortRef = useRef<AbortController | null>(null);
   const [saving, setSaving] = useState(false);
   const [singleOcrBusy, setSingleOcrBusy] = useState(false);
   const [cropOcrBusy, setCropOcrBusy] = useState(false);
+  const [ocrTick, setOcrTick] = useState(0);
   const [publishing, setPublishing] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+
+  const isAnyOcrBusy = singleOcrBusy || cropOcrBusy || queueRunning;
+  const ocrElapsedSec = isAnyOcrBusy ? ocrTick : 0;
+
+  useEffect(() => {
+    if (!isAnyOcrBusy) return;
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      setOcrTick(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [isAnyOcrBusy]);
 
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -341,41 +385,70 @@ export function DigitizeWorkspaceClient({
 
   const runOcrForPage = useCallback(
     async (pageId: string): Promise<DigitizationPageRow | null> => {
+      const controller = new AbortController();
+      ocrAbortRef.current = controller;
+
       setPages((prev) =>
         prev.map((p) => (p.id === pageId ? { ...p, status: 'processing', errorMessage: null } : p)),
       );
-      const res = await fetch('/api/digitize/ocr', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pageId }),
-      });
-      const json = (await res.json()) as { page?: DigitizationPageRow; error?: string };
-      if (!res.ok || !json.page) {
-        const msg = json.error ?? 'Vision OCR gagal memproses halaman.';
-        setPages((prev) =>
-          prev.map((p) => (p.id === pageId ? { ...p, status: 'failed', errorMessage: msg } : p)),
-        );
-        throw new Error(msg);
-      }
+      try {
+        const res = await fetch('/api/digitize/ocr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pageId }),
+          signal: controller.signal,
+        });
+        const json = (await res.json()) as { page?: DigitizationPageRow; error?: string };
+        if (!res.ok || !json.page) {
+          const msg = json.error ?? 'Vision OCR gagal memproses halaman.';
+          setPages((prev) =>
+            prev.map((p) => (p.id === pageId ? { ...p, status: 'failed', errorMessage: msg } : p)),
+          );
+          throw new Error(msg);
+        }
 
-      const updated = json.page;
-      setPages((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      if (activePage?.id === updated.id) {
-        loadPageIntoEditor(updated);
+        const updated = json.page;
+        setPages((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        if (activePage?.id === updated.id) {
+          loadPageIntoEditor(updated);
+        }
+        return updated;
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          setPages((prev) =>
+            prev.map((p) => (p.id === pageId ? { ...p, status: 'queued', errorMessage: null } : p)),
+          );
+          throw new Error('OCR dibatalkan.');
+        }
+        throw err;
+      } finally {
+        if (ocrAbortRef.current === controller) {
+          ocrAbortRef.current = null;
+        }
       }
-      return updated;
     },
-    [activePage?.id, loadPageIntoEditor],
+    [activePage, loadPageIntoEditor],
   );
+
+  function handleCancelActiveOcr(): void {
+    pauseRequestedRef.current = true;
+    ocrAbortRef.current?.abort();
+  }
 
   async function handleRunSingleOcr(): Promise<void> {
     if (!activePage) return;
+    setOcrTick(0);
     setSingleOcrBusy(true);
     try {
       await runOcrForPage(activePage.id);
       toast.success(`OCR halaman ${activePage.pageNumber} selesai.`);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'OCR halaman gagal.');
+      const msg = err instanceof Error ? err.message : 'OCR halaman gagal.';
+      if (msg === 'OCR dibatalkan.') {
+        toast.info('Proses OCR dibatalkan.');
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setSingleOcrBusy(false);
     }
@@ -383,6 +456,7 @@ export function DigitizeWorkspaceClient({
 
   async function handleCropOcr(croppedDataUrl: string): Promise<void> {
     if (!activePage) return;
+    setOcrTick(0);
     setCropOcrBusy(true);
     try {
       const res = await fetch('/api/digitize/copilot', {
@@ -416,13 +490,16 @@ export function DigitizeWorkspaceClient({
       toast.info('Semua halaman sudah diproses OCR.');
       return;
     }
+    setOcrTick(0);
     setQueueRunning(true);
     pauseRequestedRef.current = false;
 
     let okCount = 0;
     let failCount = 0;
-    for (const target of targets) {
+    for (let i = 0; i < targets.length; i += 1) {
+      const target = targets[i]!;
       if (pauseRequestedRef.current) break;
+      setBatchProgress({ current: i + 1, total: targets.length, pageNumber: target.pageNumber });
       try {
         await runOcrForPage(target.id);
         okCount += 1;
@@ -430,6 +507,7 @@ export function DigitizeWorkspaceClient({
         failCount += 1;
       }
     }
+    setBatchProgress(null);
     setQueueRunning(false);
     toast.success(`Batch OCR selesai: ${okCount} berhasil, ${failCount} gagal.`);
   }
@@ -785,6 +863,38 @@ export function DigitizeWorkspaceClient({
         </div>
       ) : null}
 
+      {/* Progress Strip when Batch OCR is running */}
+      {queueRunning && batchProgress ? (
+        <div className="relative flex shrink-0 items-center justify-between gap-3 overflow-hidden border-b border-gold-400/40 bg-emerald-950 px-4 py-1.5 text-xs text-white">
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-gold-400" />
+            <span>
+              Batch OCR · Halaman {batchProgress.pageNumber} ({batchProgress.current}/
+              {batchProgress.total})
+            </span>
+            <span className="hidden text-white/70 sm:inline">
+              — {getOcrStageLabel(ocrElapsedSec)}
+            </span>
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[11px]">
+              {formatTimerClock(ocrElapsedSec)}
+            </span>
+            <button
+              type="button"
+              onClick={handleCancelActiveOcr}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/25"
+            >
+              <X className="h-3 w-3" />
+              Hentikan
+            </button>
+          </div>
+          <div className="absolute right-0 bottom-0 left-0 h-[2px] bg-white/10">
+            <div className="ocr-progress-slide h-full w-1/3 bg-gradient-to-r from-transparent via-gold-400 to-transparent" />
+          </div>
+        </div>
+      ) : null}
+
       {/* Mobile Pane Switcher */}
       <div className="grid grid-cols-2 border-b border-line bg-surface-soft p-1 text-xs md:hidden">
         <button
@@ -858,6 +968,8 @@ export function DigitizeWorkspaceClient({
                 imageUrl={activePage?.imageUrl ?? null}
                 pageNumber={activePage?.pageNumber ?? null}
                 cropBusy={cropOcrBusy}
+                ocrScanning={singleOcrBusy || activePage?.status === 'processing'}
+                ocrElapsedSec={ocrElapsedSec}
                 onCropOcr={(dataUrl) => void handleCropOcr(dataUrl)}
               />
             </Panel>
@@ -1014,9 +1126,85 @@ export function DigitizeWorkspaceClient({
                   </div>
                 ) : null}
 
+                {/* Interactive Live OCR Progress Banner (Right Panel) */}
+                {singleOcrBusy || cropOcrBusy || activePage?.status === 'processing' ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="relative overflow-hidden border-b border-gold-400/40 bg-brand-soft/60 px-4 py-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-fg shadow-xs">
+                          <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate font-semibold text-fg">
+                              {cropOcrBusy
+                                ? 'Memindai area potongan (Crop OCR)…'
+                                : `Vision AI memindai Halaman ${activePage?.pageNumber ?? ''}`}
+                            </p>
+                            {visionModelLabel ? (
+                              <span className="hidden rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted sm:inline">
+                                {visionModelLabel}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="truncate text-[11px] text-fg-secondary">
+                            {getOcrStageLabel(ocrElapsedSec)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-brand">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          {formatTimerClock(ocrElapsedSec)}
+                        </span>
+                        {singleOcrBusy || queueRunning ? (
+                          <button
+                            type="button"
+                            onClick={handleCancelActiveOcr}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-rose-300/60 bg-surface px-2.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                          >
+                            <X className="h-3 w-3" />
+                            Batalkan
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Smooth GPU sliding progress beam */}
+                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-brand/15">
+                      <div className="ocr-progress-slide h-full w-2/5 rounded-full bg-gradient-to-r from-brand via-gold-500 to-brand" />
+                    </div>
+                  </div>
+                ) : null}
+
                 {/* FULL-HEIGHT EDITOR BODY */}
                 {editorMode === 'unified' ? (
-                  <div className="flex min-h-0 flex-1 flex-col">
+                  <div className="relative flex min-h-0 flex-1 flex-col">
+                    {(singleOcrBusy || activePage?.status === 'processing') &&
+                    unifiedTextAr.trim().length === 0 ? (
+                      <div
+                        aria-hidden="true"
+                        dir="rtl"
+                        className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-4 bg-surface/92 px-6 py-7 backdrop-blur-[1px]"
+                      >
+                        <div className="skeleton-shimmer h-6 w-2/5 rounded-lg" />
+                        <div className="mt-2 space-y-3">
+                          <div className="skeleton-shimmer h-4 w-full rounded" />
+                          <div className="skeleton-shimmer h-4 w-11/12 rounded" />
+                          <div className="skeleton-shimmer h-4 w-5/6 rounded" />
+                          <div className="skeleton-shimmer h-4 w-full rounded" />
+                          <div className="skeleton-shimmer h-4 w-3/4 rounded" />
+                        </div>
+                        <p className="mt-auto text-center text-[11px] text-fg-muted" dir="ltr">
+                          Menunggu hasil transkripsi Arab/Pegon dari Vision AI…
+                        </p>
+                      </div>
+                    ) : null}
                     <textarea
                       ref={unifiedTextareaRef}
                       dir="rtl"
@@ -1157,10 +1345,32 @@ export function DigitizeWorkspaceClient({
               imageUrl={activePage?.imageUrl ?? null}
               pageNumber={activePage?.pageNumber ?? null}
               cropBusy={cropOcrBusy}
+              ocrScanning={singleOcrBusy || activePage?.status === 'processing'}
+              ocrElapsedSec={ocrElapsedSec}
               onCropOcr={(dataUrl) => void handleCropOcr(dataUrl)}
             />
           ) : (
             <div className="flex h-full flex-col bg-surface">
+              {singleOcrBusy || activePage?.status === 'processing' ? (
+                <div className="flex items-center justify-between gap-2 border-b border-gold-400/40 bg-brand-soft/60 px-3 py-2 text-[11px]">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-fg">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
+                    <span className="truncate">{getOcrStageLabel(ocrElapsedSec)}</span>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono font-bold text-brand">
+                      {formatTimerClock(ocrElapsedSec)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCancelActiveOcr}
+                      className="rounded border border-rose-300 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <textarea
                 dir="rtl"
                 lang="ar"

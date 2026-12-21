@@ -233,3 +233,156 @@ export function computeEscalatedTokenBudget(
   const next = Math.min(Math.max(previousTokens * 2, minEscalated), hardCap);
   return next > previousTokens ? next : null;
 }
+
+interface SseDeltaLike {
+  content?: unknown;
+  reasoning_content?: unknown;
+  reasoning?: unknown;
+  thinking?: unknown;
+  refusal?: unknown;
+}
+
+interface SseChoiceLike {
+  delta?: SseDeltaLike;
+  message?: MessageLike;
+  finish_reason?: unknown;
+}
+
+interface SseChunkLike {
+  choices?: unknown;
+  usage?: UsageLike;
+}
+
+export interface SseAccumulator {
+  contentParts: string[];
+  reasoningParts: string[];
+  refusalParts: string[];
+  finishReason: string | null;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+export function createSseAccumulator(): SseAccumulator {
+  return {
+    contentParts: [],
+    reasoningParts: [],
+    refusalParts: [],
+    finishReason: null,
+    promptTokens: 0,
+    completionTokens: 0,
+  };
+}
+
+export function feedSseDataLine(acc: SseAccumulator, rawLine: string): boolean {
+  const line = rawLine.trim();
+  if (!line.startsWith('data:')) return false;
+  const payload = line.slice(5).trim();
+  if (!payload || payload === '[DONE]') return payload === '[DONE]';
+
+  let parsed: SseChunkLike;
+  try {
+    parsed = JSON.parse(payload) as SseChunkLike;
+  } catch {
+    return false;
+  }
+
+  if (parsed.usage) {
+    if (typeof parsed.usage.prompt_tokens === 'number' && Number.isFinite(parsed.usage.prompt_tokens)) {
+      acc.promptTokens = Math.max(0, Math.floor(parsed.usage.prompt_tokens));
+    }
+    if (
+      typeof parsed.usage.completion_tokens === 'number' &&
+      Number.isFinite(parsed.usage.completion_tokens)
+    ) {
+      acc.completionTokens = Math.max(0, Math.floor(parsed.usage.completion_tokens));
+    }
+  }
+
+  const choices = Array.isArray(parsed.choices) ? (parsed.choices as SseChoiceLike[]) : [];
+  const first = choices[0];
+  if (!first) return false;
+
+  if (typeof first.finish_reason === 'string' && first.finish_reason.length > 0) {
+    acc.finishReason = first.finish_reason;
+  }
+
+  const delta = first.delta;
+  if (delta) {
+    const contentText = normalizeStringPart(delta.content);
+    if (contentText) acc.contentParts.push(contentText);
+
+    const reasoningFromParts = extractReasoningFromContentParts(delta.content);
+    if (reasoningFromParts) acc.reasoningParts.push(reasoningFromParts);
+    if (typeof delta.reasoning_content === 'string') acc.reasoningParts.push(delta.reasoning_content);
+    if (typeof delta.reasoning === 'string') acc.reasoningParts.push(delta.reasoning);
+    if (typeof delta.thinking === 'string') acc.reasoningParts.push(delta.thinking);
+    if (typeof delta.refusal === 'string') acc.refusalParts.push(delta.refusal);
+  } else if (first.message) {
+    const contentText = normalizeStringPart(first.message.content);
+    if (contentText) acc.contentParts.push(contentText);
+  }
+
+  return false;
+}
+
+export function finalizeSseAccumulator(
+  acc: SseAccumulator,
+  options?: { allowReasoningFallback?: boolean },
+): ExtractedChatCompletion {
+  const rawContent = acc.contentParts.join('');
+  const { cleaned, inlineReasoning } = stripThinkTags(rawContent);
+  const combinedReasoning = [acc.reasoningParts.join('').trim(), inlineReasoning ?? '']
+    .filter((s) => s.length > 0)
+    .join('\n')
+    .trim();
+  const reasoning = combinedReasoning.length > 0 ? combinedReasoning : null;
+  const refusalRaw = acc.refusalParts.join('').trim();
+  const refusal = refusalRaw.length > 0 ? refusalRaw : null;
+
+  if (cleaned.length > 0) {
+    return {
+      text: cleaned,
+      reasoning,
+      refusal,
+      finishReason: acc.finishReason,
+      promptTokens: acc.promptTokens,
+      completionTokens: acc.completionTokens,
+      usedReasoningFallback: false,
+    };
+  }
+
+  if (options?.allowReasoningFallback && reasoning) {
+    return {
+      text: reasoning,
+      reasoning,
+      refusal,
+      finishReason: acc.finishReason,
+      promptTokens: acc.promptTokens,
+      completionTokens: acc.completionTokens,
+      usedReasoningFallback: true,
+    };
+  }
+
+  return {
+    text: '',
+    reasoning,
+    refusal,
+    finishReason: acc.finishReason,
+    promptTokens: acc.promptTokens,
+    completionTokens: acc.completionTokens,
+    usedReasoningFallback: false,
+  };
+}
+
+export function formatAiFetchError(err: unknown, timeoutSeconds: number): string {
+  if (err instanceof Error) {
+    if (err.name === 'TimeoutError' || /aborted due to timeout/i.test(err.message)) {
+      return `Permintaan ke provider AI melebihi batas waktu (${timeoutSeconds} detik). Model reasoning Vision mungkin sedang sibuk atau lambat — coba ulangi atau pilih model Vision yang lebih cepat (misal gemini-2.5-flash / gpt-4o-mini).`;
+    }
+    if (err.name === 'AbortError') {
+      return 'Proses AI dibatalkan.';
+    }
+    return err.message;
+  }
+  return 'Gagal menghubungi provider AI.';
+}

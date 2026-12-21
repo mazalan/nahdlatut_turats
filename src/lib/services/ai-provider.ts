@@ -8,7 +8,12 @@ import {
   buildEmptyAiResponseError,
   computeEscalatedTokenBudget,
   computeSafeTokenBudget,
+  createSseAccumulator,
   extractChatCompletionText,
+  feedSseDataLine,
+  finalizeSseAccumulator,
+  formatAiFetchError,
+  type ExtractedChatCompletion,
 } from '@/lib/ai/response-parser';
 import { hasSameConsonants } from '@/lib/arabic';
 import { decryptSecret } from '@/lib/crypto';
@@ -155,6 +160,92 @@ async function readProviderErrorDetail(res: Response): Promise<string> {
     // ignore non-JSON error body
   }
   return '';
+}
+
+async function consumeChatCompletionResponse(
+  res: Response,
+  options: {
+    allowReasoningFallback?: boolean;
+    idleTimeoutMs: number;
+    controller: AbortController;
+  },
+): Promise<ExtractedChatCompletion> {
+  const contentType = res.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    const json: unknown = await res.json();
+    return extractChatCompletionText(json, {
+      allowReasoningFallback: options.allowReasoningFallback,
+    });
+  }
+
+  const acc = createSseAccumulator();
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const resetIdleTimer = (): void => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      options.controller.abort(new DOMException('Stream idle timeout', 'TimeoutError'));
+    }, options.idleTimeoutMs);
+  };
+
+  resetIdleTimer();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      resetIdleTimer();
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        const isDone = feedSseDataLine(acc, line);
+        if (isDone) break;
+      }
+    }
+    if (buffer.trim()) {
+      feedSseDataLine(acc, buffer);
+    }
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
+    reader.releaseLock();
+  }
+
+  return finalizeSseAccumulator(acc, {
+    allowReasoningFallback: options.allowReasoningFallback,
+  });
+}
+
+function createLinkedAbortController(
+  totalTimeoutMs: number,
+  externalSignal?: AbortSignal,
+): { controller: AbortController; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException('Request timeout', 'TimeoutError'));
+  }, totalTimeoutMs);
+
+  const onExternalAbort = (): void => {
+    controller.abort(externalSignal?.reason ?? new DOMException('Aborted', 'AbortError'));
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      onExternalAbort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    controller,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
 }
 
 export interface AiCompletionOptions {
@@ -317,7 +408,11 @@ const SCRIPT_INSTRUCTIONS: Readonly<Record<'arab' | 'pegon' | 'jawi', string>> =
 
 export async function callOpenAiCompatibleVision(
   config: DecryptedAiConfig,
-  input: { scriptType: 'arab' | 'pegon' | 'jawi'; imageDataUrl: string },
+  input: {
+    scriptType: 'arab' | 'pegon' | 'jawi';
+    imageDataUrl: string;
+    signal?: AbortSignal;
+  },
 ): Promise<{
   parsed: ParsedVisionOcrOutput;
   modelUsed: string;
@@ -342,61 +437,82 @@ export async function callOpenAiCompatibleVision(
     'Jangan mengarang kata yang tidak ada di gambar. Berpikir sangat ringkas (tanpa penalaran panjang) lalu langsung keluarkan HANYA objek JSON valid tanpa teks tambahan.',
   ].join('\n');
 
-  const timeoutMs = Math.max(
+  const totalTimeoutMs = Math.max(
     typeof config.timeoutMs === 'number' && config.timeoutMs >= 5000
       ? Math.min(config.timeoutMs, 180_000)
-      : 90_000,
-    90_000,
+      : 150_000,
+    150_000,
   );
   const initialMaxTokens = computeSafeTokenBudget(
     config.maxTokensPerReq,
     AI_TOKEN_FLOORS.visionOcr,
   );
 
-  async function runVisionAttempt(maxTokens: number, extraSystemNote?: string) {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: modelUsed,
-        temperature: 0.1,
-        max_tokens: maxTokens,
-        messages: [
-          {
-            role: 'system',
-            content: extraSystemNote ? `${systemPrompt}\n${extraSystemNote}` : systemPrompt,
-          },
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: 'Transkripsikan halaman kitab pada gambar ini ke JSON terstruktur sesuai aturan kodikologi. Langsung keluarkan JSON.',
-              },
-              {
-                type: 'image_url',
-                image_url: { url: input.imageDataUrl, detail: 'high' },
-              },
-            ],
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+  async function runVisionAttempt(
+    maxTokens: number,
+    useStream: boolean,
+    extraSystemNote?: string,
+  ): Promise<ExtractedChatCompletion> {
+    const { controller, cleanup } = createLinkedAbortController(totalTimeoutMs, input.signal);
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: modelUsed,
+          temperature: 0.1,
+          max_tokens: maxTokens,
+          stream: useStream,
+          messages: [
+            {
+              role: 'system',
+              content: extraSystemNote ? `${systemPrompt}\n${extraSystemNote}` : systemPrompt,
+            },
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: 'Transkripsikan halaman kitab pada gambar ini ke JSON terstruktur sesuai aturan kodikologi. Langsung keluarkan JSON.',
+                },
+                {
+                  type: 'image_url',
+                  image_url: { url: input.imageDataUrl, detail: 'auto' },
+                },
+              ],
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
 
-    if (!res.ok) {
-      const detail = await readProviderErrorDetail(res);
-      throw new Error(`Endpoint Vision AI menolak permintaan (HTTP ${res.status})${detail}.`);
+      if (!res.ok) {
+        // Some gateways reject stream=true with HTTP 400; fall back to non-streaming once
+        if (useStream && res.status === 400) {
+          return runVisionAttempt(maxTokens, false, extraSystemNote);
+        }
+        const detail = await readProviderErrorDetail(res);
+        throw new Error(`Endpoint Vision AI menolak permintaan (HTTP ${res.status})${detail}.`);
+      }
+
+      return await consumeChatCompletionResponse(res, {
+        idleTimeoutMs: 95_000,
+        controller,
+      });
+    } catch (err: unknown) {
+      if (input.signal?.aborted) {
+        throw new DOMException('OCR dibatalkan oleh pengguna.', 'AbortError');
+      }
+      throw new Error(formatAiFetchError(err, Math.round(totalTimeoutMs / 1000)));
+    } finally {
+      cleanup();
     }
-
-    const json: unknown = await res.json();
-    return extractChatCompletionText(json);
   }
 
-  let extracted = await runVisionAttempt(initialMaxTokens);
+  let extracted = await runVisionAttempt(initialMaxTokens, true);
   let totalPromptTokens = extracted.promptTokens;
   let totalCompletionTokens = extracted.completionTokens;
 
@@ -406,6 +522,7 @@ export async function callOpenAiCompatibleVision(
     if (escalated) {
       extracted = await runVisionAttempt(
         escalated,
+        true,
         'PENTING: Lewati penalaran panjang dan segera tulis objek JSON hasil OCR sekarang juga.',
       );
       totalPromptTokens += extracted.promptTokens;

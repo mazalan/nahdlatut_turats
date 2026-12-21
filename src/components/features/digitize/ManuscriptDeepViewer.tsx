@@ -29,6 +29,8 @@ interface ManuscriptDeepViewerProps {
   imageUrl: string | null;
   pageNumber: number | null;
   cropBusy?: boolean;
+  ocrScanning?: boolean;
+  ocrElapsedSec?: number;
   onCropOcr?: (croppedDataUrl: string) => void;
 }
 
@@ -36,6 +38,8 @@ export function ManuscriptDeepViewer({
   imageUrl,
   pageNumber,
   cropBusy = false,
+  ocrScanning = false,
+  ocrElapsedSec = 0,
   onCropOcr,
 }: ManuscriptDeepViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -428,6 +432,39 @@ export function ManuscriptDeepViewer({
                 </button>
               </div>
             ) : null}
+          </div>
+        ) : null}
+
+        {/* Interactive Lightweight GPU Laser Scan Overlay while OCR is active */}
+        {(ocrScanning || cropBusy) && imageUrl ? (
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute inset-0 z-25 overflow-hidden bg-emerald-950/12"
+          >
+            {/* Corner scanning reticles */}
+            <span className="absolute top-3 left-3 h-5 w-5 border-t-2 border-l-2 border-gold-400/90" />
+            <span className="absolute top-3 right-3 h-5 w-5 border-t-2 border-r-2 border-gold-400/90" />
+            <span className="absolute bottom-3 left-3 h-5 w-5 border-b-2 border-l-2 border-gold-400/90" />
+            <span className="absolute right-3 bottom-3 h-5 w-5 border-r-2 border-b-2 border-gold-400/90" />
+
+            {/* Smooth GPU laser beam sweeping vertically */}
+            <div className="ocr-scan-beam absolute inset-x-4 top-0 h-20">
+              <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-gold-400 to-transparent shadow-[0_0_16px_2px_rgba(212,175,55,0.85)]" />
+              <div className="h-16 w-full bg-gradient-to-b from-gold-400/20 to-transparent" />
+            </div>
+
+            {/* Live scanning status pill */}
+            <div className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold-400/50 bg-[#0d1915]/90 px-3.5 py-1.5 text-[11px] font-semibold text-gold-200 shadow-lg backdrop-blur-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-gold-400" />
+              </span>
+              <span>{cropBusy ? 'Memindai area potongan…' : 'Vision AI memindai manuskrip…'}</span>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white">
+                {String(Math.floor(ocrElapsedSec / 60)).padStart(2, '0')}:
+                {String(ocrElapsedSec % 60).padStart(2, '0')}
+              </span>
+            </div>
           </div>
         ) : null}
 
