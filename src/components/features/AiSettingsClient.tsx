@@ -166,19 +166,15 @@ export function AiSettingsClient({
     initialProfiles.find((p) => p.isActive) ?? initialProfiles[0] ?? null;
 
   const [editingId, setEditingId] = useState<string | undefined>(initialSelected?.id);
-  const [preset, setPreset] = useState(initialSelected?.preset ?? 'openrouter');
-  const [name, setName] = useState(initialSelected?.name ?? 'OpenRouter Produksi');
-  const [baseUrl, setBaseUrl] = useState(
-    initialSelected?.baseUrl ?? 'https://openrouter.ai/api/v1',
-  );
-  const [modelName, setModelName] = useState(
-    initialSelected?.modelName ?? 'google/gemini-2.5-flash',
-  );
+  const [preset, setPreset] = useState(initialSelected?.preset ?? 'custom');
+  const [name, setName] = useState(initialSelected?.name ?? '');
+  const [baseUrl, setBaseUrl] = useState(initialSelected?.baseUrl ?? '');
+  const [modelName, setModelName] = useState(initialSelected?.modelName ?? '');
   const [fallbackModelName, setFallbackModelName] = useState(
     initialSelected?.fallbackModelName ?? '',
   );
   const [visionModelName, setVisionModelName] = useState(
-    initialSelected?.visionModelName ?? 'google/gemini-2.5-flash',
+    initialSelected?.visionModelName ?? '',
   );
   const [apiKey, setApiKey] = useState('');
   const [maxTokensPerReq, setMaxTokensPerReq] = useState(
@@ -237,14 +233,13 @@ export function AiSettingsClient({
   }
 
   function startNewProfile(): void {
-    const def = AI_PROVIDER_PRESETS[0]!;
     setEditingId(undefined);
-    setPreset(def.id);
+    setPreset('custom');
     setName('');
-    setBaseUrl(def.baseUrl);
-    setModelName(def.defaultTextModel);
+    setBaseUrl('');
+    setModelName('');
     setFallbackModelName('');
-    setVisionModelName(def.defaultVisionModel);
+    setVisionModelName('');
     setApiKey('');
     setMaxTokensPerReq('8192');
     setDailyQuotaPerUser('25');
@@ -265,7 +260,11 @@ export function AiSettingsClient({
     if (!p) return;
     if (p.baseUrl) setBaseUrl(p.baseUrl);
     if (p.defaultTextModel) setModelName(p.defaultTextModel);
-    if (p.defaultVisionModel !== undefined) setVisionModelName(p.defaultVisionModel);
+    if (p.id === 'custom') {
+      setVisionModelName('');
+    } else if (p.defaultVisionModel !== undefined) {
+      setVisionModelName(p.defaultVisionModel);
+    }
     if (!editingId && !name.trim()) setName(p.label.split(' (')[0] ?? p.label);
   }
 
@@ -287,7 +286,17 @@ export function AiSettingsClient({
         return;
       }
       setAvailableModels(json.models);
-      toast.success(`Berhasil mendeteksi ${json.models.length} model dari provider!`);
+
+      // Clear stale preset Vision model if it does not exist on this provider
+      const detectedSet = new Set(json.models);
+      if (visionModelName.trim() && !detectedSet.has(visionModelName.trim())) {
+        setVisionModelName('');
+        toast.warning(
+          `Model Vision sebelumnya ("${visionModelName.trim()}") tidak tersedia di provider ini dan otomatis dikosongkan. Pilih model dari daftar atau biarkan kosong untuk mengikuti Model Teks Utama.`,
+        );
+      } else {
+        toast.success(`Berhasil mendeteksi ${json.models.length} model dari provider!`);
+      }
     } catch {
       toast.error('Tidak dapat menghubungi server deteksi model.');
     } finally {
@@ -306,10 +315,10 @@ export function AiSettingsClient({
         fallbackModelName: fallbackModelName.trim() || null,
         visionModelName: visionModelName.trim() || null,
         apiKey: apiKey.trim() || undefined,
-        maxTokensPerReq: Number(maxTokensPerReq) || 2000,
+        maxTokensPerReq: Number(maxTokensPerReq) || 8192,
         dailyQuotaPerUser: Number(dailyQuotaPerUser) || 25,
         temperaturePct,
-        timeoutMs: Number(timeoutMs) || 35000,
+        timeoutMs: Number(timeoutMs) || 90000,
         inputPriceCentsPer1m: Number(inputPriceCents) || 0,
         outputPriceCentsPer1m: Number(outputPriceCents) || 0,
         cachedModels: availableModels,
@@ -364,9 +373,15 @@ export function AiSettingsClient({
     });
   }
 
+  // Keep ALL detected models selectable for Vision OCR, prioritizing likely vision models on top
   const visionCandidates = useMemo(() => {
-    const v = availableModels.filter(isLikelyVisionModel);
-    return v.length > 0 ? v : availableModels;
+    const likely: string[] = [];
+    const others: string[] = [];
+    for (const m of availableModels) {
+      if (isLikelyVisionModel(m)) likely.push(m);
+      else others.push(m);
+    }
+    return [...likely, ...others];
   }, [availableModels]);
 
   const filteredLogs = useMemo(() => {
@@ -517,7 +532,10 @@ export function AiSettingsClient({
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-fg">{p.name}</p>
                           <p className="mt-0.5 truncate font-mono text-[10.5px] text-fg-muted">
-                            {p.modelName}
+                            Teks: {p.modelName}
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-fg-muted/85">
+                            Vision: {p.visionModelName || 'Ikut Model Teks'}
                           </p>
                         </div>
                         {p.isActive ? (
@@ -653,7 +671,7 @@ export function AiSettingsClient({
                 value={modelName}
                 onChange={setModelName}
                 models={availableModels}
-                placeholder="google/gemini-2.5-flash"
+                placeholder="Pilih atau ketik ID model"
                 hint="Utama untuk terjemah & tasykil"
               />
               <SearchableModelPicker
@@ -664,14 +682,25 @@ export function AiSettingsClient({
                 placeholder="opsional"
                 hint="Dipakai bila model utama sibuk"
               />
-              <SearchableModelPicker
-                label="Model Vision OCR"
-                value={visionModelName}
-                onChange={setVisionModelName}
-                models={visionCandidates}
-                placeholder="google/gemini-2.5-flash"
-                hint="Untuk /admin/digitize (Arab/Pegon)"
-              />
+              <div>
+                <SearchableModelPicker
+                  label="Model Vision OCR (Opsional)"
+                  value={visionModelName}
+                  onChange={setVisionModelName}
+                  models={visionCandidates}
+                  placeholder="Kosongkan = ikut Model Teks"
+                  hint="Jika dikosongkan, OCR otomatis memakai Model Teks di sebelah kiri."
+                />
+                {visionModelName.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setVisionModelName('')}
+                    className="mt-1 cursor-pointer text-[10.5px] font-semibold text-rose-600 hover:underline dark:text-rose-400"
+                  >
+                    Kosongkan (pakai Model Teks Utama)
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
