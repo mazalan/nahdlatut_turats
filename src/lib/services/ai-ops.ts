@@ -163,6 +163,11 @@ export async function detectProviderModels(input: {
   if (!resolvedKey) {
     throw new Error('Isi API Key atau pilih profil tersimpan terlebih dahulu.');
   }
+  if (!/^[\x21-\x7E]+$/.test(resolvedKey)) {
+    throw new Error(
+      'API Key mengandung karakter tidak valid (seperti tanda "…" hasil salin terpotong atau spasi). Salin ulang API Key utuh dari provider.',
+    );
+  }
 
   const endpoint = `${safeBaseUrl}/models`;
   const res = await fetch(endpoint, {

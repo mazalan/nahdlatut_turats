@@ -33,7 +33,11 @@ export default async function AdminAiSettingsPage() {
         </p>
       </div>
 
-      <AiSettingsClient initialProfiles={profiles} initialAnalytics={analytics} />
+      <AiSettingsClient
+        initialProfiles={profiles}
+        initialAnalytics={analytics}
+        hasEncryptionKey={Boolean(process.env.APP_ENCRYPTION_KEY?.trim())}
+      />
     </div>
   );
 }

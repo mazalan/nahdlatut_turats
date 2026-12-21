@@ -12,6 +12,8 @@ import { decryptSecret } from '@/lib/crypto';
 import { validateAiBaseUrl } from '@/lib/security/ssrf';
 import { callOpenAiCompatible, getActiveAiConfig } from '@/lib/services/ai-provider';
 
+const ASCII_KEY_REGEX = /^[\x21-\x7E]+$/;
+
 const aiProfileSchema = z.object({
   id: z.string().trim().min(1).max(120).optional(),
   name: z.string().trim().min(2).max(100),
@@ -20,7 +22,15 @@ const aiProfileSchema = z.object({
   modelName: z.string().trim().min(2).max(160),
   fallbackModelName: z.string().trim().max(160).optional().nullable(),
   visionModelName: z.string().trim().max(160).optional().nullable(),
-  apiKey: z.string().trim().max(400).optional(),
+  apiKey: z
+    .string()
+    .trim()
+    .max(400)
+    .refine((val) => val.length === 0 || ASCII_KEY_REGEX.test(val), {
+      message:
+        'API Key mengandung karakter non-ASCII (misal tanda "…" hasil salin terpotong atau spasi). Salin ulang API Key utuh dari dashboard provider.',
+    })
+    .optional(),
   maxTokensPerReq: z.number().int().min(256).max(32_000).default(2000),
   dailyQuotaPerUser: z.number().int().min(1).max(1000).default(25),
   temperaturePct: z.number().int().min(0).max(100).default(20),

@@ -48,6 +48,7 @@ type AiTab = 'providers' | 'analytics' | 'logs' | 'security';
 interface AiSettingsClientProps {
   initialProfiles: AiProfileSummary[];
   initialAnalytics: AiAnalyticsBundle;
+  hasEncryptionKey?: boolean;
 }
 
 interface ModelPickerProps {
@@ -153,6 +154,7 @@ function SearchableModelPicker({
 export function AiSettingsClient({
   initialProfiles,
   initialAnalytics,
+  hasEncryptionKey = true,
 }: AiSettingsClientProps) {
   const router = useRouter();
   const [tab, setTab] = useState<AiTab>('providers');
@@ -418,6 +420,28 @@ export function AiSettingsClient({
 
   return (
     <div className="space-y-5">
+      {!hasEncryptionKey ? (
+        <div className="rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                Master key enkripsi <code className="font-mono">APP_ENCRYPTION_KEY</code> belum
+                diatur di <code className="font-mono">.env</code>
+              </p>
+              <p className="text-[11px] opacity-90">
+                Tambahkan 64 karakter hex hasil{' '}
+                <code className="rounded bg-black/10 px-1.5 py-0.5 font-mono">
+                  openssl rand -hex 32
+                </code>{' '}
+                ke <code className="font-mono">.env</code> lalu restart server agar API Key dapat
+                disimpan terenkripsi AES-256-GCM.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Tab Navigation */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-surface p-1.5 shadow-xs">
         {(

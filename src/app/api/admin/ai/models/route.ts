@@ -4,10 +4,20 @@ import { getAdminContextOrNull } from '@/lib/dal/rbac';
 import { validateAiBaseUrl } from '@/lib/security/ssrf';
 import { detectProviderModels } from '@/lib/services/ai-ops';
 
+const ASCII_KEY_REGEX = /^[\x21-\x7E]+$/;
+
 const detectSchema = z.object({
   profileId: z.string().trim().min(1).max(120).optional(),
   baseUrl: z.string().trim().min(8).max(260),
-  apiKey: z.string().trim().max(400).optional(),
+  apiKey: z
+    .string()
+    .trim()
+    .max(400)
+    .refine((val) => val.length === 0 || ASCII_KEY_REGEX.test(val), {
+      message:
+        'API Key mengandung karakter non-ASCII (misal tanda "…" hasil salin terpotong atau spasi). Salin ulang API Key utuh dari dashboard provider.',
+    })
+    .optional(),
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
