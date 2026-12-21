@@ -102,6 +102,10 @@ export function PetaUlamaClient({ items, fields, source }: PetaUlamaClientProps)
   // Initialize MapLibre GL map once
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
+    // Serve MapLibre Web Worker from same-origin static path so Next.js Turbopack
+    // bundling and strict CSP never break blob-worker instantiation.
+    maplibregl.setWorkerUrl('/workers/maplibre-gl-worker.mjs');
+
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: activeStyleUrl,

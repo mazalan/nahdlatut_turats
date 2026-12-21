@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildArticleJsonLd, buildBreadcrumbJsonLd, buildPersonJsonLd } from '@/lib/seo';
+import { buildSocialShareLinks } from '@/lib/share';
 
 describe('JSON-LD SEO builders', () => {
   it('builds valid BreadcrumbList schema with 1-indexed positions', () => {
@@ -39,5 +40,19 @@ describe('JSON-LD SEO builders', () => {
     expect(ld['@type']).toBe('Person');
     expect(ld['birthDate']).toBe('1871');
     expect(ld['deathDate']).toBe('1947');
+  });
+
+  it('builds properly encoded social share URLs for WhatsApp, X, Facebook, Telegram, and LinkedIn', () => {
+    const links = buildSocialShareLinks({
+      url: 'https://nahdlatutturats.id/wacana/kasyifatus-saja',
+      title: 'Bedah Kitab Kasyifatus Saja & Sanadnya',
+      summary: 'Kajian filologi karya Syaikh Nawawi al-Bantani.',
+    });
+    expect(links.whatsapp).toContain('https://wa.me/?text=');
+    expect(links.whatsapp).toContain(encodeURIComponent('https://nahdlatutturats.id/wacana/kasyifatus-saja'));
+    expect(links.x).toContain('https://twitter.com/intent/tweet?');
+    expect(links.facebook).toContain('https://www.facebook.com/sharer/sharer.php?u=');
+    expect(links.telegram).toContain('https://t.me/share/url?');
+    expect(links.linkedin).toContain('https://www.linkedin.com/sharing/share-offsite/?url=');
   });
 });

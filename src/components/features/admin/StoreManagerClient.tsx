@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable } from '@/components/ui/DataTable';
 import { Modal } from '@/components/ui/Modal';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import type { ProductVariant } from '@/db/schema';
 import type { AdminProductRow } from '@/lib/dal/admin-modules';
 import { formatRupiah, slugify } from '@/lib/format';
@@ -339,26 +340,24 @@ export function StoreManagerClient({
             />
           </label>
 
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-            <label className="block font-semibold text-fg-secondary">
-              R2 Cover Key (opsional)
-              <input
-                value={form.coverKey}
-                onChange={(e) => setForm({ ...form, coverKey: e.target.value })}
-                placeholder="media/products/..."
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-mono font-normal text-fg outline-none focus:border-brand"
-              />
-            </label>
-            <label className="flex h-9 items-center gap-2 rounded-xl border border-line bg-surface-soft px-3 font-semibold text-fg-secondary">
-              <input
-                type="checkbox"
-                checked={form.isPublished}
-                onChange={(e) => setForm({ ...form, isPublished: e.target.checked })}
-                className="h-4 w-4 accent-[#0c3b2e] dark:accent-[#2ea07d]"
-              />
-              Tayangkan di Store
-            </label>
-          </div>
+          <ImageUploadField
+            label="Foto Sampul Produk"
+            value={form.coverKey}
+            onChange={(url) => setForm({ ...form, coverKey: url })}
+            preset="editorial"
+            altTextHint={form.title || 'Sampul Produk Turats Store'}
+            compact
+          />
+
+          <label className="flex h-9 w-fit items-center gap-2 rounded-xl border border-line bg-surface-soft px-3 font-semibold text-fg-secondary">
+            <input
+              type="checkbox"
+              checked={form.isPublished}
+              onChange={(e) => setForm({ ...form, isPublished: e.target.checked })}
+              className="h-4 w-4 accent-[#0c3b2e] dark:accent-[#2ea07d]"
+            />
+            Tayangkan di Store
+          </label>
 
           {/* Dynamic Variants */}
           <div className="rounded-xl border border-line bg-surface-soft p-3.5">

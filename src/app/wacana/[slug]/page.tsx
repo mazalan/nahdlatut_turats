@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, BadgeCheck, BookOpen, Star } from 'lucide-react';
 import { CopyCitationButton, ReadingProgressBar } from '@/components/features/ReadingActions';
+import { SocialShareBar } from '@/components/features/SocialShareBar';
 import { StickyArticleToc } from '@/components/features/StickyArticleToc';
 import { getPublicPostBySlug } from '@/lib/dal/cms';
 import { WACANA_ARTICLES } from '@/lib/data/seed-content';
@@ -161,6 +162,16 @@ export default async function WacanaDetailPage({ params }: PageProps) {
 
           <p className="text-[16.5px] leading-[1.85] font-medium text-fg">{article.excerpt}</p>
 
+          <div className="mt-5">
+            <SocialShareBar
+              path={`/wacana/${article.slug}`}
+              title={article.title}
+              summary={article.excerpt}
+              variant="inline"
+              label="Bagikan:"
+            />
+          </div>
+
           {/* Resensi Kitab Infobox (Structured Post Format) */}
           {hasReviewBox && reviewMeta ? (
             <div className="my-6 rounded-2xl border border-gold-400/70 bg-surface-soft p-5">
@@ -260,11 +271,20 @@ export default async function WacanaDetailPage({ params }: PageProps) {
             </>
           ) : null}
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gold-400/70 bg-surface-soft p-4">
-            <p className="text-xs text-fg-secondary">
-              <strong className="text-fg">Sitasi:</strong> {citation}
-            </p>
-            <CopyCitationButton citation={citation} />
+          <div className="mt-8 space-y-4">
+            <SocialShareBar
+              path={`/wacana/${article.slug}`}
+              title={article.title}
+              summary={article.excerpt}
+              variant="card"
+              label="Bagikan Artikel Ini"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gold-400/70 bg-surface-soft p-4">
+              <p className="text-xs text-fg-secondary">
+                <strong className="text-fg">Sitasi:</strong> {citation}
+              </p>
+              <CopyCitationButton citation={citation} />
+            </div>
           </div>
         </article>
 

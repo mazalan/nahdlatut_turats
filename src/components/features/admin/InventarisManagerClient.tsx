@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable } from '@/components/ui/DataTable';
 import { Modal } from '@/components/ui/Modal';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import type { AdminManuscriptRow, UlamaOption } from '@/lib/dal/admin-modules';
 import { slugify } from '@/lib/format';
 
@@ -479,26 +480,24 @@ export function InventarisManagerClient({
             </label>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block font-semibold text-fg-secondary">
-              Catatan Tinta / Rubrikasi
-              <input
-                value={form.inkNotes}
-                onChange={(e) => setForm({ ...form, inkNotes: e.target.value })}
-                placeholder="Tinta hitam & rubrikasi merah"
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
-              />
-            </label>
-            <label className="block font-semibold text-fg-secondary">
-              R2 Cover Key (opsional)
-              <input
-                value={form.coverKey}
-                onChange={(e) => setForm({ ...form, coverKey: e.target.value })}
-                placeholder="media/manuscripts/..."
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-mono font-normal text-fg outline-none focus:border-brand"
-              />
-            </label>
-          </div>
+          <label className="block font-semibold text-fg-secondary">
+            Catatan Tinta / Rubrikasi
+            <input
+              value={form.inkNotes}
+              onChange={(e) => setForm({ ...form, inkNotes: e.target.value })}
+              placeholder="Tinta hitam & rubrikasi merah"
+              className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
+            />
+          </label>
+
+          <ImageUploadField
+            label="Foto Sampul / Lembar Manuskrip"
+            value={form.coverKey}
+            onChange={(url) => setForm({ ...form, coverKey: url })}
+            preset="editorial"
+            altTextHint={form.title || 'Foto Manuskrip Turats'}
+            compact
+          />
 
           <label className="block font-semibold text-fg-secondary">
             Kolofon / Catatan Penyalin

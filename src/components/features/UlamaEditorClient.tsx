@@ -19,6 +19,7 @@ import type { RegionOption } from '@/lib/dal/regions';
 import type { AdminUlamaDetail } from '@/lib/dal/ulama';
 import { slugifyTitle } from '@/lib/validators/cms';
 import { TiptapEditor, type TiptapEditorValue } from './editor/TiptapEditor';
+import { ImageUploadField } from './media/ImageUploadField';
 
 interface UlamaEditorClientProps {
   initialUlama?: AdminUlamaDetail | null;
@@ -582,16 +583,14 @@ export function UlamaEditorClient({ initialUlama, ulamaOptions }: UlamaEditorCli
                 className={INPUT_CLS}
               />
             </div>
-            <div>
-              <label className="mb-1 block font-medium text-fg-secondary">URL Potret</label>
-              <input
-                type="text"
-                value={portraitKey}
-                onChange={(e) => setPortraitKey(e.target.value)}
-                placeholder="/images/portrait-ulama-1.jpg"
-                className={INPUT_CLS}
-              />
-            </div>
+            <ImageUploadField
+              label="Foto Potret Ulama"
+              value={portraitKey}
+              onChange={setPortraitKey}
+              preset="avatar"
+              altTextHint={fullName || 'Potret Ulama Nusantara'}
+              compact
+            />
             <label className="flex items-center gap-2 font-medium text-fg-secondary">
               <input
                 type="checkbox"

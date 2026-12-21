@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Render } from '@puckeditor/core';
+import { SocialShareBar } from '@/components/features/SocialShareBar';
 import { getPublicPageBySlug } from '@/lib/dal/cms';
 import { isValidPuckData, turatsPuckConfig } from '@/lib/puck/config';
 import { sanitizeRichText } from '@/lib/sanitize';
@@ -64,6 +65,15 @@ export default async function StaticCmsPage({ params }: PageProps) {
         />
         <main className="min-h-[60vh]">
           <Render config={turatsPuckConfig} data={page.bodyJson} />
+          <div className="mx-auto max-w-[1120px] px-5 pb-10">
+            <SocialShareBar
+              path={`/${page.slug}`}
+              title={page.title}
+              summary={page.seoDescription ?? undefined}
+              variant="card"
+              label="Bagikan Laman Ini"
+            />
+          </div>
         </main>
       </>
     );
@@ -107,6 +117,15 @@ export default async function StaticCmsPage({ params }: PageProps) {
       <main className={containerClass}>
         <article className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-10">
           <div className="cms-prose" dangerouslySetInnerHTML={{ __html: safeHtml }} />
+          <div className="mt-8 border-t border-line pt-6">
+            <SocialShareBar
+              path={`/${page.slug}`}
+              title={page.title}
+              summary={page.seoDescription ?? undefined}
+              variant="card"
+              label="Bagikan Laman Ini"
+            />
+          </div>
         </article>
       </main>
     </>

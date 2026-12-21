@@ -28,6 +28,7 @@ import {
 } from '@/app/admin/settings/actions';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import { useTypography } from '@/components/providers/TypographyProvider';
 import type { PublicStorageConfigSummary } from '@/lib/storage/config';
 import type {
@@ -77,6 +78,7 @@ export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSett
   const appearanceForm = useForm<AppearanceSettings>({ defaultValues: initialSettings.appearance });
   const selectedTheme = useWatch({ control: appearanceForm.control, name: 'defaultTheme' });
   const seoForm = useForm<SeoSystemSettings>({ defaultValues: initialSettings.seo });
+  const defaultOgImageVal = useWatch({ control: seoForm.control, name: 'defaultOgImage' });
   const storageForm = useForm<StorageConfigUpdateInput>({
     defaultValues: {
       activeDriver: initialStorage.activeDriver,
@@ -827,9 +829,18 @@ export function SiteSettingsClient({ initialSettings, initialStorage }: SiteSett
               <label className={labelClass}>Canonical Base URL</label>
               <input {...seoForm.register('canonicalBaseUrl')} className={inputClass} />
             </div>
-            <div>
-              <label className={labelClass}>Default OG Image Path / URL</label>
-              <input {...seoForm.register('defaultOgImage')} className={inputClass} />
+            <div className="md:col-span-2">
+              <ImageUploadField
+                label="Default OG Image (Thumbnail Share Media Sosial)"
+                value={defaultOgImageVal ?? ''}
+                onChange={(url) =>
+                  seoForm.setValue('defaultOgImage', url, { shouldDirty: true })
+                }
+                preset="headline"
+                altTextHint="Default Open Graph Nahdlatut Turats"
+                helperText="Gambar bawaan (rasio 16:9) saat tautan portal dibagikan ke WhatsApp, X, atau Facebook."
+                compact
+              />
             </div>
             <div>
               <label className={labelClass}>Google Site Verification Token</label>

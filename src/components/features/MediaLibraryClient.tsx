@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Copy, FileText, Trash2, UploadCloud } from 'lucide-react';
+import { Copy, Crop, FileText, Loader2, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { deleteMediaAssetAction } from '@/app/admin/cms/actions';
+import { ImageCropUploaderModal } from '@/components/features/media/ImageCropUploaderModal';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { MediaAssetItem } from '@/lib/dal/cms';
@@ -29,13 +30,46 @@ export function MediaLibraryClient({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [altText, setAltText] = useState('');
+  const [cropModalOpen, setCropModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MediaAssetItem | null>(null);
 
-  async function handleFileSelect(file: File | undefined): Promise<void> {
-    if (!file) return;
-    setUploading(true);
-    try {
+  async function uploadSingleFile(file: File): Promise<string> {
+    // Images always go through unified safe WebP pipeline (works on Local Storage & Cloudflare R2!)
+    if (file.type.startsWith('image/')) {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('preset', 'free');
+      formData.append('originalBytes', String(file.size));
+      if (altText.trim()) formData.append('altText', altText.trim().slice(0, 200));
+
+      const res = await fetch('/api/media/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        asset?: { fileName: string; savedPercent?: number };
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message ?? `Gagal mengunggah "${file.name}".`);
+      }
+      const savedNote =
+        typeof data.asset?.savedPercent === 'number' && data.asset.savedPercent > 0
+          ? ` (-${data.asset.savedPercent}% WebP)`
+          : ' (WebP)';
+      return `${data.asset?.fileName ?? file.name}${savedNote}`;
+    }
+
+    // PDF documents use R2 presign when configured
+    if (file.type === 'application/pdf') {
+      if (!r2Configured) {
+        throw new Error(
+          'Unggah dokumen PDF langsung di Media Library membutuhkan Cloudflare R2. Untuk scan kitab PDF, gunakan Studio Digitalisasi (/admin/digitize).',
+        );
+      }
       const presignRes = await fetch('/api/media/presign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -60,9 +94,7 @@ export function MediaLibraryClient({
         headers: { 'Content-Type': file.type },
         body: file,
       });
-      if (!putRes.ok) {
-        throw new Error('Gagal mengunggah berkas ke Cloudflare R2.');
-      }
+      if (!putRes.ok) throw new Error('Gagal mengunggah berkas PDF ke Cloudflare R2.');
 
       const confirmRes = await fetch('/api/media/confirm', {
         method: 'POST',
@@ -77,14 +109,38 @@ export function MediaLibraryClient({
       });
       const confirmData = (await confirmRes.json()) as { error?: string };
       if (!confirmRes.ok) {
-        throw new Error(confirmData.error ?? 'Verifikasi magic bytes gagal.');
+        throw new Error(confirmData.error ?? 'Verifikasi magic bytes PDF gagal.');
       }
+      return file.name;
+    }
 
-      setAltText('');
-      toast.success(`Berkas "${file.name}" lolos cek magic bytes & tersimpan.`);
-      router.refresh();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
+    throw new Error(`Tipe berkas "${file.name}" tidak didukung (gunakan gambar JPG/PNG/WebP/AVIF atau PDF).`);
+  }
+
+  async function handleFilesSelect(fileList: FileList | null): Promise<void> {
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0) return;
+    setUploading(true);
+    let okCount = 0;
+    let lastMsg = '';
+    try {
+      for (const file of files) {
+        try {
+          lastMsg = await uploadSingleFile(file);
+          okCount += 1;
+        } catch (err: unknown) {
+          toast.error(err instanceof Error ? err.message : `Gagal mengunggah ${file.name}.`);
+        }
+      }
+      if (okCount > 0) {
+        setAltText('');
+        toast.success(
+          okCount === 1
+            ? `Berkas tersimpan ke Media Library: ${lastMsg}`
+            : `${okCount} berkas berhasil dioptimalkan ke WebP & disimpan ke Media Library.`,
+        );
+        router.refresh();
+      }
     } finally {
       setUploading(false);
     }
@@ -112,26 +168,40 @@ export function MediaLibraryClient({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-dashed border-gold-400/70 bg-surface p-5 shadow-xs">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          void handleFilesSelect(e.dataTransfer.files);
+        }}
+        className={`rounded-2xl border border-dashed p-5 shadow-xs transition ${
+          dragging
+            ? 'border-brand bg-brand-soft/60 ring-2 ring-brand/20'
+            : 'border-gold-400/70 bg-surface'
+        }`}
+      >
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-start gap-3">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-              <UploadCloud className="h-5 w-5" />
+              {uploading ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <UploadCloud className="h-5 w-5" />
+              )}
             </span>
             <div>
               <h2 className="font-serif text-lg font-semibold text-fg">
-                Unggah ke Cloudflare R2
+                Media Library Terpusat ({r2Configured ? 'Cloudflare R2' : 'Penyimpanan Lokal Aman'})
               </h2>
               <p className="text-xs text-fg-muted">
-                Format diizinkan: JPG, PNG, WebP (maks 8 MB) &amp; PDF (maks 35 MB). Server memeriksa{' '}
-                <strong>magic bytes</strong> asli sebelum menyimpan.
+                Tarik &amp; lepas satu atau banyak foto di sini. Semua gambar otomatis diverifikasi{' '}
+                <strong>magic bytes</strong>, dikonversi ke <strong>.webp tajam</strong>, bebas metadata EXIF, dan langsung tersedia di seluruh form admin.
               </p>
-              {!r2Configured ? (
-                <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  Mode pratinjau: variabel <code className="font-mono">R2_*</code> belum diisi di{' '}
-                  <code className="font-mono">.env</code>.
-                </p>
-              ) : null}
             </div>
           </div>
 
@@ -141,27 +211,39 @@ export function MediaLibraryClient({
               value={altText}
               onChange={(e) => setAltText(e.target.value)}
               placeholder="Alt text SEO (opsional)"
-              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-brand sm:w-52"
+              className="h-9 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-brand sm:w-48"
             />
+            <button
+              type="button"
+              onClick={() => setCropModalOpen(true)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface-soft px-3 text-xs font-semibold text-fg transition hover:border-brand hover:text-brand"
+            >
+              <Crop className="h-3.5 w-3.5" />
+              Upload + Crop
+            </button>
             <label
               className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-semibold text-brand-fg transition hover:bg-brand-hover ${
                 uploading ? 'pointer-events-none opacity-60' : ''
               }`}
             >
               <UploadCloud className="h-4 w-4" />
-              {uploading ? 'Mengunggah…' : 'Pilih Berkas'}
+              {uploading ? 'Mengonversi…' : 'Pilih Foto'}
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/avif,image/gif,application/pdf"
                 className="hidden"
-                onChange={(e) => void handleFileSelect(e.target.files?.[0])}
+                onChange={(e) => {
+                  void handleFilesSelect(e.target.files);
+                  e.target.value = '';
+                }}
               />
             </label>
           </div>
         </div>
       </div>
 
-      <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {initialAssets.map((asset) => {
           const isImage = asset.mimeType.startsWith('image/');
           return (
@@ -217,6 +299,17 @@ export function MediaLibraryClient({
           );
         })}
       </div>
+
+      <ImageCropUploaderModal
+        open={cropModalOpen}
+        onOpenChange={setCropModalOpen}
+        title="Unggah & Pangkas Gambar ke Media Library"
+        defaultPreset="free"
+        onSelect={() => {
+          setCropModalOpen(false);
+          router.refresh();
+        }}
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}

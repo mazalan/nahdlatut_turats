@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable } from '@/components/ui/DataTable';
 import { Modal } from '@/components/ui/Modal';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import type { AdminTeamMemberRow } from '@/lib/dal/admin-modules';
 
 interface FormState {
@@ -257,16 +258,16 @@ export function TeamManagerClient({
             />
           </label>
 
-          <div className="grid gap-3 sm:grid-cols-[1fr_100px_auto] sm:items-end">
-            <label className="block font-semibold text-fg-secondary">
-              R2 Photo Key (opsional)
-              <input
-                value={form.photoKey}
-                onChange={(e) => setForm({ ...form, photoKey: e.target.value })}
-                placeholder="media/team/..."
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-mono font-normal text-fg outline-none focus:border-brand"
-              />
-            </label>
+          <ImageUploadField
+            label="Foto Anggota Tim"
+            value={form.photoKey}
+            onChange={(url) => setForm({ ...form, photoKey: url })}
+            preset="avatar"
+            altTextHint={form.name || 'Foto Anggota Tim'}
+            compact
+          />
+
+          <div className="grid gap-3 sm:grid-cols-[120px_auto] sm:items-end">
             <label className="block font-semibold text-fg-secondary">
               Urutan
               <input

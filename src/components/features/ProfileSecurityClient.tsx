@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FormField } from '@/components/ui/Display';
+import { ImageUploadField } from '@/components/features/media/ImageUploadField';
 import { authClient } from '@/lib/auth/client';
 import type { OwnAuthorProfileData } from '@/lib/dal/authors';
 import { slugifyAuthorName } from '@/lib/editorial/toc';
@@ -355,16 +356,16 @@ export function ProfileSecurityClient({ user, authorProfile }: ProfileSecurityCl
             </FormField>
           </div>
 
-          <FormField label="URL Foto Profil" htmlFor="author-avatar">
-            <input
-              id="author-avatar"
-              type="text"
+          <div className="sm:col-span-2">
+            <ImageUploadField
+              label="Foto Profil Penulis"
               value={avatarKey}
-              onChange={(e) => setAvatarKey(e.target.value)}
-              placeholder="/images/portrait-ulama-1.jpg atau URL R2"
-              className="h-10 w-full rounded-xl border border-line bg-surface-soft px-3 text-xs text-fg outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              onChange={setAvatarKey}
+              preset="avatar"
+              altTextHint={displayName || 'Foto Profil Penulis'}
+              compact
             />
-          </FormField>
+          </div>
 
           <FormField label="Situs Web / Blog" htmlFor="author-web">
             <input

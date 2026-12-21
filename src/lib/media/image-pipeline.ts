@@ -31,8 +31,8 @@ export interface OptimizedImageResult {
 
 const PRESET_MAX_BOUNDS: Readonly<Record<ImageUploadPreset, { width: number; height: number }>> = {
   headline: { width: 1600, height: 1000 },
-  editorial: { width: 1400, height: 1400 },
-  avatar: { width: 512, height: 512 },
+  editorial: { width: 1440, height: 1440 },
+  avatar: { width: 640, height: 640 },
   free: { width: 1800, height: 1800 },
 };
 
@@ -84,8 +84,9 @@ export async function optimizeAndStoreImage(params: {
       withoutEnlargement: true,
     });
 
+  const effectiveQuality = Math.max(84, Math.min(95, storageCfg.webpQuality || 86));
   const { data: webpBuffer, info } = await pipeline
-    .webp({ quality: storageCfg.webpQuality, effort: 5, smartSubsample: true })
+    .webp({ quality: effectiveQuality, effort: 5, smartSubsample: true })
     .toBuffer({ resolveWithObject: true });
 
   // 2. Tiny 16px LQIP blur placeholder
