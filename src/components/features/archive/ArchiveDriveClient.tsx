@@ -85,7 +85,7 @@ export function ArchiveDriveClient({
   const router = useRouter();
   const [data, setData] = useState<ArchiveWorkspacePayload>(initialData);
   const [loading, setLoading] = useState(false);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'compact' | 'grid' | 'list'>('compact');
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -411,7 +411,19 @@ export function ArchiveDriveClient({
               <div className="flex items-center rounded-xl border border-line bg-surface-soft p-0.5">
                 <button
                   type="button"
+                  onClick={() => setViewMode('compact')}
+                  title="Grid Rapat (ala Google Drive)"
+                  aria-label="Grid Rapat"
+                  className={`cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold ${
+                    viewMode === 'compact' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
+                  }`}
+                >
+                  3×
+                </button>
+                <button
+                  type="button"
                   onClick={() => setViewMode('grid')}
+                  title="Grid Sedang"
                   aria-label="Tampilan Grid"
                   className={`cursor-pointer rounded-lg p-1.5 ${
                     viewMode === 'grid' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
@@ -422,6 +434,7 @@ export function ArchiveDriveClient({
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
+                  title="Daftar"
                   aria-label="Tampilan Daftar"
                   className={`cursor-pointer rounded-lg p-1.5 ${
                     viewMode === 'list' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
@@ -623,9 +636,69 @@ export function ArchiveDriveClient({
             </div>
           ) : null}
 
-          {/* Items View: Grid or List */}
-          {data.items.length > 0 && viewMode === 'grid' ? (
-            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-4">
+          {/* Items View: Compact 3-Col (Google Drive Mobile), Medium Grid, or List */}
+          {data.items.length > 0 && viewMode === 'compact' ? (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5 xl:grid-cols-6">
+              {data.items.map((item) => {
+                const vis = VISIBILITY_META[item.visibility];
+                const checked = selectedIds.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`group overflow-hidden rounded-xl border bg-surface transition active:scale-[0.98] ${
+                      checked
+                        ? 'border-brand ring-2 ring-brand/25'
+                        : 'border-line hover:border-brand/50'
+                    }`}
+                  >
+                    <div className="relative aspect-square overflow-hidden bg-surface-elevated">
+                      <button
+                        type="button"
+                        onClick={() => openInspector(item)}
+                        className="h-full w-full cursor-pointer"
+                      >
+                        {item.kind === 'image' ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.thumbUrl}
+                            alt={item.title}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full flex-col items-center justify-center gap-1 text-rose-600 dark:text-rose-400">
+                            <FileText className="h-7 w-7 sm:h-9 sm:w-9" />
+                            <span className="font-mono text-[9px] font-bold">PDF</span>
+                          </div>
+                        )}
+                      </button>
+
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelect(item.id)}
+                        aria-label={`Pilih ${item.title}`}
+                        className="absolute top-1.5 left-1.5 h-3.5 w-3.5 cursor-pointer rounded accent-brand shadow-xs"
+                      />
+                      <span
+                        className={`pointer-events-none absolute right-1 bottom-1 rounded-full px-1.5 py-0.5 text-[8px] font-bold shadow-xs sm:text-[9px] ${vis.className}`}
+                      >
+                        {vis.short}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openInspector(item)}
+                      className="block w-full cursor-pointer truncate px-1.5 py-1.5 text-left text-[10.5px] font-semibold text-fg hover:text-brand sm:px-2 sm:text-[11px]"
+                    >
+                      {item.title}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : data.items.length > 0 && viewMode === 'grid' ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {data.items.map((item) => {
                 const vis = VISIBILITY_META[item.visibility];
                 const checked = selectedIds.includes(item.id);

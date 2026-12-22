@@ -63,8 +63,8 @@ export function SiteHeader() {
       ticking = true;
       window.requestAnimationFrame(() => {
         const y = window.scrollY;
-        // Hysteresis prevents jitter around the threshold
-        setScrolled((prev) => (prev ? y > 18 : y >= 56));
+        // Generous hysteresis prevents scroll-bounce oscillation near the threshold
+        setScrolled((prev) => (prev ? y > 24 : y >= 96));
         ticking = false;
       });
     };
@@ -92,99 +92,91 @@ export function SiteHeader() {
           scrolled ? 'shadow-md' : 'shadow-none'
         }`}
       >
-        {/* TOP BRAND BAR — Smoothly collapses on desktop scroll down; stays visible on mobile */}
+        {/* TOP BRAND BAR — Instant clean CSS grid collapse on desktop scroll (zero clipping/jitter) */}
         <div
-          className={`transition-all duration-300 ease-out xl:overflow-hidden ${
+          className={`xl:grid xl:transition-[grid-template-rows,opacity] xl:duration-200 xl:ease-out ${
             scrolled
-              ? 'xl:max-h-0 xl:-translate-y-2 xl:opacity-0 xl:pointer-events-none'
-              : 'xl:max-h-[72px] xl:translate-y-0 xl:opacity-100'
+              ? 'xl:pointer-events-none xl:grid-rows-[0fr] xl:opacity-0'
+              : 'xl:grid-rows-[1fr] xl:opacity-100'
           }`}
         >
-          <div className="mx-auto flex h-[60px] max-w-[1380px] items-center justify-between gap-4 px-4 sm:h-[66px] sm:px-5">
-            <Link href="/" className="flex shrink-0 items-center gap-2.5">
-              <BrandCrest className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
-              <div className="leading-tight">
-                <span className="font-display block text-[16px] font-bold tracking-wide text-brand sm:text-[19px]">
-                  NAHDLATUT TURATS
-                </span>
-                <span className="hidden text-[10px] text-fg-muted sm:block">
-                  Pusat Khazanah &amp; Manuskrip Ulama Nusantara
-                </span>
-              </div>
-            </Link>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCmdOpen(true)}
-                className="flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface-elevated px-3 text-xs text-fg-muted transition hover:border-line-strong hover:text-fg"
-                aria-label="Cari cepat kitab, ulama, dan naskah"
-              >
-                <Search className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Cari kitab, ulama, naskah...</span>
-                <kbd className="hidden rounded border border-line bg-surface-soft px-1.5 py-0.5 text-[10px] sm:inline">
-                  ⌘K
-                </kbd>
-              </button>
-
-              {/* Mobile-only quick controls (desktop Font & Theme live in menu bar below!) */}
-              <div className="flex items-center gap-1.5 xl:hidden">
-                <AppearanceControl />
-                <ThemeToggle />
-              </div>
-
-              <Link
-                href="/login"
-                className="hidden h-9 shrink-0 items-center rounded-full bg-brand px-4 text-[12.5px] font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover sm:inline-flex"
-              >
-                Gabung Kontributor
+          <div className="xl:overflow-hidden">
+            <div className="mx-auto flex h-[56px] max-w-[1380px] items-center justify-between gap-4 px-4 sm:h-[66px] sm:px-5">
+              <Link href="/" className="flex shrink-0 items-center gap-2.5">
+                <BrandCrest className="h-8 w-8 shrink-0 sm:h-10 sm:w-10" />
+                <div className="leading-tight">
+                  <span className="font-display block text-[15px] font-bold tracking-wide text-brand sm:text-[19px]">
+                    NAHDLATUT TURATS
+                  </span>
+                  <span className="hidden text-[10px] text-fg-muted sm:block">
+                    Pusat Khazanah &amp; Manuskrip Ulama Nusantara
+                  </span>
+                </div>
               </Link>
 
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Buka menu"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-fg xl:hidden"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCmdOpen(true)}
+                  className="flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface-elevated px-3 text-xs text-fg-muted transition hover:border-line-strong hover:text-fg"
+                  aria-label="Cari cepat kitab, ulama, dan naskah"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Cari kitab, ulama, naskah...</span>
+                  <kbd className="hidden rounded border border-line bg-surface-soft px-1.5 py-0.5 text-[10px] sm:inline">
+                    ⌘K
+                  </kbd>
+                </button>
+
+                {/* Mobile-only quick controls (desktop Font & Theme live in menu bar below!) */}
+                <div className="flex items-center gap-1.5 xl:hidden">
+                  <AppearanceControl />
+                  <ThemeToggle />
+                </div>
+
+                <Link
+                  href="/login"
+                  className="hidden h-9 shrink-0 items-center rounded-full bg-brand px-4 text-[12.5px] font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover sm:inline-flex"
+                >
+                  Gabung Kontributor
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label="Buka menu"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-fg xl:hidden"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* NAVIGATION MENU BAR — Rises to become the sole sticky top bar on scroll down */}
+        {/* NAVIGATION MENU BAR — Clean fixed slots, zero mid-width clipping */}
         <nav
           aria-label="Navigasi Utama"
-          className={`hidden border-t transition-all duration-300 xl:block ${
+          className={`hidden border-t transition-colors duration-200 xl:block ${
             scrolled
               ? 'border-transparent bg-surface/95 shadow-xs'
               : 'border-line bg-surface-elevated'
           }`}
         >
-          <div
-            className={`mx-auto flex max-w-[1380px] items-center justify-between gap-3 px-5 transition-[height] duration-300 ${
-              scrolled ? 'h-[54px]' : 'h-[46px]'
-            }`}
-          >
-            {/* Compact Brand glides in from left when top bar collapses */}
-            <div
-              className={`flex shrink-0 items-center overflow-hidden transition-all duration-300 ease-out ${
-                scrolled
-                  ? 'max-w-[230px] translate-x-0 opacity-100'
-                  : 'pointer-events-none max-w-0 -translate-x-3 opacity-0'
-              }`}
-              aria-hidden={!scrolled}
-            >
-              <Link
-                href="/"
-                tabIndex={scrolled ? 0 : -1}
-                className="flex shrink-0 items-center gap-2 pr-2"
-              >
-                <BrandCrest className="h-7 w-7 shrink-0" />
-                <span className="font-display whitespace-nowrap text-[14.5px] font-bold tracking-wide text-brand">
-                  NAHDLATUT TURATS
-                </span>
-              </Link>
+          <div className="mx-auto flex h-[50px] max-w-[1380px] items-center justify-between gap-4 px-5">
+            {/* Left Slot: Compact Brand (shown cleanly when scrolled, never clipped!) */}
+            <div className="flex w-[210px] shrink-0 items-center">
+              {scrolled ? (
+                <Link
+                  href="/"
+                  className="flex shrink-0 items-center gap-2 transition-opacity duration-200"
+                >
+                  <BrandCrest className="h-7 w-7 shrink-0" />
+                  <span className="font-display whitespace-nowrap text-[14.5px] font-bold tracking-wide text-brand">
+                    NAHDLATUT TURATS
+                  </span>
+                </Link>
+              ) : null}
             </div>
 
             {/* Center Menu Links */}
@@ -194,7 +186,8 @@ export function SiteHeader() {
                   item.href === '/'
                     ? pathname === '/'
                     : item.href === '/kitab'
-                      ? pathname === '/kitab' || (pathname.startsWith('/kitab/') && !pathname.startsWith('/kitab-nusantara'))
+                      ? pathname === '/kitab' ||
+                        (pathname.startsWith('/kitab/') && !pathname.startsWith('/kitab-nusantara'))
                       : pathname.startsWith(item.href);
                 return (
                   <Link
@@ -213,39 +206,31 @@ export function SiteHeader() {
               })}
             </div>
 
-            {/* Right Controls inside Menu Bar: Font, Theme (+ compact Search & CTA when scrolled) */}
-            <div className="flex shrink-0 items-center gap-1.5">
+            {/* Right Slot: Font, Theme (+ Search & CTA when scrolled) */}
+            <div className="flex w-[240px] shrink-0 items-center justify-end gap-1.5">
               {scrolled ? (
                 <button
                   type="button"
                   onClick={() => setCmdOpen(true)}
                   aria-label="Cari cepat"
                   title="Cari cepat (⌘K)"
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface-soft text-fg-muted transition hover:border-line-strong hover:text-fg"
+                  className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface-soft text-fg-muted transition hover:border-line-strong hover:text-fg"
                 >
                   <Search className="h-3.5 w-3.5" />
                 </button>
               ) : null}
 
-              <AppearanceControl className="h-8 w-8 rounded-lg bg-surface-soft" />
-              <ThemeToggle className="h-8 w-8 rounded-lg bg-surface-soft" />
+              <AppearanceControl className="h-8 w-8 shrink-0 rounded-lg bg-surface-soft" />
+              <ThemeToggle className="h-8 w-8 shrink-0 rounded-lg bg-surface-soft" />
 
-              <div
-                className={`overflow-hidden transition-all duration-300 ease-out ${
-                  scrolled
-                    ? 'ml-1 max-w-[180px] translate-x-0 opacity-100'
-                    : 'pointer-events-none max-w-0 translate-x-2 opacity-0'
-                }`}
-                aria-hidden={!scrolled}
-              >
+              {scrolled ? (
                 <Link
                   href="/login"
-                  tabIndex={scrolled ? 0 : -1}
-                  className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-brand px-3.5 text-[12px] font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover"
+                  className="ml-0.5 inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-brand px-3.5 text-[11.5px] font-semibold text-brand-fg shadow-xs transition hover:bg-brand-hover"
                 >
-                  Gabung Kontributor
+                  Gabung
                 </Link>
-              </div>
+              ) : null}
             </div>
           </div>
         </nav>

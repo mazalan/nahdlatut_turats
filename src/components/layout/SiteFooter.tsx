@@ -60,7 +60,27 @@ export function SiteFooter({ settings }: { settings?: GeneralSettings }) {
     return null;
   }
 
+  const isArticleDetail = /^\/wacana\/.+/.test(pathname);
   const g = settings ?? FALLBACK_GENERAL;
+
+  // On article detail pages, keep only a minimalist legal strip instead of the full 4-column directory
+  if (isArticleDetail) {
+    return (
+      <footer className="mt-8 border-t border-line bg-surface-soft/70 pb-[calc(70px+env(safe-area-inset-bottom))] md:pb-0">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-5 py-4 text-[11.5px] text-fg-muted">
+          <p>© {new Date().getFullYear()} {g.copyrightText}.</p>
+          <div className="flex items-center gap-4">
+            <Link href="/wacana" className="hover:text-brand">
+              Semua Wacana
+            </Link>
+            <Link href="/kitab" className="hover:text-brand">
+              Maktabah
+            </Link>
+          </div>
+        </div>
+      </footer>
+    );
+  }
   const socials = [
     { label: 'Instagram', url: g.socialInstagram },
     { label: 'YouTube', url: g.socialYoutube },
