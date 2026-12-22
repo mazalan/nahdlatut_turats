@@ -3,7 +3,10 @@ import { Redis } from 'ioredis';
 
 const globalForRedis = globalThis as unknown as {
   ntRedis?: Redis | null;
+  ntRedisLastErrAt?: number;
 };
+
+const ERR_LOG_COOLDOWN_MS = process.env.NODE_ENV === 'production' ? 30_000 : 300_000;
 
 /**
  * Shared Redis client for rate limiting, or null when `REDIS_URL` is not configured.
@@ -24,16 +27,26 @@ export function getRedis(): Redis | null {
     return null;
   }
 
+  const isProd = process.env.NODE_ENV === 'production';
   const client = new Redis(url, {
     lazyConnect: false,
-    enableOfflineQueue: true,
+    enableOfflineQueue: isProd,
     maxRetriesPerRequest: 1,
     connectTimeout: 2_000,
     commandTimeout: 1_000,
+    retryStrategy(times) {
+      // Stop reconnect storms in local dev when docker hostname `redis` is absent.
+      if (!isProd && times >= 2) return null;
+      return Math.min(times * 2_000, 30_000);
+    },
   });
-  // Without a listener ioredis logs every reconnect failure as an unhandled error event.
+
+  // Throttle repeated connection error logs so local dev consoles stay readable.
   client.on('error', (err: Error) => {
-    console.error('[redis] connection error:', err.message);
+    const now = Date.now();
+    if ((globalForRedis.ntRedisLastErrAt ?? 0) + ERR_LOG_COOLDOWN_MS > now) return;
+    globalForRedis.ntRedisLastErrAt = now;
+    console.warn('[redis] unavailable (using in-memory fallback):', err.message);
   });
 
   globalForRedis.ntRedis = client;

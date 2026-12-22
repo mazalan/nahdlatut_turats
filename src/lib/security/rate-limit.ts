@@ -34,8 +34,8 @@ const globalForLimiter = globalThis as unknown as {
 };
 const memoryLimiter = (globalForLimiter.ntMemoryLimiter ??= new MemoryRateLimiter());
 
-/** After a Redis failure, skip it for this long so an outage does not add latency to every request. */
-const REDIS_COOLDOWN_MS = 15_000;
+/** After a Redis failure, skip it so an outage does not add latency to every request. */
+const REDIS_COOLDOWN_MS = process.env.NODE_ENV === 'production' ? 15_000 : 300_000;
 
 function parseScriptResult(raw: unknown): { count: number; ttl: number } | null {
   if (!Array.isArray(raw) || raw.length !== 2) return null;
@@ -54,7 +54,7 @@ export async function consumeRateLimit(
 ): Promise<RateLimitDecision> {
   const redis = getRedis();
   const redisCoolingDown = (globalForLimiter.ntRedisRetryAt ?? 0) > Date.now();
-  if (redis && !redisCoolingDown) {
+  if (redis && redis.status !== 'end' && redis.status !== 'close' && !redisCoolingDown) {
     try {
       const raw: unknown = await redis.eval(CONSUME_SCRIPT, 1, `${KEY_PREFIX}${key}`, rule.window);
       const result = parseScriptResult(raw);
@@ -64,7 +64,11 @@ export async function consumeRateLimit(
       }
     } catch (err: unknown) {
       globalForLimiter.ntRedisRetryAt = Date.now() + REDIS_COOLDOWN_MS;
-      console.error('[rate-limit] redis unavailable, using in-memory fallback for 15s:', err);
+      const label = process.env.NODE_ENV === 'production' ? '15s' : '5m';
+      console.warn(
+        `[rate-limit] redis unavailable, using in-memory fallback for ${label}:`,
+        err instanceof Error ? err.message : String(err),
+      );
     }
   }
   return memoryLimiter.consume(key, rule);

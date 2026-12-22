@@ -124,7 +124,25 @@ export async function fetchKetabOnlineMetadata(bookId: number): Promise<{
 }
 
 const contentsCache = new Map<number, { data: BookContents; expiresAt: number }>();
+const inFlightContents = new Map<number, Promise<BookContents | null>>();
+const failedContentsUntil = new Map<number, number>();
 const CONTENTS_TTL_MS = 1000 * 60 * 10;
+const FAILED_TTL_MS = 1000 * 60 * 2;
+const CONTENTS_TIMEOUT_MS = 8_000;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timeout after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 async function getCachedContents(bookId: number): Promise<BookContents | null> {
   const now = Date.now();
@@ -132,14 +150,47 @@ async function getCachedContents(bookId: number): Promise<BookContents | null> {
   if (cached && cached.expiresAt > now) {
     return cached.data;
   }
-  const contents = await getBookContents(bookId);
-  if (!contents) return null;
-  if (contentsCache.size >= 12) {
-    const oldestKey = contentsCache.keys().next().value;
-    if (typeof oldestKey === 'number') contentsCache.delete(oldestKey);
+
+  // Negative cache: fail fast for 2m after a 504/timeout instead of hanging SSR for 70s.
+  const failedUntil = failedContentsUntil.get(bookId) ?? 0;
+  if (failedUntil > now) {
+    return null;
   }
-  contentsCache.set(bookId, { data: contents, expiresAt: now + CONTENTS_TTL_MS });
-  return contents;
+
+  // Coalesce concurrent requests for the same bookId into a single upstream call.
+  const existingFlight = inFlightContents.get(bookId);
+  if (existingFlight) {
+    return existingFlight;
+  }
+
+  const task = (async (): Promise<BookContents | null> => {
+    try {
+      const contents = await withTimeout(getBookContents(bookId), CONTENTS_TIMEOUT_MS);
+      if (!contents) {
+        failedContentsUntil.set(bookId, Date.now() + FAILED_TTL_MS);
+        return null;
+      }
+      if (contentsCache.size >= 12) {
+        const oldestKey = contentsCache.keys().next().value;
+        if (typeof oldestKey === 'number') contentsCache.delete(oldestKey);
+      }
+      failedContentsUntil.delete(bookId);
+      contentsCache.set(bookId, { data: contents, expiresAt: Date.now() + CONTENTS_TTL_MS });
+      return contents;
+    } catch (err: unknown) {
+      failedContentsUntil.set(bookId, Date.now() + FAILED_TTL_MS);
+      console.warn(
+        `[cet3] book #${bookId} contents unavailable (cached skip 2m):`,
+        err instanceof Error ? err.message : String(err),
+      );
+      return null;
+    } finally {
+      inFlightContents.delete(bookId);
+    }
+  })();
+
+  inFlightContents.set(bookId, task);
+  return task;
 }
 
 export async function fetchKetabOnlinePage(
