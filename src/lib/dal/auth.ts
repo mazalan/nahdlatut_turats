@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { headers } from 'next/headers';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
@@ -20,7 +21,8 @@ export interface VerifiedSession {
   createdAt: Date;
 }
 
-export async function getSessionOrNull(): Promise<VerifiedSession | null> {
+/** Memoized per request (React `cache`): layout, page and nested components share one lookup. */
+export const getSessionOrNull = cache(async (): Promise<VerifiedSession | null> => {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user) {
@@ -60,7 +62,7 @@ export async function getSessionOrNull(): Promise<VerifiedSession | null> {
     }
     return null;
   }
-}
+});
 
 export async function requireSession(): Promise<VerifiedSession> {
   const session = await getSessionOrNull();

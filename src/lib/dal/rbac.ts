@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { cache } from 'react';
+import { and, asc, count, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { adminMenus, auditLogs, roleMenuPermissions, roles, users } from '@/db/schema';
 import {
@@ -115,39 +116,39 @@ function buildFallbackRbacData(
   };
 }
 
-export async function getAdminContextOrNull(): Promise<AuthenticatedAdminContext | null> {
+/**
+ * Memoized per request (React `cache`). One query resolves the user's role row: by
+ * `users.role_id` when set, otherwise by the legacy `users.role` slug.
+ */
+export const getAdminContextOrNull = cache(async (): Promise<AuthenticatedAdminContext | null> => {
   try {
     const session = await getSessionOrNull();
     if (!session) return null;
 
-    const [userRow] = await db
+    const [row] = await db
       .select({
         userRoleId: users.roleId,
         userRoleSlug: users.role,
+        roleId: roles.id,
+        roleLevel: roles.level,
+        roleName: roles.name,
       })
       .from(users)
+      .leftJoin(
+        roles,
+        or(
+          and(isNotNull(users.roleId), eq(roles.id, users.roleId)),
+          and(isNull(users.roleId), eq(roles.slug, users.role)),
+        ),
+      )
       .where(eq(users.id, session.userId))
       .limit(1);
 
     // Self-registered contributors get no admin access until an admin approves them.
-    if (!userRow || isPendingContributorApproval(userRow.userRoleSlug, userRow.userRoleId)) {
+    if (!row || isPendingContributorApproval(row.userRoleSlug, row.userRoleId)) {
       return null;
     }
-
-    const [roleRow] = await db
-      .select({
-        roleId: roles.id,
-        roleSlug: roles.slug,
-        roleLevel: roles.level,
-        roleName: roles.name,
-      })
-      .from(roles)
-      .where(
-        userRow?.userRoleId
-          ? eq(roles.id, userRow.userRoleId)
-          : eq(roles.slug, userRow?.userRoleSlug ?? session.role),
-      )
-      .limit(1);
+    const roleRow = row.roleId === null ? undefined : row;
 
     return {
       ...session,
@@ -164,7 +165,7 @@ export async function getAdminContextOrNull(): Promise<AuthenticatedAdminContext
   } catch {
     return null;
   }
-}
+});
 
 /**
  * Admitted admin context for Server Actions and Route Handlers. Rejects sessions that
