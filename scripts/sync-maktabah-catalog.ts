@@ -18,7 +18,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, eq, isNotNull } from 'drizzle-orm';
+import { count, eq, isNotNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '../src/db/schema';
@@ -26,6 +26,8 @@ import { normalizeArabicSearch } from '../src/lib/arabic';
 import { MAKTABAH_CATEGORIES } from '../src/lib/maktabah/categories';
 
 const TURATH_MCP_URL = process.env.TURATH_MCP_URL ?? 'https://mcp.turath.io/mcp';
+const TURATH_CATALOG_MANIFEST_URL =
+  process.env.TURATH_CATALOG_MANIFEST_URL ?? 'https://files.turath.io/data-v3.json';
 const CHECKPOINT_PATH = join(process.cwd(), '.cache', 'turath-catalog-checkpoint.json');
 
 const CATALOG_SEED_QUERIES: readonly string[] = [
@@ -835,12 +837,57 @@ async function withDbRetry<T>(label: string, fn: () => Promise<T>, maxAttempts =
   throw lastErr;
 }
 
+interface TurathManifestAuthor {
+  id?: number;
+  name?: string;
+  death?: number | null;
+}
+
+interface TurathManifestBook {
+  id?: number;
+  name?: string;
+  author_id?: number;
+  cat_id?: number;
+  page_count?: number;
+  has_pdf?: boolean;
+  size?: number;
+}
+
+interface TurathManifestPayload {
+  date?: string;
+  version?: number;
+  cats?: Record<string, { id?: number; name?: string }>;
+  authors?: Record<string, TurathManifestAuthor>;
+  books?: Record<string, TurathManifestBook>;
+}
+
+async function fetchDirectTurathManifest(): Promise<TurathManifestPayload | null> {
+  try {
+    const res = await fetch(TURATH_CATALOG_MANIFEST_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      console.warn(`[manifest] HTTP ${res.status} saat mengunduh ${TURATH_CATALOG_MANIFEST_URL}`);
+      return null;
+    }
+    return (await res.json()) as TurathManifestPayload;
+  } catch (err: unknown) {
+    console.warn(
+      '[manifest] Gagal mengunduh katalog langsung:',
+      err instanceof Error ? err.message : String(err),
+    );
+    return null;
+  }
+}
+
 async function main(): Promise<void> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error('DATABASE_URL belum diatur di .env');
   }
 
+  const isComplete = process.argv.includes('--complete');
   const isUltra = process.argv.includes('--ultra');
   const isDeep = isUltra || process.argv.includes('--deep');
   const isFull = isDeep || process.argv.includes('--full');
@@ -892,10 +939,10 @@ async function main(): Promise<void> {
         .onConflictDoNothing();
     }
 
-    const corpusMeta = await callDiscoverTurath({ kind: 'all', limit: 1 });
-    const targetTotal = corpusMeta?.counts?.books ?? 8609;
+    const corpusMeta = isComplete ? null : await callDiscoverTurath({ kind: 'all', limit: 1 });
+    let targetTotal = corpusMeta?.counts?.books ?? 8609;
     console.log(
-      `[catalog-sync] Mode: ${isUltra ? 'ULTRA CORPUS (Al-Trigrams + Cat-Scoped)' : isDeep ? 'DEEP SWEEP' : isFull ? 'FULL CORPUS' : 'CURATED'} | limit=${limitPerQuery} | delay=${delayMs}ms | concurrency=${concurrency} | checkpoint=${executedBookQueries.size} query | target=${targetTotal}`,
+      `[catalog-sync] Mode: ${isComplete ? 'COMPLETE 100% (Direct Manifest data-v3.json)' : isUltra ? 'ULTRA CORPUS (Manifest + Al-Trigrams + Cat-Scoped)' : isDeep ? 'DEEP SWEEP' : isFull ? 'FULL CORPUS' : 'CURATED'} | limit=${limitPerQuery} | delay=${delayMs}ms | concurrency=${concurrency} | checkpoint=${executedBookQueries.size} query | target=${targetTotal}`,
     );
 
     const existingRows = await db
@@ -903,15 +950,25 @@ async function main(): Promise<void> {
         turathBookId: schema.maktabahBooks.turathBookId,
         turathAuthorId: schema.maktabahBooks.turathAuthorId,
         authorNameAr: schema.maktabahBooks.authorNameAr,
+        totalPages: schema.maktabahBooks.totalPages,
       })
       .from(schema.maktabahBooks)
       .where(isNotNull(schema.maktabahBooks.turathBookId));
 
     const knownAuthorsByBookId = new Map<number, number | null>();
+    const existingMetaByBookId = new Map<
+      number,
+      { authorId: number | null; authorNameAr: string; totalPages: number }
+    >();
     const dbAuthorNames = new Set<string>();
     for (const row of existingRows) {
       if (row.turathBookId !== null) {
         knownAuthorsByBookId.set(row.turathBookId, row.turathAuthorId);
+        existingMetaByBookId.set(row.turathBookId, {
+          authorId: row.turathAuthorId,
+          authorNameAr: row.authorNameAr,
+          totalPages: row.totalPages,
+        });
       }
       if (row.authorNameAr && row.authorNameAr !== 'مؤلف غير محدد') {
         dbAuthorNames.add(row.authorNameAr.trim());
@@ -925,7 +982,140 @@ async function main(): Promise<void> {
     let queriesSentThisRun = 0;
     let newlyInserted = 0;
     let authorsBackfilled = 0;
+    let metadataEnriched = 0;
     let hitCapCount = 0;
+
+    // Phase 0 (Direct 100% Manifest Sync for --complete and --ultra)
+    if (isComplete || isUltra) {
+      console.log(`[fase 0 - manifest] Mengunduh katalog penuh dari ${TURATH_CATALOG_MANIFEST_URL}...`);
+      const manifest = await fetchDirectTurathManifest();
+      if (manifest?.books) {
+        const authorsMap = manifest.authors ?? {};
+        const manifestEntries = Object.values(manifest.books).filter(
+          (b): b is Required<Pick<TurathManifestBook, 'id' | 'name'>> & TurathManifestBook =>
+            typeof b.id === 'number' && typeof b.name === 'string' && b.name.trim().length > 0,
+        );
+        targetTotal = manifestEntries.length;
+        console.log(
+          `[fase 0 - manifest] Diterima ${manifestEntries.length} kitab & ${Object.keys(authorsMap).length} pengarang (snapshot ${manifest.date ?? 'terbaru'}).`,
+        );
+
+        const toInsert: (typeof schema.maktabahBooks.$inferInsert)[] = [];
+        const toEnrich: {
+          bookId: number;
+          authorId: number | null;
+          authorNameAr: string;
+          totalPages: number;
+        }[] = [];
+
+        for (const b of manifestEntries) {
+          const authorRec =
+            typeof b.author_id === 'number' ? authorsMap[String(b.author_id)] : undefined;
+          const resolvedAuthorName = authorRec?.name?.trim() || 'مؤلف غير محدد';
+          const resolvedAuthorId = typeof b.author_id === 'number' ? b.author_id : null;
+          const resolvedPages = Math.max(1, Number(b.page_count ?? 1) || 1);
+          const categoryId =
+            (typeof b.cat_id === 'number' ? catByShamelaId.get(b.cat_id) : undefined) ?? 'mcat-39';
+
+          const prev = existingMetaByBookId.get(b.id);
+          if (!prev) {
+            toInsert.push({
+              id: `book-${randomUUID()}`,
+              slug: `kitab-t-${b.id}`,
+              shamelaBookId: null,
+              turathBookId: b.id,
+              turathAuthorId: resolvedAuthorId,
+              categoryId,
+              titleAr: b.name.trim(),
+              titleLatin: b.name.trim(),
+              arabicNormalized: normalizeArabicSearch(b.name),
+              authorNameAr: resolvedAuthorName,
+              authorNameLatin: resolvedAuthorName,
+              totalPages: resolvedPages,
+              totalVolumes: 1,
+              syncStatus: 'partial',
+              isPublished: true,
+            });
+          } else {
+            const needsAuthorId = prev.authorId === null && resolvedAuthorId !== null;
+            const needsAuthorName =
+              prev.authorNameAr === 'مؤلف غير محدد' && resolvedAuthorName !== 'مؤلف غير محدد';
+            const needsPages = prev.totalPages <= 1 && resolvedPages > 1;
+            if (needsAuthorId || needsAuthorName || needsPages) {
+              toEnrich.push({
+                bookId: b.id,
+                authorId: resolvedAuthorId ?? prev.authorId,
+                authorNameAr: needsAuthorName ? resolvedAuthorName : prev.authorNameAr,
+                totalPages: needsPages ? resolvedPages : prev.totalPages,
+              });
+            }
+          }
+        }
+
+        const INSERT_CHUNK = 250;
+        for (let i = 0; i < toInsert.length; i += INSERT_CHUNK) {
+          const batch = toInsert.slice(i, i + INSERT_CHUNK);
+          await withDbRetry(`manifest insert chunk ${i}`, () =>
+            db.insert(schema.maktabahBooks).values(batch).onConflictDoNothing(),
+          );
+          for (const row of batch) {
+            if (row.turathBookId !== null && row.turathBookId !== undefined) {
+              knownAuthorsByBookId.set(row.turathBookId, row.turathAuthorId ?? null);
+            }
+          }
+          newlyInserted += batch.length;
+        }
+        if (toInsert.length > 0) {
+          console.log(`[fase 0 - manifest] Berhasil menyisipkan +${toInsert.length} kitab baru!`);
+        }
+
+        // Batch-enrich existing rows (real page_count & author_id) via single VALUES UPDATE per chunk
+        const ENRICH_CHUNK = 200;
+        for (let i = 0; i < toEnrich.length; i += ENRICH_CHUNK) {
+          const chunk = toEnrich.slice(i, i + ENRICH_CHUNK);
+          const valuesSql = sql.join(
+            chunk.map(
+              (item) =>
+                sql`(${item.bookId}::int, ${item.authorId}::int, ${item.authorNameAr}::text, ${item.totalPages}::int)`,
+            ),
+            sql`, `,
+          );
+          await withDbRetry(`manifest enrich chunk ${i}`, () =>
+            db.execute(sql`
+              UPDATE maktabah_books AS m
+              SET
+                turath_author_id = COALESCE(v.author_id, m.turath_author_id),
+                author_name_ar = CASE WHEN m.author_name_ar = 'مؤلف غير محدد' THEN v.author_name_ar ELSE m.author_name_ar END,
+                author_name_latin = CASE WHEN m.author_name_latin = 'Pengarang Klasik' THEN v.author_name_ar ELSE m.author_name_latin END,
+                total_pages = GREATEST(m.total_pages, v.total_pages),
+                updated_at = NOW()
+              FROM (VALUES ${valuesSql}) AS v(book_id, author_id, author_name_ar, total_pages)
+              WHERE m.turath_book_id = v.book_id
+            `),
+          );
+          metadataEnriched += chunk.length;
+        }
+        if (toEnrich.length > 0) {
+          console.log(
+            `[fase 0 - manifest] Berhasil melengkapi page_count & author_id untuk ${metadataEnriched} kitab lokal!`,
+          );
+        }
+
+        if (isComplete) {
+          const [finalCompleteRow] = await db
+            .select({ total: count() })
+            .from(schema.maktabahBooks)
+            .where(isNotNull(schema.maktabahBooks.turathBookId));
+          const [grandTotalRow] = await db.select({ total: count() }).from(schema.maktabahBooks);
+          const turathInDb = Number(finalCompleteRow?.total ?? 0);
+          const pct = targetTotal > 0 ? ((turathInDb / targetTotal) * 100).toFixed(2) : '100.00';
+          console.log(
+            `[selesai 100%] Kitab baru: +${newlyInserted} | Metadata dilengkapi: ${metadataEnriched} | Korpus Turath di PostgreSQL: ${turathInDb}/${targetTotal} (${pct}%) | Total semua kitab di DB: ${Number(grandTotalRow?.total ?? 0)}`,
+          );
+          return;
+        }
+      }
+    }
 
     async function processBookQuery(term: string): Promise<number> {
       const normalizedTerm = term.trim();

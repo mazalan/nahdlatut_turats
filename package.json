@@ -21,6 +21,7 @@
     "maktabah:sync-catalog-full": "bun run scripts/sync-maktabah-catalog.ts --full",
     "maktabah:sync-catalog-deep": "bun run scripts/sync-maktabah-catalog.ts --deep",
     "maktabah:sync-catalog-ultra": "bun run scripts/sync-maktabah-catalog.ts --ultra",
+    "maktabah:sync-catalog-100": "bun run scripts/sync-maktabah-catalog.ts --complete",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
