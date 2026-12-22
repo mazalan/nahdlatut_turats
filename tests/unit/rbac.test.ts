@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertPermission,
   canMutatePost,
+  evaluateMfaStatus,
   ForbiddenError,
   hasPermission,
   isPendingContributorApproval,
@@ -72,3 +73,52 @@ describe('isPendingContributorApproval (self sign-up gate)', () => {
     expect(isPendingContributorApproval('editor', null)).toBe(false);
   });
 });
+
+describe('evaluateMfaStatus (MFA enforcement, decision D6)', () => {
+  const created = new Date('2026-12-01T00:00:00.000Z');
+  const day = 24 * 60 * 60 * 1000;
+
+  it('requires 2FA immediately for super_admin and admin', () => {
+    for (const role of ['super_admin', 'admin'] as const) {
+      expect(
+        evaluateMfaStatus({ role, twoFactorEnabled: false, accountCreatedAt: created, now: created }),
+      ).toEqual({ state: 'required' });
+    }
+  });
+
+  it('gives editor and pustakawan a 7-day grace period, then requires 2FA', () => {
+    const inGrace = evaluateMfaStatus({
+      role: 'editor',
+      twoFactorEnabled: false,
+      accountCreatedAt: created,
+      now: new Date(created.getTime() + 6 * day),
+    });
+    expect(inGrace).toEqual({ state: 'grace', deadline: new Date(created.getTime() + 7 * day) });
+
+    expect(
+      evaluateMfaStatus({
+        role: 'pustakawan',
+        twoFactorEnabled: false,
+        accountCreatedAt: created,
+        now: new Date(created.getTime() + 7 * day),
+      }),
+    ).toEqual({ state: 'required' });
+  });
+
+  it('is satisfied once 2FA is enabled and not required for other roles', () => {
+    expect(
+      evaluateMfaStatus({ role: 'admin', twoFactorEnabled: true, accountCreatedAt: created, now: created }),
+    ).toEqual({ state: 'satisfied' });
+    expect(
+      evaluateMfaStatus({
+        role: 'kontributor',
+        twoFactorEnabled: false,
+        accountCreatedAt: created,
+        now: created,
+      }),
+    ).toEqual({ state: 'not_required' });
+    expect(requiresMfa('pustakawan')).toBe(true);
+    expect(requiresMfa('admin_store')).toBe(false);
+  });
+});
+

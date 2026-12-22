@@ -24,6 +24,17 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect(`/login?next=${encodeURIComponent(attempted)}`);
   }
 
+  // Roles that must use 2FA and are past their grace period may only open the profile
+  // page to enrol. Pages and actions enforce this too (layouts persist across client
+  // navigations, so this redirect alone would not be sufficient).
+  if (ctx.mfa.state === 'required') {
+    const hdrs = await headers();
+    const currentPath = hdrs.get('x-nt-pathname') ?? '';
+    if (!currentPath.startsWith('/admin/profile')) {
+      redirect('/admin/profile?mfa=required');
+    }
+  }
+
   const rbac = await getRbacWorkspaceData(ctx.role);
 
   return (

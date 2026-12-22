@@ -2,20 +2,28 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { mediaAssets } from '@/db/schema';
-import { getAdminContextOrNull, writeAuditLog } from '@/lib/dal/rbac';
+import {
+  requireAdminContext,
+  writeAuditLog,
+  type AuthenticatedAdminContext,
+} from '@/lib/dal/rbac';
 import { optimizeAndStoreImage, type ImageUploadPreset } from '@/lib/media/image-pipeline';
+import { authErrorResponse } from '@/lib/security/route-auth';
 
 export const runtime = 'nodejs';
 
 const VALID_PRESETS = new Set<ImageUploadPreset>(['headline', 'editorial', 'avatar', 'free']);
 
 export async function POST(request: Request): Promise<NextResponse> {
-  const ctx = await getAdminContextOrNull();
-  if (!ctx) {
-    return NextResponse.json(
-      { ok: false, message: 'Autentikasi diperlukan untuk mengunggah media.' },
-      { status: 401 },
-    );
+  // Any admitted staff role may upload images for its own module (articles, ulama photos,
+  // product images); every asset is stamped with `uploadedBy` for ownership-scoped listing.
+  let ctx: AuthenticatedAdminContext;
+  try {
+    ctx = await requireAdminContext();
+  } catch (err: unknown) {
+    const denied = authErrorResponse(err);
+    if (denied) return denied;
+    throw err;
   }
 
   try {

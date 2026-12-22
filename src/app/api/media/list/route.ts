@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
-import { desc, ilike, or } from 'drizzle-orm';
+import { and, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { mediaAssets } from '@/db/schema';
-import { getAdminContextOrNull } from '@/lib/dal/rbac';
+import {
+  hasMenuPermission,
+  requireAdminContext,
+  type AuthenticatedAdminContext,
+} from '@/lib/dal/rbac';
+import { authErrorResponse } from '@/lib/security/route-auth';
 
 export const runtime = 'nodejs';
 
@@ -65,10 +70,16 @@ const BUILTIN_MEDIA = [
 ];
 
 export async function GET(request: Request): Promise<NextResponse> {
-  const ctx = await getAdminContextOrNull();
-  if (!ctx) {
-    return NextResponse.json({ ok: false, items: [] }, { status: 401 });
+  let ctx: AuthenticatedAdminContext;
+  try {
+    ctx = await requireAdminContext();
+  } catch (err: unknown) {
+    const denied = authErrorResponse(err);
+    if (denied) return denied;
+    throw err;
   }
+  // Media managers see the whole library; other staff roles only their own uploads.
+  const canViewAllMedia = await hasMenuPermission(ctx, 'media', 'view');
 
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get('q') ?? '').trim();
@@ -88,9 +99,12 @@ export async function GET(request: Request): Promise<NextResponse> {
       })
       .from(mediaAssets)
       .where(
-        q
-          ? or(ilike(mediaAssets.fileName, `%${q}%`), ilike(mediaAssets.altText, `%${q}%`))
-          : undefined,
+        and(
+          q
+            ? or(ilike(mediaAssets.fileName, `%${q}%`), ilike(mediaAssets.altText, `%${q}%`))
+            : undefined,
+          canViewAllMedia ? undefined : eq(mediaAssets.uploadedBy, ctx.userId),
+        ),
       )
       .orderBy(desc(mediaAssets.createdAt))
       .limit(48);

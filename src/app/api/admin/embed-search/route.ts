@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { desc, ilike, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { maktabahBooks, ulama } from '@/db/schema';
-import { getAdminContextOrNull } from '@/lib/dal/rbac';
+import { requireAdminContext } from '@/lib/dal/rbac';
+import { authErrorResponse } from '@/lib/security/route-auth';
 
 export const runtime = 'nodejs';
 
@@ -16,9 +17,12 @@ export interface EmbedEntitySearchResult {
 }
 
 export async function GET(request: Request): Promise<NextResponse> {
-  const ctx = await getAdminContextOrNull();
-  if (!ctx) {
-    return NextResponse.json({ ok: false, items: [] }, { status: 401 });
+  try {
+    await requireAdminContext();
+  } catch (err: unknown) {
+    const denied = authErrorResponse(err);
+    if (denied) return denied;
+    throw err;
   }
 
   const { searchParams } = new URL(request.url);

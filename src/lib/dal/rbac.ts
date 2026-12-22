@@ -9,7 +9,14 @@ import {
   DEFAULT_ROLES,
 } from '@/lib/data/rbac-defaults';
 import { getSessionOrNull, type VerifiedSession } from '@/lib/dal/auth';
-import { ForbiddenError, isPendingContributorApproval, UnauthorizedError } from '@/lib/rbac';
+import {
+  evaluateMfaStatus,
+  ForbiddenError,
+  isPendingContributorApproval,
+  MfaRequiredError,
+  UnauthorizedError,
+  type MfaStatus,
+} from '@/lib/rbac';
 import {
   buildMenuTree,
   hasMenuAction,
@@ -57,6 +64,7 @@ export interface AuthenticatedAdminContext extends VerifiedSession {
   roleId: string | null;
   roleLevel: number;
   roleName: string;
+  mfa: MfaStatus;
 }
 
 const DEFAULT_LEVEL_BY_SLUG: Readonly<Record<string, number>> = {
@@ -146,20 +154,38 @@ export async function getAdminContextOrNull(): Promise<AuthenticatedAdminContext
       roleId: roleRow?.roleId ?? null,
       roleLevel: roleRow?.roleLevel ?? (DEFAULT_LEVEL_BY_SLUG[session.role] ?? 10),
       roleName: roleRow?.roleName ?? session.role,
+      mfa: evaluateMfaStatus({
+        role: session.role,
+        twoFactorEnabled: session.twoFactorEnabled,
+        accountCreatedAt: session.createdAt,
+        now: new Date(),
+      }),
     };
   } catch {
     return null;
   }
 }
 
-export async function requireMenuPermission(
-  menuSlug: string,
-  action: MenuAction,
-): Promise<AuthenticatedAdminContext> {
+/**
+ * Admitted admin context for Server Actions and Route Handlers. Rejects sessions that
+ * are not admitted and roles that must enable 2FA but have not yet (past their grace).
+ */
+export async function requireAdminContext(): Promise<AuthenticatedAdminContext> {
   const ctx = await getAdminContextOrNull();
   if (!ctx) {
     throw new UnauthorizedError();
   }
+  if (ctx.mfa.state === 'required') {
+    throw new MfaRequiredError();
+  }
+  return ctx;
+}
+
+export async function requireMenuPermission(
+  menuSlug: string,
+  action: MenuAction,
+): Promise<AuthenticatedAdminContext> {
+  const ctx = await requireAdminContext();
 
   if (!(await hasMenuPermission(ctx, menuSlug, action))) {
     throw new ForbiddenError(`Akses ditolak untuk menu "${menuSlug}" (${action})`);
@@ -227,12 +253,11 @@ export async function checkMenuPageAccess(
 ): Promise<{ status: 'unauthenticated' } | { status: 'forbidden'; ctx: AuthenticatedAdminContext } | { status: 'allowed'; ctx: AuthenticatedAdminContext }> {
   const ctx = await getAdminContextOrNull();
   if (!ctx) return { status: 'unauthenticated' };
-  if (ctx.roleLevel >= 100 || ctx.role === 'super_admin') {
-    return { status: 'allowed', ctx };
-  }
+  // Pending 2FA enrolment blocks every module page (only /admin/profile stays open).
+  if (ctx.mfa.state === 'required') return { status: 'forbidden', ctx };
   try {
-    await requireMenuPermission(menuSlug, 'view');
-    return { status: 'allowed', ctx };
+    const allowed = await hasMenuPermission(ctx, menuSlug, 'view');
+    return allowed ? { status: 'allowed', ctx } : { status: 'forbidden', ctx };
   } catch {
     return { status: 'forbidden', ctx };
   }

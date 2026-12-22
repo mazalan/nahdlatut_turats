@@ -17,6 +17,7 @@ export interface VerifiedSession {
   name: string;
   role: UserRole;
   twoFactorEnabled: boolean;
+  createdAt: Date;
 }
 
 export async function getSessionOrNull(): Promise<VerifiedSession | null> {
@@ -34,6 +35,7 @@ export async function getSessionOrNull(): Promise<VerifiedSession | null> {
         role: users.role,
         twoFactorEnabled: users.twoFactorEnabled,
         isActive: users.isActive,
+        createdAt: users.createdAt,
       })
       .from(users)
       .where(eq(users.id, session.user.id))
@@ -49,6 +51,7 @@ export async function getSessionOrNull(): Promise<VerifiedSession | null> {
       name: record.name,
       role: record.role,
       twoFactorEnabled: record.twoFactorEnabled,
+      createdAt: record.createdAt,
     };
   } catch (err: unknown) {
     // Re-throw schema/config errors during development so real bugs are never hidden.
