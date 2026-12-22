@@ -87,6 +87,12 @@ export const maktabahBooks = pgTable(
     index('maktabah_books_arabic_norm_idx').on(t.arabicNormalized),
     index('maktabah_books_author_ulama_idx').on(t.authorUlamaId),
     index('maktabah_books_turath_author_idx').on(t.turathAuthorId),
+    // Trigram indexes back the `ILIKE '%…%'` catalogue/search queries (migration 0014).
+    index('maktabah_books_title_ar_trgm_idx').using('gin', t.titleAr.op('gin_trgm_ops')),
+    index('maktabah_books_title_latin_trgm_idx').using('gin', t.titleLatin.op('gin_trgm_ops')),
+    index('maktabah_books_arabic_norm_trgm_idx').using('gin', t.arabicNormalized.op('gin_trgm_ops')),
+    index('maktabah_books_author_ar_trgm_idx').using('gin', t.authorNameAr.op('gin_trgm_ops')),
+    index('maktabah_books_author_latin_trgm_idx').using('gin', t.authorNameLatin.op('gin_trgm_ops')),
   ],
 );
 
@@ -131,6 +137,8 @@ export const maktabahPages = pgTable(
   (t) => [
     uniqueIndex('maktabah_pages_unique_idx').on(t.bookId, t.volumeNumber, t.pageNumber),
     index('maktabah_pages_book_idx').on(t.bookId),
+    index('maktabah_pages_verified_by_idx').on(t.verifiedBy),
+    index('maktabah_pages_body_norm_trgm_idx').using('gin', t.bodyNormalizedAr.op('gin_trgm_ops')),
   ],
 );
 
@@ -153,6 +161,7 @@ export const maktabahTranslations = pgTable(
   (t) => [
     uniqueIndex('maktabah_trans_unique_idx').on(t.pageId, t.style, t.targetLang),
     index('maktabah_trans_page_idx').on(t.pageId),
+    index('maktabah_trans_generated_by_idx').on(t.generatedBy),
   ],
 );
 
@@ -171,5 +180,8 @@ export const maktabahSyncJobs = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('maktabah_sync_jobs_book_idx').on(t.bookId, t.status)],
+  (t) => [
+    index('maktabah_sync_jobs_book_idx').on(t.bookId, t.status),
+    index('maktabah_sync_jobs_created_by_idx').on(t.createdBy),
+  ],
 );

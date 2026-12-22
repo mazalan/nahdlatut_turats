@@ -99,6 +99,13 @@
       "when": 1797822000000,
       "tag": "0013_tahqiq_studio_pro",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797922800000,
+      "tag": "0014_search_trgm_and_fk_indexes",
+      "breakpoints": true
     }
   ]
 }

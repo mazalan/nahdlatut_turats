@@ -90,7 +90,10 @@ export const postRevisions = pgTable(
     revisionNote: text('revision_note').notNull().default('Pembaruan naskah'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('post_revisions_post_created_idx').on(t.postId, t.createdAt)],
+  (t) => [
+    index('post_revisions_post_created_idx').on(t.postId, t.createdAt),
+    index('post_revisions_editor_idx').on(t.editorId),
+  ],
 );
 
 export const mediaAssets = pgTable(
@@ -115,5 +118,6 @@ export const mediaAssets = pgTable(
     uniqueIndex('media_assets_r2_key_idx').on(t.r2Key),
     index('media_assets_mime_idx').on(t.mimeType),
     index('media_assets_created_idx').on(t.createdAt),
+    index('media_assets_uploaded_by_idx').on(t.uploadedBy),
   ],
 );

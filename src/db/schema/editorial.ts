@@ -106,6 +106,7 @@ export const posts = pgTable(
     index('posts_published_at_idx').on(t.publishedAt),
     index('posts_featured_idx').on(t.isFeatured, t.status),
     index('posts_format_idx').on(t.postFormat),
+    index('posts_reviewer_idx').on(t.reviewerId),
   ],
 );
 

@@ -110,6 +110,7 @@ export const digitizationProjects = pgTable(
     index('digitization_projects_status_idx').on(t.status),
     index('digitization_projects_category_idx').on(t.categoryId),
     index('digitization_projects_created_by_idx').on(t.createdBy),
+    index('digitization_projects_published_book_idx').on(t.publishedBookId),
   ],
 );
 
@@ -142,5 +143,6 @@ export const digitizationPages = pgTable(
   (t) => [
     uniqueIndex('digitization_pages_proj_num_idx').on(t.projectId, t.pageNumber),
     index('digitization_pages_status_idx').on(t.projectId, t.status),
+    index('digitization_pages_reviewed_by_idx').on(t.reviewedBy),
   ],
 );
