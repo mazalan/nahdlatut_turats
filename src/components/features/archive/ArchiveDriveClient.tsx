@@ -38,15 +38,12 @@ import {
 } from '@/app/admin/arsip/actions';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import type { ArchiveFolderDTO, ArchiveItemDTO, ArchiveWorkspacePayload } from '@/lib/dal/archive';
-import type { ArchiveCurationStatus, ArchiveObjectType, ArchiveScriptType } from '@/db/schema';
+import type { ArchiveWorkspacePayload, ArchiveFolderDTO, ArchiveItemDTO } from '@/lib/dal/archive';
 import { formatArchiveBytes } from '@/lib/archive/utils';
 import {
   ArchiveSettingsModal,
   BatchUploadModal,
   CreateFolderModal,
-  OBJECT_TYPE_LABELS,
-  SCRIPT_TYPE_LABELS,
   SendToDigitizeModal,
   ShareArchiveModal,
   VISIBILITY_META,
@@ -90,8 +87,6 @@ export function ArchiveDriveClient({
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState('');
-  const [objectType, setObjectType] = useState('ALL');
-  const [scriptType, setScriptType] = useState('ALL');
   const [kindFilter, setKindFilter] = useState('ALL');
 
   // Selection state
@@ -115,15 +110,9 @@ export function ArchiveDriveClient({
     | null
   >(null);
 
-  // Inspector metadata edit form state
+  // Inspector metadata edit form state (ringkas: Judul + Keterangan)
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDesc, setMetaDesc] = useState('');
-  const [metaObjectType, setMetaObjectType] = useState<ArchiveObjectType>('manuscript');
-  const [metaScriptType, setMetaScriptType] = useState<ArchiveScriptType>('arab');
-  const [metaStatus, setMetaStatus] = useState<ArchiveCurationStatus>('draft');
-  const [metaCollector, setMetaCollector] = useState('');
-  const [metaPeriod, setMetaPeriod] = useState('');
-  const [metaTags, setMetaTags] = useState('');
   const [pending, startTransition] = useTransition();
 
   const canManageSettings = isSuperAdmin || userRoleLevel >= 80;
@@ -144,15 +133,11 @@ export function ArchiveDriveClient({
         const nextFolder =
           overrides?.folderId !== undefined ? overrides.folderId : data.currentFolderId;
         const nextQ = overrides?.q !== undefined ? overrides.q : searchQuery;
-        const nextObj = overrides?.objectType ?? objectType;
-        const nextScr = overrides?.scriptType ?? scriptType;
         const nextKind = overrides?.kind ?? kindFilter;
 
         const qs = new URLSearchParams({ scope: nextScope });
         if (nextFolder) qs.set('folderId', nextFolder);
         if (nextQ.trim()) qs.set('q', nextQ.trim());
-        if (nextObj !== 'ALL') qs.set('objectType', nextObj);
-        if (nextScr !== 'ALL') qs.set('scriptType', nextScr);
         if (nextKind !== 'ALL') qs.set('kind', nextKind);
 
         const res = await fetch(`/api/arsip/list?${qs.toString()}`, { cache: 'no-store' });
@@ -164,7 +149,7 @@ export function ArchiveDriveClient({
         setLoading(false);
       }
     },
-    [data.currentFolderId, data.scope, kindFilter, objectType, searchQuery, scriptType],
+    [data.currentFolderId, data.scope, kindFilter, searchQuery],
   );
 
   // Debounced search
@@ -181,31 +166,24 @@ export function ArchiveDriveClient({
     setInspectMaster(false);
     setMetaTitle(item.title);
     setMetaDesc(item.description);
-    setMetaObjectType(item.objectType);
-    setMetaScriptType(item.scriptType);
-    setMetaStatus(item.curationStatus);
-    setMetaCollector(item.collectorName ?? '');
-    setMetaPeriod(item.estimatedPeriod ?? '');
-    setMetaTags(item.tags.join(', '));
   }
 
   function handleSaveMetadata(): void {
     if (!inspectorItem) return;
     startTransition(async () => {
-      const tags = metaTags
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
       const res = await updateArchiveItemMetadataAction({
         id: inspectorItem.id,
         title: metaTitle,
         description: metaDesc,
-        objectType: metaObjectType,
-        scriptType: metaScriptType,
-        curationStatus: metaStatus,
-        collectorName: metaCollector || null,
-        estimatedPeriod: metaPeriod || null,
-        tags,
+        objectType: inspectorItem.objectType,
+        scriptType: inspectorItem.scriptType,
+        curationStatus: inspectorItem.curationStatus,
+        collectorName: inspectorItem.collectorName,
+        estimatedPeriod: inspectorItem.estimatedPeriod,
+        foundDate: inspectorItem.foundDate,
+        provinceId: inspectorItem.provinceId,
+        regencyId: inspectorItem.regencyId,
+        tags: inspectorItem.tags,
       });
       if (!res.ok) {
         toast.error(res.message);
@@ -385,42 +363,10 @@ export function ArchiveDriveClient({
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari judul, keterangan, tag, pemilik, Arab/Pegon..."
+                  placeholder="Cari judul, keterangan, atau nama berkas..."
                   className="h-9 w-full rounded-xl border border-line bg-surface-soft pr-3 pl-9 text-xs text-fg outline-none focus:border-brand"
                 />
               </div>
-
-              <select
-                value={objectType}
-                onChange={(e) => {
-                  setObjectType(e.target.value);
-                  void fetchWorkspace({ objectType: e.target.value });
-                }}
-                className="h-9 rounded-xl border border-line bg-surface-soft px-2.5 text-xs text-fg"
-              >
-                <option value="ALL">Semua Jenis</option>
-                {(Object.keys(OBJECT_TYPE_LABELS) as ArchiveObjectType[]).map((k) => (
-                  <option key={k} value={k}>
-                    {OBJECT_TYPE_LABELS[k]}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={scriptType}
-                onChange={(e) => {
-                  setScriptType(e.target.value);
-                  void fetchWorkspace({ scriptType: e.target.value });
-                }}
-                className="h-9 rounded-xl border border-line bg-surface-soft px-2.5 text-xs text-fg"
-              >
-                <option value="ALL">Semua Aksara</option>
-                {(Object.keys(SCRIPT_TYPE_LABELS) as ArchiveScriptType[]).map((k) => (
-                  <option key={k} value={k}>
-                    {SCRIPT_TYPE_LABELS[k]}
-                  </option>
-                ))}
-              </select>
 
               <select
                 value={kindFilter}
@@ -711,9 +657,8 @@ export function ArchiveDriveClient({
                       >
                         {item.title}
                       </button>
-                      <p className="truncate text-[10.5px] text-fg-muted">
-                        {OBJECT_TYPE_LABELS[item.objectType]} ·{' '}
-                        {SCRIPT_TYPE_LABELS[item.scriptType]}
+                      <p className="line-clamp-2 min-h-[2.2em] text-[10.5px] text-fg-muted">
+                        {item.description || item.originalFileName}
                       </p>
                       <div className="flex items-center justify-between pt-1 text-[10.5px] text-fg-muted">
                         <span className="font-mono">{formatArchiveBytes(item.masterSizeBytes)}</span>
@@ -785,7 +730,7 @@ export function ArchiveDriveClient({
                   <tr>
                     <th className="w-10 p-3" />
                     <th className="p-3">Temuan</th>
-                    <th className="p-3">Jenis / Aksara</th>
+                    <th className="p-3">Keterangan</th>
                     <th className="p-3">Privasi</th>
                     <th className="p-3">Master</th>
                     <th className="p-3 text-right">Aksi</th>
@@ -828,8 +773,8 @@ export function ArchiveDriveClient({
                             </div>
                           </button>
                         </td>
-                        <td className="p-3 text-fg-secondary">
-                          {OBJECT_TYPE_LABELS[item.objectType]} · {SCRIPT_TYPE_LABELS[item.scriptType]}
+                        <td className="max-w-[260px] truncate p-3 text-fg-secondary">
+                          {item.description || '-'}
                         </td>
                         <td className="p-3">
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${vis.className}`}>
@@ -1002,96 +947,14 @@ export function ArchiveDriveClient({
                 </label>
 
                 <label className="block font-semibold text-fg-secondary">
-                  Deskripsi / Catatan Pencarian
+                  Keterangan
                   <textarea
-                    rows={4}
+                    rows={8}
                     disabled={!inspectorItem.canEdit}
                     value={metaDesc}
                     onChange={(e) => setMetaDesc(e.target.value)}
-                    placeholder="Tulis keterangan lengkap isi foto, kondisi, watermark, kolofon..."
-                    className="mt-1 w-full rounded-xl border border-line bg-surface-soft p-2.5 font-normal text-fg disabled:opacity-60"
-                  />
-                </label>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block font-semibold text-fg-secondary">
-                    Jenis
-                    <select
-                      disabled={!inspectorItem.canEdit}
-                      value={metaObjectType}
-                      onChange={(e) => setMetaObjectType(e.target.value as ArchiveObjectType)}
-                      className="mt-1 h-8 w-full rounded-lg border border-line bg-surface-soft px-2 font-normal text-fg"
-                    >
-                      {(Object.keys(OBJECT_TYPE_LABELS) as ArchiveObjectType[]).map((k) => (
-                        <option key={k} value={k}>
-                          {OBJECT_TYPE_LABELS[k]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block font-semibold text-fg-secondary">
-                    Aksara
-                    <select
-                      disabled={!inspectorItem.canEdit}
-                      value={metaScriptType}
-                      onChange={(e) => setMetaScriptType(e.target.value as ArchiveScriptType)}
-                      className="mt-1 h-8 w-full rounded-lg border border-line bg-surface-soft px-2 font-normal text-fg"
-                    >
-                      {(Object.keys(SCRIPT_TYPE_LABELS) as ArchiveScriptType[]).map((k) => (
-                        <option key={k} value={k}>
-                          {SCRIPT_TYPE_LABELS[k]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <label className="block font-semibold text-fg-secondary">
-                  Pemilik / Kolektor
-                  <input
-                    type="text"
-                    disabled={!inspectorItem.canEdit}
-                    value={metaCollector}
-                    onChange={(e) => setMetaCollector(e.target.value)}
-                    className="mt-1 h-8 w-full rounded-lg border border-line bg-surface-soft px-3 font-normal text-fg"
-                  />
-                </label>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block font-semibold text-fg-secondary">
-                    Masa / Tahun
-                    <input
-                      type="text"
-                      disabled={!inspectorItem.canEdit}
-                      value={metaPeriod}
-                      onChange={(e) => setMetaPeriod(e.target.value)}
-                      className="mt-1 h-8 w-full rounded-lg border border-line bg-surface-soft px-2 font-normal text-fg"
-                    />
-                  </label>
-                  <label className="block font-semibold text-fg-secondary">
-                    Status Kurasi
-                    <select
-                      disabled={!inspectorItem.canEdit}
-                      value={metaStatus}
-                      onChange={(e) => setMetaStatus(e.target.value as ArchiveCurationStatus)}
-                      className="mt-1 h-8 w-full rounded-lg border border-line bg-surface-soft px-2 font-normal text-fg"
-                    >
-                      <option value="draft">Draf Temuan</option>
-                      <option value="submitted">Diajukan</option>
-                      {canPickTeam ? <option value="verified">Terverifikasi</option> : null}
-                      {canPickTeam ? <option value="archived">Diarsipkan</option> : null}
-                    </select>
-                  </label>
-                </div>
-
-                <label className="block font-semibold text-fg-secondary">
-                  Tag (pisahkan koma)
-                  <input
-                    type="text"
-                    disabled={!inspectorItem.canEdit}
-                    value={metaTags}
-                    onChange={(e) => setMetaTags(e.target.value)}
-                    className="mt-1 h-8 w-full rounded-lg border border-line bg-surface-soft px-3 font-normal text-fg"
+                    placeholder="Tulis keterangan foto/dokumen agar mudah dicari kembali..."
+                    className="mt-1 w-full rounded-xl border border-line bg-surface-soft p-3 font-normal text-fg disabled:opacity-60"
                   />
                 </label>
               </div>

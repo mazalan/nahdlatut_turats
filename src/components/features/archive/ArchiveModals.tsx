@@ -201,11 +201,6 @@ export function BatchUploadModal({
 }: BatchUploadModalProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [description, setDescription] = useState('');
-  const [objectType, setObjectType] = useState<ArchiveObjectType>('manuscript');
-  const [scriptType, setScriptType] = useState<ArchiveScriptType>('arab');
-  const [collectorName, setCollectorName] = useState('');
-  const [estimatedPeriod, setEstimatedPeriod] = useState('');
-  const [tagsText, setTagsText] = useState('');
   const [visibility, setVisibility] = useState<ArchiveVisibility>('private');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<{ current: number; total: number; name: string } | null>(
@@ -234,11 +229,6 @@ export function BatchUploadModal({
         fd.append('file', f);
         if (folderId) fd.append('folderId', folderId);
         fd.append('description', description);
-        fd.append('objectType', objectType);
-        fd.append('scriptType', scriptType);
-        fd.append('collectorName', collectorName);
-        fd.append('estimatedPeriod', estimatedPeriod);
-        fd.append('tags', tagsText);
         fd.append('visibility', visibility);
 
         const res = await fetch('/api/arsip/upload', { method: 'POST', body: fd });
@@ -262,7 +252,6 @@ export function BatchUploadModal({
       );
       setFiles([]);
       setDescription('');
-      setTagsText('');
       onOpenChange(false);
       onUploaded();
     }
@@ -330,79 +319,18 @@ export function BatchUploadModal({
           </div>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block font-semibold text-fg-secondary">
-            Jenis Temuan
-            <select
-              value={objectType}
-              onChange={(e) => setObjectType(e.target.value as ArchiveObjectType)}
-              className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
-            >
-              {(Object.keys(OBJECT_TYPE_LABELS) as ArchiveObjectType[]).map((k) => (
-                <option key={k} value={k}>
-                  {OBJECT_TYPE_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block font-semibold text-fg-secondary">
-            Aksara Dominan
-            <select
-              value={scriptType}
-              onChange={(e) => setScriptType(e.target.value as ArchiveScriptType)}
-              className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
-            >
-              {(Object.keys(SCRIPT_TYPE_LABELS) as ArchiveScriptType[]).map((k) => (
-                <option key={k} value={k}>
-                  {SCRIPT_TYPE_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block font-semibold text-fg-secondary">
-            Pemilik / Kolektor (opsional)
-            <input
-              type="text"
-              value={collectorName}
-              onChange={(e) => setCollectorName(e.target.value)}
-              placeholder="Misal: PP. Al-Anwar / Keluarga KH. X"
-              className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
-            />
-          </label>
-          <label className="block font-semibold text-fg-secondary">
-            Perkiraan Masa / Tahun (opsional)
-            <input
-              type="text"
-              value={estimatedPeriod}
-              onChange={(e) => setEstimatedPeriod(e.target.value)}
-              placeholder="Misal: Abad 19 / 1312 H"
-              className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
-            />
-          </label>
-        </div>
-
         <label className="block font-semibold text-fg-secondary">
-          Keterangan Bersama (untuk memudahkan pencarian)
+          Keterangan
           <textarea
-            rows={2}
+            rows={4}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Catat isi, kondisi kertas, watermark, kolofon, atau konteks temuan..."
-            className="mt-1 w-full rounded-xl border border-line bg-surface-soft p-2.5 font-normal text-fg outline-none focus:border-brand"
+            placeholder="Tulis keterangan foto/dokumen agar mudah dicari nanti..."
+            className="mt-1 w-full rounded-xl border border-line bg-surface-soft p-3 font-normal text-fg outline-none focus:border-brand"
           />
         </label>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block font-semibold text-fg-secondary">
-            Tag (pisahkan koma)
-            <input
-              type="text"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-              placeholder="pegon, fikih, kolofon, dluwang"
-              className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
-            />
-          </label>
+        {canPickTeam ? (
           <label className="block font-semibold text-fg-secondary">
             Privasi Awal
             <select
@@ -411,12 +339,10 @@ export function BatchUploadModal({
               className="mt-1 h-9 w-full rounded-xl border border-line bg-surface-soft px-3 font-normal text-fg outline-none focus:border-brand"
             >
               <option value="private">Pribadi (Default · Hanya saya)</option>
-              {canPickTeam ? (
-                <option value="team">Tim Nahdlatut Turats (Lv. {settings.teamMinRoleLevel}+)</option>
-              ) : null}
+              <option value="team">Tim Nahdlatut Turats (Lv. {settings.teamMinRoleLevel}+)</option>
             </select>
           </label>
-        </div>
+        ) : null}
 
         {progress ? (
           <div className="rounded-xl border border-gold-400/50 bg-brand-soft/60 px-3 py-2 text-[11px] font-medium text-fg">
