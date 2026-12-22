@@ -55,6 +55,12 @@ describe('Anti-SSRF URL & IP Guard', () => {
 
     expect(isBlockedIpAddress('127.0.0.1')).toBe(true);
     expect(isBlockedIpAddress('8.8.8.8')).toBe(false);
+    expect(isBlockedIpAddress('100.64.0.1')).toBe(true);
+    expect(isBlockedIpAddress('100.127.255.254')).toBe(true);
+    expect(isBlockedIpAddress('100.128.0.1')).toBe(false);
+    expect(isBlockedIpAddress('198.18.0.1')).toBe(true);
+    expect(isBlockedIpAddress('192.0.0.8')).toBe(true);
+    expect(isBlockedIpAddress('64:ff9b::7f00:1')).toBe(true);
   });
 });
 

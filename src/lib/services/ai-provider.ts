@@ -288,6 +288,8 @@ export async function callOpenAiCompatible(
   ) {
     const res = await fetch(endpoint, {
       method: 'POST',
+      // Never follow redirects: a 3xx could point at an internal host after the SSRF check.
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${config.apiKey}`,
@@ -457,6 +459,8 @@ export async function callOpenAiCompatibleVision(
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
+        // Never follow redirects: a 3xx could point at an internal host after the SSRF check.
+        redirect: 'manual',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${config.apiKey}`,

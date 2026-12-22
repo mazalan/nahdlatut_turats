@@ -172,6 +172,8 @@ export async function detectProviderModels(input: {
   const endpoint = `${safeBaseUrl}/models`;
   const res = await fetch(endpoint, {
     method: 'GET',
+    // Never follow redirects: a 3xx could point at an internal host after the SSRF check.
+    redirect: 'manual',
     headers: {
       Authorization: `Bearer ${resolvedKey}`,
       Accept: 'application/json',

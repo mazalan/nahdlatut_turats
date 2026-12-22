@@ -14,9 +14,12 @@ function isPrivateOrBlockedIpv4(ip: string): boolean {
   }
   const [a = -1, b = -1] = parts;
   if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT / Tailscale (100.64.0.0/10)
   if (a === 169 && b === 254) return true; // link-local / cloud metadata
   if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 0 && parts[2] === 0) return true; // IETF protocol assignments
   if (a === 192 && b === 168) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking (198.18.0.0/15)
   if (a >= 224) return true; // multicast / reserved
   return false;
 }
@@ -26,6 +29,7 @@ function isPrivateOrBlockedIpv6(ip: string): boolean {
   if (lower === '::' || lower === '::1') return true;
   if (lower.startsWith('fe80:')) return true; // link-local
   if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // unique local
+  if (lower.startsWith('64:ff9b:')) return true; // NAT64 can reach IPv4 internals
   if (lower.startsWith('::ffff:')) {
     return isPrivateOrBlockedIpv4(lower.slice(7));
   }
