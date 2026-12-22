@@ -620,17 +620,21 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                             </p>
                           ) : null}
 
-                          <p
-                            lang={authorIsArabic ? 'ar' : undefined}
-                            dir={authorIsArabic ? 'rtl' : undefined}
-                            className={`mt-1.5 line-clamp-1 font-medium text-fg-secondary ${
-                              authorIsArabic
-                                ? 'font-arab text-right text-[13px] leading-snug sm:text-[14.5px]'
-                                : 'text-left text-[11.5px] sm:text-[13px]'
-                            }`}
+                          <div
+                            className={`mt-2 flex ${authorIsArabic ? 'justify-end' : 'justify-start'}`}
                           >
-                            {authorText}
-                          </p>
+                            <span
+                              lang={authorIsArabic ? 'ar' : undefined}
+                              dir={authorIsArabic ? 'rtl' : undefined}
+                              className={`inline-flex max-w-full items-center truncate rounded-full border border-line bg-surface-soft px-2.5 py-0.5 font-medium text-fg-secondary ${
+                                authorIsArabic
+                                  ? 'font-arab text-[12.5px] leading-[1.45] sm:text-[13.5px]'
+                                  : 'text-[11px] sm:text-[12px]'
+                              }`}
+                            >
+                              {authorText}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-[10.5px] text-fg-muted sm:text-[11.5px]">

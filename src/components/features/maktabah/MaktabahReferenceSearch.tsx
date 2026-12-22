@@ -6,6 +6,7 @@ import { motion } from 'motion/react';
 import { BookOpen, Check, Copy, Loader2, Search, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { FederatedReferenceHit, FederatedSearchResponse } from '@/lib/maktabah/federated-search';
+import { splitTextWithStabilo } from '@/lib/maktabah/highlight-matcher';
 
 const SCOPES = [
   { id: 'all', label: 'Semua Bidang' },
@@ -230,7 +231,20 @@ export function MaktabahReferenceSearch() {
                   dir="rtl"
                   className="font-arab rounded-xl bg-surface-soft px-3.5 py-2.5 text-[15.5px] leading-[1.9] text-fg"
                 >
-                  {hit.snippetAr}
+                  {splitTextWithStabilo(hit.snippetAr, [
+                    { selectedTextAr: response.query, highlightColor: 'search' },
+                  ]).map((sp, i) =>
+                    sp.highlightColor ? (
+                      <mark
+                        key={i}
+                        className="rounded-[3px] bg-amber-300/75 px-0.5 font-bold text-emerald-950 dark:bg-gold-500/40 dark:text-gold-200"
+                      >
+                        {sp.text}
+                      </mark>
+                    ) : (
+                      <span key={i}>{sp.text}</span>
+                    ),
+                  )}
                 </p>
 
                 <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
@@ -248,7 +262,7 @@ export function MaktabahReferenceSearch() {
                   </button>
                   {hit.bookSlug ? (
                     <Link
-                      href={`/kitab/${hit.bookSlug}?p=${hit.pageNumber}${hit.volumeNumber ? `&v=${hit.volumeNumber}` : ''}&ed=${hit.editionCode}`}
+                      href={`/kitab/${hit.bookSlug}?p=${hit.pageNumber}${hit.volumeNumber ? `&v=${hit.volumeNumber}` : ''}&ed=${hit.editionCode}&q=${encodeURIComponent(response.query)}`}
                       className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-semibold text-brand-fg transition hover:bg-brand-hover"
                     >
                       <BookOpen className="h-3.5 w-3.5" />

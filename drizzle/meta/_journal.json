@@ -134,6 +134,13 @@
       "when": 1797955000000,
       "tag": "0018_maktabah_multi_edition_and_reader_library",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797956000000,
+      "tag": "0019_maktabah_curation_and_categories",
+      "breakpoints": true
     }
   ]
 }

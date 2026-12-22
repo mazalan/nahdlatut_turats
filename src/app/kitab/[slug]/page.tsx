@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ p?: string; v?: string; ed?: string }>;
+  searchParams: Promise<{ p?: string; v?: string; ed?: string; q?: string }>;
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
@@ -25,9 +25,14 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   }
 
   return {
-    title: `${payload.book.titleLatin} — Juz ${volNum} Hlm. ${pageNum}`,
-    description: `Baca ${payload.book.titleLatin} karya ${payload.book.authorNameLatin} dengan layout kitab kertas putih modern, Matan, Syarah, Hasyiyah, dan toggle harakat.`,
+    title: `${payload.book.titleAr} — ${payload.book.authorNameAr}`,
+    description: `Baca kitab ${payload.book.titleLatin} (${payload.book.titleAr}) karya ${payload.book.authorNameLatin} — disiplin ${payload.book.categoryNameId}, ${payload.book.totalVolumes} jilid, ${payload.book.totalPages} halaman. Dilengkapi Fihris Arab RTL dan toggle harakat.`,
     alternates: { canonical: `/kitab/${payload.book.slug}` },
+    openGraph: {
+      title: `${payload.book.titleAr} — ${payload.book.authorNameAr}`,
+      description: `Baca kitab ${payload.book.titleLatin} karya ${payload.book.authorNameLatin} di Maktabah Digital Nahdlatut Turats.`,
+      type: 'book',
+    },
   };
 }
 
@@ -56,16 +61,36 @@ export default async function KitabReaderPage({ params, searchParams }: PageProp
     { name: payload.book.titleLatin, path: `/kitab/${payload.book.slug}` },
   ]);
 
+  const bookJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Book',
+    name: payload.book.titleAr,
+    alternateName: payload.book.titleLatin,
+    inLanguage: 'ar',
+    numberOfPages: payload.book.totalPages,
+    bookFormat: 'https://schema.org/EBook',
+    genre: payload.book.categoryNameId,
+    author: {
+      '@type': 'Person',
+      name: payload.book.authorNameAr,
+    },
+  };
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(bookJsonLd) }}
+      />
       <WhitePaperReaderClient
         payload={payload}
         isAuthenticated={Boolean(session)}
         initialReaderState={initialReaderState}
+        initialSearchQuery={sp.q?.trim() ?? ''}
         startAtCover={!sp.p}
       />
     </>

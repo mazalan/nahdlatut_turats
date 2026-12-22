@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LoginClient } from '@/components/features/LoginClient';
-import { AppearanceControl } from '@/components/ui/AppearanceControl';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
 import { isGoogleOAuthConfigured } from '@/lib/auth';
 import { countTotalUsers } from '@/lib/dal/rbac';
 import { sanitizeNextPath } from '@/lib/security/redirect';
@@ -27,8 +26,7 @@ export default async function LoginPage({
     <div className="relative flex min-h-dvh flex-col bg-canvas lg:grid lg:grid-cols-[1.05fr_1fr]">
       {/* Safe-area top controls */}
       <div className="fixed top-[max(14px,env(safe-area-inset-top))] right-4 z-20 flex items-center gap-2">
-        <AppearanceControl className="border-gold-400/35 bg-emerald-950/60 text-parchment-50 backdrop-blur lg:border-line lg:bg-surface lg:text-fg" />
-        <ThemeToggle className="border-gold-400/35 bg-emerald-950/60 text-parchment-50 backdrop-blur lg:border-line lg:bg-surface lg:text-fg" />
+        <DisplayPreferencesMenu className="border-gold-400/35 bg-emerald-950/60 text-parchment-50 backdrop-blur lg:border-line lg:bg-surface lg:text-fg" />
       </div>
 
       {/* Mobile compact brand crest header + Desktop editorial side panel */}

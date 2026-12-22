@@ -21,10 +21,9 @@ import {
   X,
 } from 'lucide-react';
 import { AdminIcon } from '@/components/features/AdminIcon';
-import { AppearanceControl } from '@/components/ui/AppearanceControl';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
 import { authClient } from '@/lib/auth/client';
 import type { AdminMenuTreeNode } from '@/lib/rbac-tree';
 
@@ -302,8 +301,7 @@ export function AdminShellClient({
               <Search className="h-4 w-4" />
             </button>
 
-            <AppearanceControl />
-            <ThemeToggle />
+            <DisplayPreferencesMenu />
 
             {dataSource === 'fallback' ? (
               <span className="hidden rounded-full border border-line bg-surface-elevated px-2.5 py-1 text-[10.5px] font-semibold text-fg-secondary lg:inline-flex">

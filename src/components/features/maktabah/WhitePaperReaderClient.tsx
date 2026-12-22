@@ -19,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileDown,
   FileText,
   Languages,
   List,
@@ -29,10 +30,11 @@ import {
   Plus,
   RotateCcw,
   ScrollText,
+  Search,
   Sparkles,
   X,
 } from 'lucide-react';
-import { stripArabicDiacritics } from '@/lib/arabic';
+import { normalizeArabicSearch, stripArabicDiacritics } from '@/lib/arabic';
 import {
   hasDistinctLatinTitle,
   isArabicDominant,
@@ -52,8 +54,7 @@ import { FihrisTreePanel } from './FihrisTreePanel';
 import { ReaderPersonalTools } from './ReaderPersonalTools';
 import type { UserAnnotationItem, UserBookReaderState } from '@/lib/dal/maktabah-library';
 import type { EditionCode } from '@/lib/maktabah/editions';
-import { splitTextWithStabilo, type StabiloTarget } from '@/lib/maktabah/highlight-matcher';
-import type { HighlightColor } from '@/lib/validators/maktabah-library';
+import { splitTextWithStabilo, type StabiloTarget, type StabiloVisualColor } from '@/lib/maktabah/highlight-matcher';
 import {
   BasmalahHeader,
   ChapterCartouche,
@@ -128,15 +129,18 @@ const THEME_PALETTES: Readonly<Record<ReaderTheme, ThemePalette>> = {
   },
 };
 
-const STABILO_MARK_CLASSES: Readonly<Record<HighlightColor, string>> = {
+const STABILO_MARK_CLASSES: Readonly<Record<StabiloVisualColor, string>> = {
   yellow: 'rounded-[3px] bg-amber-200/80 px-0.5 text-inherit dark:bg-amber-400/35',
   green: 'rounded-[3px] bg-emerald-200/80 px-0.5 text-inherit dark:bg-emerald-400/35',
   blue: 'rounded-[3px] bg-sky-200/80 px-0.5 text-inherit dark:bg-sky-400/35',
   red: 'rounded-[3px] bg-rose-200/80 px-0.5 text-inherit dark:bg-rose-400/35',
+  search:
+    'rounded-[3px] bg-amber-300/85 px-0.5 font-bold text-emerald-950 ring-1 ring-amber-500/60 dark:bg-gold-500/45 dark:text-gold-100',
 };
 
 const EMPTY_STABILO_MAP = new Map<number, readonly StabiloTarget[]>();
 const StabiloPageMapContext = createContext<ReadonlyMap<number, readonly StabiloTarget[]>>(EMPTY_STABILO_MAP);
+const SearchHighlightContext = createContext<string>('');
 
 function renderStabiloText(
   text: string,
@@ -150,7 +154,14 @@ function renderStabiloText(
     sp.highlightColor ? (
       <mark
         key={`${keyPrefix}-${i}`}
-        title={sp.noteText ? `Ta'liq: ${sp.noteText}` : 'Stabilo tersimpan'}
+        data-search-match={sp.highlightColor === 'search' ? 'true' : undefined}
+        title={
+          sp.highlightColor === 'search'
+            ? 'Hasil pencarian'
+            : sp.noteText
+              ? `Ta'liq: ${sp.noteText}`
+              : 'Stabilo tersimpan'
+        }
         className={STABILO_MARK_CLASSES[sp.highlightColor]}
       >
         {sp.text}
@@ -239,7 +250,15 @@ function PrintedKitabSheet({
   onCopyPageText,
 }: PrintedKitabSheetProps) {
   const stabiloMap = useContext(StabiloPageMapContext);
-  const pageStabilo = stabiloMap.get(pageData.pageNumber) ?? [];
+  const searchHighlight = useContext(SearchHighlightContext);
+  const pageStabilo = useMemo(() => {
+    const base = stabiloMap.get(pageData.pageNumber) ?? [];
+    if (searchHighlight.trim().length < 2) return base;
+    return [
+      ...base,
+      { selectedTextAr: searchHighlight.trim(), highlightColor: 'search' as const },
+    ];
+  }, [stabiloMap, pageData.pageNumber, searchHighlight]);
   const isLeftPage = side === 'left';
   const matanRaw = pageData.matanAr;
   const syarahRaw = diacritizedOverride ?? pageData.bodyDiacritizedAr ?? pageData.syarahAr;
@@ -471,11 +490,20 @@ function BookInfoSheet({
     [parsedInfo],
   );
 
-  // Pick up to 5 top-level chapters for quick preview jump
+  // Deduplicate & pick up to 5 distinct top-level chapters for quick preview jump
   const chapterPreview = useMemo(() => {
     const levelOne = toc.filter((t) => t.level <= 1);
     const source = levelOne.length > 0 ? levelOne : toc;
-    return source.slice(0, 5);
+    const seen = new Set<string>();
+    const unique: ReaderTocItem[] = [];
+    for (const item of source) {
+      const key = `${normalizeArabicSearch(item.titleAr)}:${item.pageNumber}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+      if (unique.length >= 5) break;
+    }
+    return unique;
   }, [toc]);
 
   const maxVisibleVolChips = 24;
@@ -542,7 +570,7 @@ function BookInfoSheet({
             <dd className="mt-0.5 font-semibold">{book.totalVolumes} Jilid</dd>
           </div>
           <div>
-            <dt className={`text-[9.5px] uppercase tracking-wider ${palette.paperMuted}`}>Halaman</dt>
+            <dt className={`text-[9.5px] uppercase tracking-wider ${palette.paperMuted}`}>Hal. Isi</dt>
             <dd className="mt-0.5 font-semibold">{book.totalPages.toLocaleString('id-ID')} hlm</dd>
           </div>
           <div>
@@ -685,6 +713,7 @@ interface WhitePaperReaderClientProps {
   payload: BookReaderPayload;
   isAuthenticated?: boolean;
   initialReaderState?: UserBookReaderState | null;
+  initialSearchQuery?: string;
   startAtCover?: boolean;
 }
 
@@ -692,6 +721,7 @@ export function WhitePaperReaderClient({
   payload,
   isAuthenticated = false,
   initialReaderState = null,
+  initialSearchQuery = '',
   startAtCover = true,
 }: WhitePaperReaderClientProps) {
   const { book, toc } = payload;
@@ -700,18 +730,27 @@ export function WhitePaperReaderClient({
   const [liveAnnotations, setLiveAnnotations] = useState<UserAnnotationItem[]>(
     () => initialReaderState?.annotations ?? [],
   );
+  const [inBookSearchOpen, setInBookSearchOpen] = useState(Boolean(initialSearchQuery));
+  const [inBookQuery, setInBookQuery] = useState(initialSearchQuery);
+  const [inBookServerHits, setInBookServerHits] = useState<
+    { pageNumber: number; volumeNumber: number; snippetAr: string }[]
+  >([]);
+  const [inBookSearching, setInBookSearching] = useState(false);
 
   const stabiloByPageMap = useMemo(() => {
     const map = new Map<number, StabiloTarget[]>();
+    const pushTarget = (pg: number, target: StabiloTarget): void => {
+      const list = map.get(pg) ?? [];
+      list.push(target);
+      map.set(pg, list);
+    };
     for (const ann of liveAnnotations) {
       if (ann.editionCode !== activeEdition) continue;
-      const list = map.get(ann.pageNumber) ?? [];
-      list.push({
+      pushTarget(ann.pageNumber, {
         selectedTextAr: ann.selectedTextAr,
         highlightColor: ann.highlightColor,
         noteText: ann.noteText,
       });
-      map.set(ann.pageNumber, list);
     }
     return map;
   }, [liveAnnotations, activeEdition]);
@@ -1616,8 +1655,59 @@ export function WhitePaperReaderClient({
     />
   );
 
+  useEffect(() => {
+    const trimmed = inBookQuery.trim();
+    if (!inBookSearchOpen || trimmed.length < 2) {
+      return;
+    }
+    const controller = new AbortController();
+    const t = window.setTimeout(() => {
+      setInBookSearching(true);
+      const qs = new URLSearchParams({
+        slug: book.slug,
+        q: trimmed,
+        ed: activeEdition,
+      });
+      void fetch(`/api/maktabah/in-book-search?${qs.toString()}`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : { hits: [] }))
+        .then((json: { hits?: { pageNumber: number; volumeNumber: number; snippetAr: string }[] }) => {
+          setInBookServerHits(Array.isArray(json.hits) ? json.hits : []);
+        })
+        .catch(() => undefined)
+        .finally(() => setInBookSearching(false));
+    }, 280);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(t);
+    };
+  }, [inBookSearchOpen, inBookQuery, book.slug, activeEdition]);
+
+  // Smoothly scroll & focus the first matched search highlight on screen.
+  useEffect(() => {
+    if (inBookQuery.trim().length < 2) return;
+    const t = window.setTimeout(() => {
+      const el = document.querySelector<HTMLElement>('[data-search-match="true"]');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 320);
+    return () => window.clearTimeout(t);
+  }, [inBookQuery, cursor]);
+
+  // Cmd/Ctrl+F opens lightweight in-book search bar cleanly.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setInBookSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <StabiloPageMapContext.Provider value={stabiloByPageMap}>
+    <SearchHighlightContext.Provider value={inBookQuery}>
     <div className={`fixed inset-0 flex flex-col overflow-hidden transition-colors duration-300 ${palette.desk}`}>
       {/* Slim Top Chrome (48px) — Mobile-first compact w/ overflow menu */}
       <header className={`relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5 sm:gap-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}>
@@ -1739,33 +1829,30 @@ export function WhitePaperReaderClient({
             <span className="hidden sm:inline">Fihris</span>
           </button>
 
-          {activePage && cursor >= 2 ? (
-            <button
-              type="button"
-              onClick={() => handleCopyCleanPageText(activePage)}
-              title="Salin teks halaman bersih beserta sitasi"
-              className="hidden h-8 items-center gap-1 rounded-md border border-white/15 px-2.5 transition hover:bg-white/10 active:scale-95 lg:inline-flex"
-            >
-              {copiedTextKey === activePage.id ? (
-                <Check className="h-3.5 w-3.5 text-gold-300" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              <span className="text-[11px]">
-                {copiedTextKey === activePage.id ? 'Tersalin' : 'Salin Teks'}
-              </span>
-            </button>
-          ) : null}
-
           <button
             type="button"
-            onClick={handleCopyCitation}
-            title="Salin sitasi akademis"
-            className="hidden h-8 items-center gap-1 rounded-md border border-white/15 px-2.5 transition hover:bg-white/10 active:scale-95 md:inline-flex"
+            onClick={() => setInBookSearchOpen((v) => !v)}
+            title="Cari teks di dalam kitab"
+            aria-label="Cari di dalam kitab"
+            className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border transition active:scale-95 ${
+              inBookSearchOpen
+                ? 'border-gold-400 bg-gold-500 text-emerald-950'
+                : 'border-white/15 hover:bg-white/10'
+            }`}
           >
-            <Copy className="h-3.5 w-3.5" />
-            <span className="text-[11px]">{copied ? 'Tersalin' : 'Sitasi'}</span>
+            <Search className="h-3.5 w-3.5" />
           </button>
+
+          <Link
+            href={`/kitab/${book.slug}/cetak?v=${payload.page?.volumeNumber ?? 1}&ed=${activeEdition}`}
+            target="_blank"
+            title="Unduh / Cetak PDF Kitab (Format B5 Siap Cetak)"
+            aria-label="Unduh PDF Kitab"
+            className="hidden h-8 items-center gap-1 rounded-md border border-white/15 px-2 text-[11px] font-semibold transition hover:bg-white/10 active:scale-95 md:inline-flex"
+          >
+            <FileDown className="h-3.5 w-3.5 text-gold-300" />
+            <span className="hidden lg:inline">PDF</span>
+          </Link>
 
           <button
             type="button"
@@ -1950,6 +2037,101 @@ export function WhitePaperReaderClient({
           </>
         ) : null}
       </header>
+
+      {/* Expandable Lightweight In-Book Search Strip */}
+      {inBookSearchOpen ? (
+        <div
+          className={`relative z-20 shrink-0 border-b px-3 py-2 shadow-sm sm:px-4 ${palette.bar} ${palette.barBorder}`}
+        >
+          <div className="mx-auto flex max-w-3xl items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 opacity-60" />
+              <input
+                type="search"
+                autoFocus
+                dir="rtl"
+                lang="ar"
+                value={inBookQuery}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setInBookQuery(val);
+                  if (val.trim().length < 2) setInBookServerHits([]);
+                }}
+                placeholder="ابحث داخل هذا الكتاب…"
+                className="font-arab h-8 w-full rounded-lg border border-white/20 bg-white/10 pr-3 pl-9 text-sm text-white placeholder:text-white/55 outline-none focus:border-gold-400"
+              />
+            </div>
+            {inBookSearching ? (
+              <span className="text-[11px] opacity-75">Mencari…</span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                setInBookSearchOpen(false);
+                setInBookQuery('');
+                setInBookServerHits([]);
+              }}
+              aria-label="Tutup pencarian"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/15 hover:bg-white/10"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {inBookQuery.trim().length >= 2 ? (
+            (() => {
+              const normQ = normalizeArabicSearch(inBookQuery);
+              const localHits: { pageNumber: number; snippetAr: string }[] = [];
+              const seen = new Set<number>();
+              for (const pg of sortedPages) {
+                const normBody = normalizeArabicSearch(pg.bodyRawAr);
+                const pos = normBody.indexOf(normQ);
+                if (pos !== -1) {
+                  seen.add(pg.pageNumber);
+                  const clean = pg.bodyRawAr.replace(/\s+/g, ' ').trim();
+                  const start = Math.max(0, pos - 40);
+                  localHits.push({
+                    pageNumber: pg.pageNumber,
+                    snippetAr: `${start > 0 ? '…' : ''}${clean.slice(start, start + 140)}…`,
+                  });
+                }
+              }
+              for (const sHit of inBookServerHits) {
+                if (seen.has(sHit.pageNumber)) continue;
+                seen.add(sHit.pageNumber);
+                localHits.push({ pageNumber: sHit.pageNumber, snippetAr: sHit.snippetAr });
+              }
+              localHits.sort((a, b) => a.pageNumber - b.pageNumber);
+              if (localHits.length === 0) {
+                return (
+                  <p className="mx-auto mt-1.5 max-w-3xl text-center text-[11px] opacity-75">
+                    Belum ditemukan kecocokan di halaman tersimpan.
+                  </p>
+                );
+              }
+              return (
+                <div className="mx-auto mt-2 flex max-h-40 max-w-3xl flex-col gap-1 overflow-y-auto pr-1">
+                  {localHits.slice(0, 12).map((h) => (
+                    <button
+                      key={h.pageNumber}
+                      type="button"
+                      dir="rtl"
+                      onClick={() => navigateToCursor(h.pageNumber + 1)}
+                      className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-right text-xs transition hover:border-gold-400/60 hover:bg-white/10"
+                    >
+                      <span lang="ar" className="font-arab truncate text-[13px] opacity-95">
+                        {h.snippetAr}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-gold-500/20 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-gold-300">
+                        ص {toArabicIndicNumber(h.pageNumber)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Main Split Workspace: [Book Desk (flex-1)] + [Docked Fihris Panel on RIGHT (Desktop)] */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -2932,6 +3114,7 @@ export function WhitePaperReaderClient({
         </div>
       ) : null}
     </div>
+    </SearchHighlightContext.Provider>
     </StabiloPageMapContext.Provider>
   );
 }

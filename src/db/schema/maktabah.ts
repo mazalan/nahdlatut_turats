@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -43,6 +44,7 @@ export const maktabahCategories = pgTable(
     slug: text('slug').notNull(),
     coverTheme: coverThemeEnum('cover_theme').notNull().default('emerald'),
     sortOrder: integer('sort_order').notNull().default(0),
+    isVisible: boolean('is_visible').notNull().default(true),
   },
   (t) => [
     uniqueIndex('maktabah_cat_shamela_idx').on(t.shamelaCategoryId),
@@ -76,6 +78,8 @@ export const maktabahBooks = pgTable(
     totalVolumes: integer('total_volumes').notNull().default(1),
     coverImageKey: text('cover_image_key'),
     syncStatus: syncStatusEnum('sync_status').notNull().default('partial'),
+    curationTag: text('curation_tag').notNull().default('unreviewed'),
+    curationNote: text('curation_note').notNull().default(''),
     isCuratedLocal: boolean('is_curated_local').notNull().default(false),
     isPublished: boolean('is_published').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -90,6 +94,7 @@ export const maktabahBooks = pgTable(
     index('maktabah_books_arabic_norm_idx').on(t.arabicNormalized),
     index('maktabah_books_author_ulama_idx').on(t.authorUlamaId),
     index('maktabah_books_turath_author_idx').on(t.turathAuthorId),
+    index('maktabah_books_curation_tag_idx').on(t.curationTag),
     // Trigram indexes back the `ILIKE '%…%'` catalogue/search queries (migration 0014).
     index('maktabah_books_title_ar_trgm_idx').using('gin', t.titleAr.op('gin_trgm_ops')),
     index('maktabah_books_title_latin_trgm_idx').using('gin', t.titleLatin.op('gin_trgm_ops')),
@@ -281,3 +286,10 @@ export const maktabahAnnotations = pgTable(
     index('maktabah_annotations_user_created_idx').on(t.userId, t.createdAt),
   ],
 );
+
+export const maktabahCurationSettings = pgTable('maktabah_curation_settings', {
+  id: text('id').primaryKey(),
+  visibilityMode: text('visibility_mode').notNull().default('show_all'),
+  watchlistKeywords: jsonb('watchlist_keywords').$type<string[]>().notNull().default([]),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

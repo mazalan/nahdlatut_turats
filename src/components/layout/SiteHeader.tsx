@@ -4,9 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AppearanceControl } from '@/components/ui/AppearanceControl';
 import { CommandPalette } from '@/components/ui/CommandPalette';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
 
 interface NavLinkItem {
   href: string;
@@ -128,10 +127,9 @@ export function SiteHeader() {
                   </kbd>
                 </button>
 
-                {/* Mobile-only quick controls (desktop Font & Theme live in menu bar below!) */}
+                {/* Mobile-only quick control (desktop Display menu lives in menu bar below!) */}
                 <div className="flex items-center gap-1.5 xl:hidden">
-                  <AppearanceControl />
-                  <ThemeToggle />
+                  <DisplayPreferencesMenu />
                 </div>
 
                 <Link
@@ -220,8 +218,7 @@ export function SiteHeader() {
                 </button>
               ) : null}
 
-              <AppearanceControl className="h-8 w-8 shrink-0 rounded-lg bg-surface-soft" />
-              <ThemeToggle className="h-8 w-8 shrink-0 rounded-lg bg-surface-soft" />
+              <DisplayPreferencesMenu className="h-8 w-8 shrink-0 rounded-lg bg-surface-soft" />
 
               {scrolled ? (
                 <Link

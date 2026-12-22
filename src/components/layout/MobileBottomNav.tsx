@@ -21,8 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AppearanceControl } from '@/components/ui/AppearanceControl';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
 
 const TABS = [
   { href: '/', label: 'Beranda', icon: Home },
@@ -128,11 +127,8 @@ export function MobileBottomNav() {
             <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 pb-[calc(20px+env(safe-area-inset-bottom))]">
               {/* Theme & Font Quick Row */}
               <div className="flex items-center justify-between rounded-2xl border border-line bg-surface-soft px-3.5 py-2.5">
-                <span className="text-xs font-semibold text-fg">Tampilan &amp; Huruf</span>
-                <div className="flex items-center gap-1.5">
-                  <AppearanceControl />
-                  <ThemeToggle />
-                </div>
+                <span className="text-xs font-semibold text-fg">Tema, Font &amp; Ukuran</span>
+                <DisplayPreferencesMenu />
               </div>
 
               {/* Navigation Grid */}

@@ -158,22 +158,30 @@ export function AdminMaktabahClient({ source, categories, books }: AdminMaktabah
             otomatis tersimpan permanen di PostgreSQL.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          loading={isPending}
-          onClick={() =>
-            startTransition(async () => {
-              const res = await seedMaktabahCategoriesAction();
-              if (res.ok) toast.success(res.message);
-              else toast.error(res.message);
-              router.refresh();
-            })
-          }
-        >
-          <Database className="h-3.5 w-3.5" />
-          Seed 40 Kategori
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/maktabah/kurasi"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand/35 bg-brand-soft px-3.5 text-xs font-semibold text-brand transition hover:border-brand hover:bg-brand hover:text-brand-fg"
+          >
+            Kurasi &amp; Kategori
+          </Link>
+          <Button
+            variant="outline"
+            size="sm"
+            loading={isPending}
+            onClick={() =>
+              startTransition(async () => {
+                const res = await seedMaktabahCategoriesAction();
+                if (res.ok) toast.success(res.message);
+                else toast.error(res.message);
+                router.refresh();
+              })
+            }
+          >
+            <Database className="h-3.5 w-3.5" />
+            Seed 40 Kategori
+          </Button>
+        </div>
       </div>
 
       {source === 'fallback' ? (

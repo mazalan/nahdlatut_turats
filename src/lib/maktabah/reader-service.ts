@@ -17,6 +17,7 @@ import {
   SAMPLE_MAKTABAH_BOOKS,
   type CoverTheme,
 } from '@/lib/maktabah/categories';
+import { getCurationSettings } from '@/lib/dal/maktabah-curation';
 import {
   getAvailableEditions,
   resolveEditionForBook,
@@ -179,7 +180,18 @@ export async function queryMaktabahBooks(
   const rumpunCatIds = !categoryId ? resolveCategoryIdsForRumpun(params.rumpunId) : null;
 
   try {
-    const conditions = [eq(maktabahBooks.isPublished, true)];
+    const curation = await getCurationSettings();
+    const conditions = [
+      eq(maktabahBooks.isPublished, true),
+      eq(maktabahCategories.isVisible, true),
+    ];
+    if (curation.visibilityMode === 'hide_flagged') {
+      conditions.push(
+        sql`${maktabahBooks.curationTag} NOT IN ('perlu_tinjauan', 'disembunyikan')`,
+      );
+    } else {
+      conditions.push(sql`${maktabahBooks.curationTag} <> 'disembunyikan'`);
+    }
     if (categoryId) {
       conditions.push(eq(maktabahBooks.categoryId, categoryId));
     } else if (rumpunCatIds && rumpunCatIds.length > 0) {
@@ -215,6 +227,7 @@ export async function queryMaktabahBooks(
           coverTheme: maktabahCategories.coverTheme,
         })
         .from(maktabahCategories)
+        .where(eq(maktabahCategories.isVisible, true))
         .orderBy(asc(maktabahCategories.sortOrder)),
       db
         .select({
@@ -222,11 +235,21 @@ export async function queryMaktabahBooks(
           total: sql<number>`count(*)::int`,
         })
         .from(maktabahBooks)
-        .where(eq(maktabahBooks.isPublished, true))
+        .innerJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
+        .where(
+          and(
+            eq(maktabahBooks.isPublished, true),
+            eq(maktabahCategories.isVisible, true),
+            curation.visibilityMode === 'hide_flagged'
+              ? sql`${maktabahBooks.curationTag} NOT IN ('perlu_tinjauan', 'disembunyikan')`
+              : sql`${maktabahBooks.curationTag} <> 'disembunyikan'`,
+          ),
+        )
         .groupBy(maktabahBooks.categoryId),
       db
         .select({ total: count() })
         .from(maktabahBooks)
+        .innerJoin(maktabahCategories, eq(maktabahBooks.categoryId, maktabahCategories.id))
         .where(whereClause),
       db
         .select({
