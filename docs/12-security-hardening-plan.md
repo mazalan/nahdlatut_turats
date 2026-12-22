@@ -65,6 +65,33 @@ Skala: 🔴 Kritis · 🟠 Tinggi · 🟡 Sedang · 🔵 Rendah · ⚙️ Operas
 
 ---
 
+### 3.1 Status Eksekusi (per 2026-12-22, dijeda atas permintaan Bos)
+
+| ID | Status | Commit | Catatan |
+|---|---|---|---|
+| SEC-01 | ✅ | `9e0fde2`, `f03240f` | Pendaftaran tetap terbuka; akses `/admin` menunggu persetujuan (`/kontributor/menunggu`) |
+| SEC-02 | ✅ | `03f0a9f` | `canMutatePost` + daftar/editor post dibatasi ke milik sendiri |
+| SEC-03 | ✅ | `1026ce3` | Import publik dipertahankan, metadata diverifikasi ulang ke upstream (422 bila palsu) |
+| SEC-04 | ✅ | `b2a5491` | `serializeJsonLd` + aturan ESLint |
+| SEC-05 | ✅ | `5b726be` | MFA per role + masa tenggang (D6) |
+| SEC-06 | ✅ | `60bb3ab`, `45f2425` | Redis + fallback memori + circuit breaker; IP proxy via `AUTH_IP_HEADERS` / `AUTH_TRUSTED_PROXIES` |
+| SEC-07 | ✅ | `5b726be` | Upload: staf yang disetujui; daftar media: milik sendiri kecuali punya izin `media` |
+| SEC-08 | ✅ | `abf5815` | Tidak ada lagi entri audit palsu |
+| SEC-09 | ⏳ | — | Fase 4 (CSP) |
+| SEC-10 | 🟡 sebagian | `858bcb2` | Redirect diblokir, blocklist diperluas. *Pinning* DNS (undici agent) belum |
+| SEC-11 | ✅ | `6dc5d6f` | 413 dari `Content-Length` sebelum `formData()`. Batas body di reverse proxy tetap perlu diset |
+| SEC-12 | ✅ | `45f2425` | Kuota per IP/user pada endpoint publik, AI, dan upload |
+| BUG-01 | ✅ | `ab16280` | `publishedAt` dipertahankan; simpan post atomik dalam transaksi |
+| PERF-01 | ✅ | `f1d99d8`, `3d54ed3` | Migrasi 0014 (`pg_trgm`) + escape wildcard. Hasil identik (checksum); kata langka 34 ms → 0,5 ms |
+| PERF-02 | ✅ | `80ff94e` | 1 query JOIN + `React.cache`; identik pada 10 fixture role |
+| PERF-03 | ✅ | `f1d99d8` | 9 FK tanpa indeks diberi indeks |
+| Fase 1 · revoke sesi | ✅ | `526e7ac` | Sesi dihapus saat user dinonaktifkan atau role-nya berubah |
+| Fase 2.4 · header | ✅ | `51e47e6` | COOP `same-origin`; HSTS `preload` ditahan sampai semua subdomain terverifikasi HTTPS |
+| Fase 3.4 · pool | ✅ | `efb57f3` | `statement_timeout` 15 dtk, `idle_in_transaction` 30 dtk, handler error pool |
+| OPS-01..04, QA-01..02 | ⏳ | — | Fase 5–7 |
+
+**Lanjut dari:** Fase 4 (CSP), lalu Fase 5, 6, 7.
+
 ## 4. Prinsip Eksekusi (berlaku di semua fase)
 
 1. **Satu temuan = satu commit atomik** dengan Conventional Commits (`fix(security): …`, `perf(db): …`).
