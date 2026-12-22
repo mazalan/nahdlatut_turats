@@ -78,6 +78,10 @@ const PAGES_BATCH = ALL_MODE ? 1000 : (parseNumFlag('--pages=', 25) ?? 25);
 const LIMIT = Math.min(100, parseNumFlag('--limit=', 50) ?? 50);
 const DELAY_MS = Math.max(150, parseNumFlag('--delay=', 220) ?? 220);
 
+function stripNullBytes(raw: string): string {
+  return raw.replace(/\u0000/g, '').replace(/\r\n/g, '\n').trim();
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -181,10 +185,11 @@ async function main(): Promise<void> {
         if (stopRequested) break;
         if (typeof b.id !== 'number' || existingCet3Ids.has(b.id)) continue;
 
-        const cleanTitle = stripHtmlTags(b.title ?? '').replace(/\s+/g, ' ').trim();
-        const authorName = (b.authors?.[0]?.name ?? '').trim();
+        const cleanTitle = stripNullBytes(stripHtmlTags(b.title ?? '')).replace(/\s+/g, ' ').trim();
+        const authorName = stripNullBytes(b.authors?.[0]?.name ?? '');
+        const cleanInfo = b.info ? stripNullBytes(b.info) || null : null;
         const catNames = Array.isArray(b.categories)
-          ? b.categories.map((c) => (c.name ?? '').trim()).filter(Boolean)
+          ? b.categories.map((c) => stripNullBytes(c.name ?? '')).filter(Boolean)
           : [];
 
         if (
@@ -203,42 +208,49 @@ async function main(): Promise<void> {
         const normTitle = normalizeArabicSearch(cleanTitle);
         const matchedBookId = byNormTitle.get(normTitle);
 
-        if (matchedBookId) {
-          await db
-            .update(schema.maktabahBooks)
-            .set({ ketabOnlineBookId: b.id, updatedAt: new Date() })
-            .where(eq(schema.maktabahBooks.id, matchedBookId));
-          existingCet3Ids.add(b.id);
-          sessionLinked += 1;
-          cp.totalLinked += 1;
-        } else {
-          const mappedCat = mapCet3CategoryToLocalId(catNames, cleanTitle, fallbackCatId);
-          const categoryId = validCatIds.has(mappedCat) ? mappedCat : fallbackCatId;
+        try {
+          if (matchedBookId) {
+            await db
+              .update(schema.maktabahBooks)
+              .set({ ketabOnlineBookId: b.id, updatedAt: new Date() })
+              .where(eq(schema.maktabahBooks.id, matchedBookId));
+            existingCet3Ids.add(b.id);
+            sessionLinked += 1;
+            cp.totalLinked += 1;
+          } else {
+            const mappedCat = mapCet3CategoryToLocalId(catNames, cleanTitle, fallbackCatId);
+            const categoryId = validCatIds.has(mappedCat) ? mappedCat : fallbackCatId;
 
-          await db
-            .insert(schema.maktabahBooks)
-            .values({
-              id: `book-${randomUUID()}`,
-              slug: `kitab-c3-${b.id}`,
-              ketabOnlineBookId: b.id,
-              defaultEdition: 'cet3',
-              categoryId,
-              titleAr: cleanTitle,
-              titleLatin: cleanTitle,
-              arabicNormalized: normTitle,
-              authorNameAr: authorName,
-              authorNameLatin: authorName,
-              bookInfoAr: b.info?.trim() || null,
-              totalPages: Math.max(1, Number(b.pages_count ?? 1) || 1),
-              totalVolumes: Math.max(1, Number(b.parts_count ?? 1) || 1),
-              syncStatus: 'partial',
-              isPublished: true,
-            })
-            .onConflictDoNothing();
-          existingCet3Ids.add(b.id);
-          byNormTitle.set(normTitle, `kitab-c3-${b.id}`);
-          sessionInserted += 1;
-          cp.totalInserted += 1;
+            await db
+              .insert(schema.maktabahBooks)
+              .values({
+                id: `book-${randomUUID()}`,
+                slug: `kitab-c3-${b.id}`,
+                ketabOnlineBookId: b.id,
+                defaultEdition: 'cet3',
+                categoryId,
+                titleAr: cleanTitle,
+                titleLatin: cleanTitle,
+                arabicNormalized: normTitle,
+                authorNameAr: authorName,
+                authorNameLatin: authorName,
+                bookInfoAr: cleanInfo,
+                totalPages: Math.max(1, Number(b.pages_count ?? 1) || 1),
+                totalVolumes: Math.max(1, Number(b.parts_count ?? 1) || 1),
+                syncStatus: 'partial',
+                isPublished: true,
+              })
+              .onConflictDoNothing();
+            existingCet3Ids.add(b.id);
+            byNormTitle.set(normTitle, `kitab-c3-${b.id}`);
+            sessionInserted += 1;
+            cp.totalInserted += 1;
+          }
+        } catch (err: unknown) {
+          console.warn(
+            `  [lewati kitab #${b.id}] gagal simpan:`,
+            err instanceof Error ? err.message.split('\n')[0] : String(err),
+          );
         }
       }
 
