@@ -1,6 +1,15 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -41,8 +50,10 @@ import {
 import { BookCover } from './BookCover';
 import { FihrisTreePanel } from './FihrisTreePanel';
 import { ReaderPersonalTools } from './ReaderPersonalTools';
-import type { UserBookReaderState } from '@/lib/dal/maktabah-library';
+import type { UserAnnotationItem, UserBookReaderState } from '@/lib/dal/maktabah-library';
 import type { EditionCode } from '@/lib/maktabah/editions';
+import { splitTextWithStabilo, type StabiloTarget } from '@/lib/maktabah/highlight-matcher';
+import type { HighlightColor } from '@/lib/validators/maktabah-library';
 import {
   BasmalahHeader,
   ChapterCartouche,
@@ -117,10 +128,44 @@ const THEME_PALETTES: Readonly<Record<ReaderTheme, ThemePalette>> = {
   },
 };
 
+const STABILO_MARK_CLASSES: Readonly<Record<HighlightColor, string>> = {
+  yellow: 'rounded-[3px] bg-amber-200/80 px-0.5 text-inherit dark:bg-amber-400/35',
+  green: 'rounded-[3px] bg-emerald-200/80 px-0.5 text-inherit dark:bg-emerald-400/35',
+  blue: 'rounded-[3px] bg-sky-200/80 px-0.5 text-inherit dark:bg-sky-400/35',
+  red: 'rounded-[3px] bg-rose-200/80 px-0.5 text-inherit dark:bg-rose-400/35',
+};
+
+const EMPTY_STABILO_MAP = new Map<number, readonly StabiloTarget[]>();
+const StabiloPageMapContext = createContext<ReadonlyMap<number, readonly StabiloTarget[]>>(EMPTY_STABILO_MAP);
+
+function renderStabiloText(
+  text: string,
+  targets: readonly StabiloTarget[],
+  keyPrefix: string,
+): React.ReactNode {
+  if (!targets || targets.length === 0 || !text) return text;
+  const spans = splitTextWithStabilo(text, targets);
+  if (spans.length === 1 && !spans[0]?.highlightColor) return text;
+  return spans.map((sp, i) =>
+    sp.highlightColor ? (
+      <mark
+        key={`${keyPrefix}-${i}`}
+        title={sp.noteText ? `Ta'liq: ${sp.noteText}` : 'Stabilo tersimpan'}
+        className={STABILO_MARK_CLASSES[sp.highlightColor]}
+      >
+        {sp.text}
+      </mark>
+    ) : (
+      <Fragment key={`${keyPrefix}-${i}`}>{sp.text}</Fragment>
+    ),
+  );
+}
+
 function renderInlineSegments(
   segments: readonly KitabInlineSegment[],
   palette: ThemePalette,
   theme: ReaderTheme,
+  stabiloTargets: readonly StabiloTarget[] = [],
 ): React.ReactNode {
   const quranClass =
     theme === 'dark'
@@ -140,25 +185,25 @@ function renderInlineSegments(
     if (seg.type === 'quran') {
       return (
         <span key={idx} className={quranClass}>
-          {seg.content}
+          {renderStabiloText(seg.content, stabiloTargets, `q-${idx}`)}
         </span>
       );
     }
     if (seg.type === 'mamzuj') {
       return (
         <strong key={idx} className={`font-bold ${palette.matanText}`}>
-          {seg.content}
+          {renderStabiloText(seg.content, stabiloTargets, `m-${idx}`)}
         </strong>
       );
     }
     if (seg.type === 'hadith_quote') {
       return (
         <span key={idx} className={`font-medium ${palette.matanText}`}>
-          {seg.content}
+          {renderStabiloText(seg.content, stabiloTargets, `h-${idx}`)}
         </span>
       );
     }
-    return <Fragment key={idx}>{seg.content}</Fragment>;
+    return <Fragment key={idx}>{renderStabiloText(seg.content, stabiloTargets, `t-${idx}`)}</Fragment>;
   });
 }
 
@@ -193,6 +238,8 @@ function PrintedKitabSheet({
   isPageCopied = false,
   onCopyPageText,
 }: PrintedKitabSheetProps) {
+  const stabiloMap = useContext(StabiloPageMapContext);
+  const pageStabilo = stabiloMap.get(pageData.pageNumber) ?? [];
   const isLeftPage = side === 'left';
   const matanRaw = pageData.matanAr;
   const syarahRaw = diacritizedOverride ?? pageData.bodyDiacritizedAr ?? pageData.syarahAr;
@@ -292,7 +339,7 @@ function PrintedKitabSheet({
               style={{ fontSize: `${Math.round(fontSize * 1.1)}px` }}
               className={`font-arab text-justify leading-[1.95] font-semibold ${palette.matanText}`}
             >
-              {renderInlineSegments(tokenizeKitabInline(matan), palette, theme)}
+              {renderInlineSegments(tokenizeKitabInline(matan), palette, theme, pageStabilo)}
             </p>
             <div className={`mx-auto my-3.5 w-[44%] border-t ${palette.rule}`} />
           </section>
@@ -354,7 +401,7 @@ function PrintedKitabSheet({
                     style={{ fontSize: `${Math.round(fontSize * 1.08)}px` }}
                     className={`font-arab font-semibold leading-[2.05] ${quranVerseColor}`}
                   >
-                    {block.text}
+                    {renderStabiloText(block.text, pageStabilo, `qv-${idx}`)}
                   </p>
                   {block.reference ? (
                     <cite className={`font-arab mt-0.5 block text-[12px] not-italic ${palette.paperMuted}`}>
@@ -370,7 +417,7 @@ function PrintedKitabSheet({
                 style={{ fontSize: `${fontSize}px`, textIndent: '1.5em' }}
                 className="font-arab text-justify leading-[2.04]"
               >
-                {renderInlineSegments(block.segments, palette, theme)}
+                {renderInlineSegments(block.segments, palette, theme, pageStabilo)}
               </p>
             );
           })}
@@ -386,7 +433,7 @@ function PrintedKitabSheet({
                   style={{ fontSize: `${Math.max(11, Math.round(fontSize * 0.72))}px` }}
                   className={`font-arab text-justify leading-[1.72] ${palette.paperMuted}`}
                 >
-                  {line}
+                  {renderStabiloText(line, pageStabilo, `fn-${idx}`)}
                 </p>
               ))}
             </div>
@@ -650,6 +697,24 @@ export function WhitePaperReaderClient({
   const { book, toc } = payload;
   const activeEdition: EditionCode = payload.editionCode ?? 'cet2';
   const availableEditions = payload.availableEditions ?? [];
+  const [liveAnnotations, setLiveAnnotations] = useState<UserAnnotationItem[]>(
+    () => initialReaderState?.annotations ?? [],
+  );
+
+  const stabiloByPageMap = useMemo(() => {
+    const map = new Map<number, StabiloTarget[]>();
+    for (const ann of liveAnnotations) {
+      if (ann.editionCode !== activeEdition) continue;
+      const list = map.get(ann.pageNumber) ?? [];
+      list.push({
+        selectedTextAr: ann.selectedTextAr,
+        highlightColor: ann.highlightColor,
+        noteText: ann.noteText,
+      });
+      map.set(ann.pageNumber, list);
+    }
+    return map;
+  }, [liveAnnotations, activeEdition]);
 
   const tocByPage = useMemo(() => {
     const map = new Map<number, TypesetterTocHint[]>();
@@ -1552,6 +1617,7 @@ export function WhitePaperReaderClient({
   );
 
   return (
+    <StabiloPageMapContext.Provider value={stabiloByPageMap}>
     <div className={`fixed inset-0 flex flex-col overflow-hidden transition-colors duration-300 ${palette.desk}`}>
       {/* Slim Top Chrome (48px) — Mobile-first compact w/ overflow menu */}
       <header className={`relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5 sm:gap-3 sm:px-4 ${palette.bar} ${palette.barBorder}`}>
@@ -1615,6 +1681,11 @@ export function WhitePaperReaderClient({
               currentPageNumber={currentContentPageNum}
               maxPage={maxPage}
               initialState={initialReaderState}
+              annotations={liveAnnotations}
+              onAnnotationAdded={(ann) => setLiveAnnotations((prev) => [ann, ...prev])}
+              onAnnotationRemoved={(id) =>
+                setLiveAnnotations((prev) => prev.filter((item) => item.id !== id))
+              }
               onJumpPage={(pg) => {
                 setCursor(pg + 1);
               }}
@@ -2861,5 +2932,6 @@ export function WhitePaperReaderClient({
         </div>
       ) : null}
     </div>
+    </StabiloPageMapContext.Provider>
   );
 }

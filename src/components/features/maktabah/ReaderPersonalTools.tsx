@@ -54,6 +54,9 @@ interface ReaderPersonalToolsProps {
   currentPageNumber: number;
   maxPage: number;
   initialState: UserBookReaderState;
+  annotations: UserAnnotationItem[];
+  onAnnotationAdded: (ann: UserAnnotationItem) => void;
+  onAnnotationRemoved: (id: string) => void;
   onJumpPage: (pageNum: number) => void;
 }
 
@@ -65,12 +68,14 @@ export function ReaderPersonalTools({
   currentPageNumber,
   maxPage,
   initialState,
+  annotations,
+  onAnnotationAdded,
+  onAnnotationRemoved,
   onJumpPage,
 }: ReaderPersonalToolsProps) {
   const [isFavorite, setIsFavorite] = useState(initialState.isFavorite);
   const [isDownloaded, setIsDownloaded] = useState(initialState.isDownloaded);
   const [bookmarks, setBookmarks] = useState<UserBookmarkItem[]>(initialState.bookmarks);
-  const [annotations, setAnnotations] = useState<UserAnnotationItem[]>(initialState.annotations);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'bookmarks' | 'highlights'>('bookmarks');
@@ -236,8 +241,8 @@ export function ReaderPersonalTools({
       if (res.ok) {
         const json = (await res.json()) as { item?: UserAnnotationItem };
         if (json.item) {
-          setAnnotations((prev) => [json.item!, ...prev]);
-          toast.success('Stabilo & catatan disimpan.');
+          onAnnotationAdded(json.item);
+          toast.success('Stabilo & catatan disimpan — teks langsung diwarnai.');
         }
         setSelectedSnippet('');
         setNoteDraft('');
@@ -257,7 +262,7 @@ export function ReaderPersonalTools({
       body: JSON.stringify({ id }),
     });
     if (res.ok) {
-      setAnnotations((prev) => prev.filter((a) => a.id !== id));
+      onAnnotationRemoved(id);
     }
   }
 

@@ -1,11 +1,12 @@
 /**
- * Polite catalog merger for Edition 3 (`cet3` / KetabOnline) using `ketab-online-sdk`.
- * Attaches `ketab_online_book_id` to matching canonical books (by normalized Arabic title)
- * OR inserts brand-new books under `default_edition = 'cet3'` so editions can be compared
- * for takhrij without duplicating titles or leaking upstream brand names in the UI.
+ * Polite, strict Arabic-only catalog merger for Edition 3 (`cet3` / KetabOnline).
+ * Filters out non-Arabic Quran translations & authorless entries, maps real Arabic
+ * categories to the 40 local `maktabah_categories`, and links matching canonical
+ * titles as multi-edition books (`ketab_online_book_id`).
  *
  * Usage:
  *   bun run maktabah:sync-cet3 -- --pages=5 --limit=50
+ *   bun run maktabah:sync-cet3 -- --start-page=6 --pages=15 --limit=50
  *   bun run maktabah:sync-cet3 -- --all --delay=250
  */
 import { randomUUID } from 'node:crypto';
@@ -15,6 +16,7 @@ import { getBooks, stripHtmlTags } from 'ketab-online-sdk';
 import { Pool } from 'pg';
 import * as schema from '../src/db/schema';
 import { normalizeArabicSearch } from '../src/lib/arabic';
+import { isValidArabicCet3Book, mapCet3CategoryToLocalId } from '../src/lib/maktabah/cet3-filter';
 
 function parseNumFlag(prefix: string, fallback: number): number {
   const hit = process.argv.find((a) => a.startsWith(prefix));
@@ -24,7 +26,9 @@ function parseNumFlag(prefix: string, fallback: number): number {
 }
 
 const ALL_MODE = process.argv.includes('--all');
-const MAX_PAGES = ALL_MODE ? 500 : parseNumFlag('--pages=', 5);
+const START_PAGE = parseNumFlag('--start-page=', 1);
+const PAGES_TO_RUN = ALL_MODE ? 500 : parseNumFlag('--pages=', 5);
+const END_PAGE = START_PAGE + PAGES_TO_RUN - 1;
 const LIMIT = Math.min(100, parseNumFlag('--limit=', 50));
 const DELAY_MS = Math.max(150, parseNumFlag('--delay=', 250));
 
@@ -40,13 +44,19 @@ async function main(): Promise<void> {
   const db = drizzle(pool, { schema });
 
   try {
-    const existingBooks = await db
-      .select({
-        id: schema.maktabahBooks.id,
-        arabicNormalized: schema.maktabahBooks.arabicNormalized,
-        ketabOnlineBookId: schema.maktabahBooks.ketabOnlineBookId,
-      })
-      .from(schema.maktabahBooks);
+    const [existingBooks, validCats] = await Promise.all([
+      db
+        .select({
+          id: schema.maktabahBooks.id,
+          arabicNormalized: schema.maktabahBooks.arabicNormalized,
+          ketabOnlineBookId: schema.maktabahBooks.ketabOnlineBookId,
+        })
+        .from(schema.maktabahBooks),
+      db.select({ id: schema.maktabahCategories.id }).from(schema.maktabahCategories),
+    ]);
+
+    const validCatIds = new Set(validCats.map((c) => c.id));
+    const fallbackCatId = validCatIds.has('mcat-39') ? 'mcat-39' : (validCats[0]?.id ?? 'mcat-39');
 
     const byNormTitle = new Map<string, string>();
     const existingCet3Ids = new Set<number>();
@@ -60,22 +70,16 @@ async function main(): Promise<void> {
       }
     }
 
-    const fallbackCat = await db
-      .select({ id: schema.maktabahCategories.id })
-      .from(schema.maktabahCategories)
-      .limit(1);
-    const defaultCategoryId = fallbackCat[0]?.id;
-    if (!defaultCategoryId) throw new Error('Jalankan sync katalog kategori terlebih dahulu.');
-
     let linkedCount = 0;
     let insertedCount = 0;
+    let skippedNonArabic = 0;
     let emptyStreak = 0;
 
     console.log(
-      `[cet3-sync] Mulai sinkronisasi Cetakan 3 | pages=${MAX_PAGES} | limit=${LIMIT} | delay=${DELAY_MS}ms`,
+      `[cet3-sync] Arabic-only | pages=${START_PAGE}..${END_PAGE} | limit=${LIMIT} | delay=${DELAY_MS}ms`,
     );
 
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
+    for (let page = START_PAGE; page <= END_PAGE; page += 1) {
       let rows: Awaited<ReturnType<typeof getBooks>> = [];
       try {
         rows = await getBooks({ page, limit: LIMIT });
@@ -97,7 +101,23 @@ async function main(): Promise<void> {
       for (const b of rows) {
         if (typeof b.id !== 'number' || existingCet3Ids.has(b.id)) continue;
         const cleanTitle = stripHtmlTags(b.title ?? '').replace(/\s+/g, ' ').trim();
-        if (!cleanTitle) continue;
+        const authorName = (b.authors?.[0]?.name ?? '').trim();
+        const catNames = Array.isArray(b.categories)
+          ? b.categories.map((c) => (c.name ?? '').trim()).filter(Boolean)
+          : [];
+
+        if (
+          !isValidArabicCet3Book({
+            lang: b.lang,
+            title: cleanTitle,
+            authorName,
+            categoryNames: catNames,
+          })
+        ) {
+          skippedNonArabic += 1;
+          continue;
+        }
+
         const normTitle = normalizeArabicSearch(cleanTitle);
         const matchedBookId = byNormTitle.get(normTitle);
 
@@ -109,7 +129,9 @@ async function main(): Promise<void> {
           existingCet3Ids.add(b.id);
           linkedCount += 1;
         } else {
-          const authorName = b.authors?.[0]?.name?.trim() || 'مؤلف غير محدد';
+          const mappedCat = mapCet3CategoryToLocalId(catNames, cleanTitle, fallbackCatId);
+          const categoryId = validCatIds.has(mappedCat) ? mappedCat : fallbackCatId;
+
           await db
             .insert(schema.maktabahBooks)
             .values({
@@ -117,7 +139,7 @@ async function main(): Promise<void> {
               slug: `kitab-c3-${b.id}`,
               ketabOnlineBookId: b.id,
               defaultEdition: 'cet3',
-              categoryId: defaultCategoryId,
+              categoryId,
               titleAr: cleanTitle,
               titleLatin: cleanTitle,
               arabicNormalized: normTitle,
@@ -136,16 +158,16 @@ async function main(): Promise<void> {
         }
       }
 
-      if (page % 5 === 0 || page === 1) {
+      if (page % 5 === 0 || page === START_PAGE) {
         console.log(
-          `  · page ${page}/${MAX_PAGES} | tertaut=${linkedCount} | kitab baru=${insertedCount}`,
+          `  · page ${page}/${END_PAGE} | tertaut=${linkedCount} | baru=${insertedCount} | disaring=${skippedNonArabic}`,
         );
       }
       await sleep(DELAY_MS);
     }
 
     console.log(
-      `[cet3-sync selesai] Ditautkan ke kitab eksisting (Cet. 3): ${linkedCount} | Kitab baru: ${insertedCount}`,
+      `[cet3-sync selesai] Tertaut (Cet. 3): ${linkedCount} | Baru (Arab murni): ${insertedCount} | Disaring (terjemahan/non-Arab): ${skippedNonArabic}`,
     );
   } finally {
     await pool.end();

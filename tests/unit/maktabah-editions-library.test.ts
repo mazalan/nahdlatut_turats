@@ -6,6 +6,8 @@ import {
   isEditionCode,
   resolveEditionForBook,
 } from '@/lib/maktabah/editions';
+import { isValidArabicCet3Book, mapCet3CategoryToLocalId } from '@/lib/maktabah/cet3-filter';
+import { splitTextWithStabilo } from '@/lib/maktabah/highlight-matcher';
 import {
   createAnnotationSchema,
   createBookmarkSchema,
@@ -60,5 +62,44 @@ describe('Maktabah multi-edition labels (cet1/cet2/cet3)', () => {
     ).toBe(true);
     expect(federatedSearchSchema.safeParse({ q: 'أ', scope: 'all' }).success).toBe(false);
     expect(federatedSearchSchema.safeParse({ q: 'الصلاة', scope: 'fikih' }).success).toBe(true);
+  });
+
+  it('filters out non-Arabic and translation-only cet3 entries and maps real Arabic categories', () => {
+    expect(
+      isValidArabicCet3Book({
+        lang: 'ar',
+        title: 'English- Sahih International',
+        authorName: 'مؤلف غير محدد',
+        categoryNames: ['التفاسير والترجمات'],
+      }),
+    ).toBe(false);
+    expect(
+      isValidArabicCet3Book({
+        lang: 'ar',
+        title: 'الترجمة البورمية-',
+        authorName: 'مؤلف غير محدد',
+        categoryNames: ['الترجمات'],
+      }),
+    ).toBe(false);
+    expect(
+      isValidArabicCet3Book({
+        lang: 'ar',
+        title: 'أحكام القرآن للجصاص',
+        authorName: 'الجصاص',
+        categoryNames: ['التفاسير'],
+      }),
+    ).toBe(true);
+    expect(mapCet3CategoryToLocalId(['التفاسير'], 'تفسير ابن كثير')).toBe('mcat-3');
+    expect(mapCet3CategoryToLocalId([], 'الأربعين النووية في الأحاديث')).toBe('mcat-6');
+  });
+
+  it('highlights matching Arabic phrases inline including across harakat differences', () => {
+    const spans = splitTextWithStabilo('الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ', [
+      { selectedTextAr: 'الحمد لله', highlightColor: 'yellow', noteText: 'Pembuka' },
+    ]);
+    expect(spans.some((s) => s.highlightColor === 'yellow' && s.text.includes('الْحَمْدُ'))).toBe(
+      true,
+    );
+    expect(spans.map((s) => s.text).join('')).toBe('الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ');
   });
 });
