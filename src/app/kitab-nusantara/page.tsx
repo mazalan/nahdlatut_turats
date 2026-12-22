@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BookOpen, Layers3, Sparkles } from 'lucide-react';
 import { KitabNusantaraClient } from '@/components/features/maktabah/KitabNusantaraClient';
 import { queryMaktabahBooks } from '@/lib/maktabah/reader-service';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 300;
 
@@ -31,7 +31,7 @@ export default async function KitabNusantaraPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-12 text-parchment-50 sm:py-14">

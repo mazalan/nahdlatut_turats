@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { WacanaFilterClient } from '@/components/features/WacanaFilterClient';
 import { getPublicWacanaArticles } from '@/lib/dal/cms';
 import { getSiteSettings } from '@/lib/dal/settings';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 60;
 
@@ -32,7 +32,7 @@ export default async function WacanaPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">

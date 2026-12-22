@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { UlamaIndexClient } from '@/components/features/UlamaIndexClient';
 import { getPublicUlamaIndex } from '@/lib/dal/ulama';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 300;
 
@@ -25,7 +25,7 @@ export default async function UlamaIndexPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">

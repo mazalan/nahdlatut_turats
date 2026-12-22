@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { PetaUlamaClient } from '@/components/features/PetaUlamaClient';
 import { getUlamaMapData } from '@/lib/dal/peta';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 120;
 
@@ -23,7 +23,7 @@ export default async function PetaUlamaPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
       <PetaUlamaClient items={data.items} fields={data.fields} source={data.source} />
     </>

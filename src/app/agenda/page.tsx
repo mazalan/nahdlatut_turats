@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AgendaClient } from '@/components/features/AgendaClient';
 import { getPublicEvents } from '@/lib/dal/public-modules';
-import { buildBreadcrumbJsonLd, buildEventJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildEventJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 60;
 
@@ -32,7 +32,7 @@ export default async function AgendaPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumb, ...eventsLd]) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd([breadcrumb, ...eventsLd]) }}
       />
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">
         <div className="mx-auto max-w-[1320px] px-5">

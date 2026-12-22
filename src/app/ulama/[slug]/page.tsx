@@ -6,7 +6,7 @@ import { BookOpen, Building2, Calendar, MapPin, ScrollText } from 'lucide-react'
 import { getPublicUlamaBySlug } from '@/lib/dal/public-modules';
 import { ULAMA_PROFILES } from '@/lib/data/seed-content';
 import { sanitizeRichText } from '@/lib/sanitize';
-import { buildBreadcrumbJsonLd, buildPersonJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPersonJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamicParams = true;
 export const revalidate = 60;
@@ -66,7 +66,7 @@ export default async function UlamaDetailPage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([personLd, breadcrumbLd]) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd([personLd, breadcrumbLd]) }}
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">

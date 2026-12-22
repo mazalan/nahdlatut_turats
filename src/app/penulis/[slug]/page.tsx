@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { AuthorArticlesClient } from '@/components/features/AuthorArticlesClient';
 import { getPublicAuthorProfile } from '@/lib/dal/authors';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamicParams = true;
 export const revalidate = 120;
@@ -88,7 +88,7 @@ export default async function AuthorProfilePage({ params }: AuthorPageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([personLd, breadcrumbLd]) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd([personLd, breadcrumbLd]) }}
       />
 
       {/* Editorial Author Hero Dossier */}

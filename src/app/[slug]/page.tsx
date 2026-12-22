@@ -6,7 +6,7 @@ import { SocialShareBar } from '@/components/features/SocialShareBar';
 import { getPublicPageBySlug } from '@/lib/dal/cms';
 import { isValidPuckData, turatsPuckConfig } from '@/lib/puck/config';
 import { sanitizeRichText } from '@/lib/sanitize';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 import { isReservedSlug } from '@/lib/validators/cms';
 
 export const dynamic = 'force-dynamic';
@@ -61,7 +61,7 @@ export default async function StaticCmsPage({ params }: PageProps) {
       <>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
         />
         <main className="min-h-[60vh]">
           <Render config={turatsPuckConfig} data={page.bodyJson} />
@@ -90,7 +90,7 @@ export default async function StaticCmsPage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">

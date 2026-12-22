@@ -142,3 +142,21 @@ export function buildProductJsonLd(input: ProductJsonLdInput): Record<string, un
     },
   };
 }
+
+const JSON_LD_ESCAPES: Readonly<Record<string, string>> = {
+  '<': '\\u003c',
+  '>': '\\u003e',
+  '&': '\\u0026',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+};
+
+/**
+ * Serializes structured data for `<script type="application/ld+json">`.
+ * Plain `JSON.stringify` lets a DB value such as `</script><script>…` close the tag
+ * and execute (stored XSS). Escaping `<`, `>`, `&` and line separators keeps the
+ * output valid JSON with identical parsed content.
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, (ch) => JSON_LD_ESCAPES[ch] ?? ch);
+}

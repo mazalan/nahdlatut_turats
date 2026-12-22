@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProductDetailClient } from '@/components/features/ProductDetailClient';
 import { getProductBySlug, STORE_PRODUCTS } from '@/lib/data/store-data';
-import { buildBreadcrumbJsonLd, buildProductJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildProductJsonLd, serializeJsonLd } from '@/lib/seo';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -46,7 +46,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([productLd, breadcrumbLd]) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd([productLd, breadcrumbLd]) }}
       />
       <main className="mx-auto max-w-[1320px] px-5 py-9">
         <div className="mb-5 text-xs text-fg-muted">

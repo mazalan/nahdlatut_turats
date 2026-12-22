@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { StoreProduct } from '@/lib/data/store-data';
 import { getPublicStoreProducts } from '@/lib/dal/public-modules';
 import { formatRupiah } from '@/lib/format';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 60;
 
@@ -32,7 +32,7 @@ export default async function StorePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">
         <div className="mx-auto max-w-[1320px] px-5">

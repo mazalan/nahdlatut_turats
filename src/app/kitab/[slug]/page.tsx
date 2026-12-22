@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { WhitePaperReaderClient } from '@/components/features/maktabah/WhitePaperReaderClient';
 import { getSessionOrNull } from '@/lib/dal/auth';
 import { getBookWithReaderPage } from '@/lib/maktabah/reader-service';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +55,7 @@ export default async function KitabReaderPage({ params, searchParams }: PageProp
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
       <WhitePaperReaderClient
         payload={payload}

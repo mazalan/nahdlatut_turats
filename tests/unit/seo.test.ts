@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildArticleJsonLd, buildBreadcrumbJsonLd, buildPersonJsonLd } from '@/lib/seo';
+import {
+  buildArticleJsonLd,
+  buildBreadcrumbJsonLd,
+  buildPersonJsonLd,
+  serializeJsonLd,
+} from '@/lib/seo';
 import { buildSocialShareLinks } from '@/lib/share';
 
 describe('JSON-LD SEO builders', () => {
@@ -54,5 +59,24 @@ describe('JSON-LD SEO builders', () => {
     expect(links.facebook).toContain('https://www.facebook.com/sharer/sharer.php?u=');
     expect(links.telegram).toContain('https://t.me/share/url?');
     expect(links.linkedin).toContain('https://www.linkedin.com/sharing/share-offsite/?url=');
+  });
+});
+
+describe('serializeJsonLd (anti script-breakout XSS)', () => {
+  it('neutralizes a closing script tag from database content', () => {
+    const payload = { name: '</script><script>alert(1)</script>' };
+    const output = serializeJsonLd(payload);
+
+    expect(output).not.toMatch(/<\/script/i);
+    expect(output).not.toContain('<');
+    expect(JSON.parse(output)).toEqual(payload);
+  });
+
+  it('escapes HTML-significant characters and line separators losslessly', () => {
+    const payload = { text: 'a & b > c \u2028 d \u2029 e', arabic: 'الأم للشافعي' };
+    const output = serializeJsonLd(payload);
+
+    expect(output).not.toMatch(/[<>&\u2028\u2029]/);
+    expect(JSON.parse(output)).toEqual(payload);
   });
 });

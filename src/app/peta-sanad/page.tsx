@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { SanadGraphClient } from '@/components/features/sanad/SanadGraphClient';
 import { getSanadGraphData } from '@/lib/dal/peta';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +27,7 @@ export default async function PetaSanadPage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
       <SanadGraphClient
         nodesData={data.nodes}

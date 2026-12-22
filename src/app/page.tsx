@@ -28,6 +28,7 @@ import {
 import { getHomePageData } from '@/lib/dal/home';
 import { slugifyAuthorName } from '@/lib/editorial/toc';
 import { buildCanonicalUrl, formatRupiah } from '@/lib/format';
+import { serializeJsonLd } from '@/lib/seo';
 
 export const revalidate = 60;
 
@@ -80,7 +81,7 @@ export default async function HomePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       {/* 1. HERO EDITORIAL + SUBTLE PARALLAX MANUSCRIPT + QUICK SEARCH */}

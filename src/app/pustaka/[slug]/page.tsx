@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ManuscriptViewerClient } from '@/components/features/ManuscriptViewerClient';
 import { getManuscriptBySlug, MANUSCRIPTS } from '@/lib/data/turats-data';
-import { buildBookJsonLd, buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBookJsonLd, buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -52,7 +52,7 @@ export default async function ManuscriptDetailPage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([bookLd, breadcrumbLd]) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd([bookLd, breadcrumbLd]) }}
       />
       <main className="mx-auto max-w-[1320px] px-5 py-7">
         <div className="mb-4 text-xs text-fg-muted">

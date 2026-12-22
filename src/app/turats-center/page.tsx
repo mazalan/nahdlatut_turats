@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const metadata: Metadata = {
   title: 'Turats Center — Pelestarian & Konservasi Manuskrip',
@@ -50,7 +50,7 @@ export default function TuratsCenterPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
       />
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">
         <div className="mx-auto max-w-[1320px] px-5">

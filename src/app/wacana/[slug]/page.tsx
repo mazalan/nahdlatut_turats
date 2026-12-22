@@ -10,7 +10,7 @@ import { getPublicPostBySlug } from '@/lib/dal/cms';
 import { WACANA_ARTICLES } from '@/lib/data/seed-content';
 import { extractAndInjectHeadings, slugifyAuthorName, type TocHeading } from '@/lib/editorial/toc';
 import { sanitizeRichText } from '@/lib/sanitize';
-import { buildArticleJsonLd, buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildArticleJsonLd, buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamicParams = true;
 export const revalidate = 120;
@@ -88,7 +88,7 @@ export default async function WacanaDetailPage({ params }: PageProps) {
       <ReadingProgressBar />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([articleLd, breadcrumbLd]) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd([articleLd, breadcrumbLd]) }}
       />
 
       <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">
