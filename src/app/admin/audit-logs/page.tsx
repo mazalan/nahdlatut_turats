@@ -32,10 +32,20 @@ export default async function AdminAuditLogsPage() {
             Rekam jejak tak terhapuskan untuk login, perubahan RBAC, publikasi, dan ekspor data.
           </p>
         </div>
-        <Badge tone={source === 'database' ? 'emerald' : 'gold'} dot>
-          {source === 'database' ? 'PostgreSQL Live' : 'Seed Preview'}
+        <Badge tone={source === 'database' ? 'emerald' : 'rose'} dot>
+          {source === 'database' ? 'PostgreSQL Live' : 'Gagal Dimuat'}
         </Badge>
       </div>
+
+      {source === 'error' ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300/70 bg-rose-50 px-4 py-2.5 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+        >
+          <strong>Audit log gagal dimuat</strong> karena database tidak dapat diakses. Tidak ada
+          data yang ditampilkan; periksa koneksi PostgreSQL lalu muat ulang halaman.
+        </div>
+      ) : null}
 
       <AdminAuditLogsClient logs={logs} />
     </div>

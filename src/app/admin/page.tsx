@@ -196,7 +196,11 @@ export default async function AdminPage() {
             </Link>
           </div>
           <div className="space-y-2 text-xs">
-            {logsResult.logs.length === 0 ? (
+            {logsResult.source === 'error' ? (
+              <p role="alert" className="text-rose-700 dark:text-rose-300">
+                Audit log gagal dimuat: database tidak dapat diakses.
+              </p>
+            ) : logsResult.logs.length === 0 ? (
               <p className="text-fg-muted">Belum ada catatan aktivitas.</p>
             ) : (
               logsResult.logs.map((log) => (

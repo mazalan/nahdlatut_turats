@@ -317,7 +317,7 @@ export async function getRbacWorkspaceData(roleSlug?: string): Promise<RbacWorks
 }
 
 export async function getAdminUsers(limit = 50): Promise<{
-  source: 'database' | 'fallback';
+  source: 'database' | 'error';
   users: AdminUserSummary[];
 }> {
   try {
@@ -358,65 +358,15 @@ export async function getAdminUsers(limit = 50): Promise<{
         createdAt: r.createdAt.toISOString(),
       })),
     };
-  } catch {
-    return {
-      source: 'fallback',
-      users: [
-        {
-          id: 'demo-1',
-          name: 'Dr. KH. Ahmad Fauzi',
-          email: 'fauzi@nahdlatutturats.id',
-          roleSlug: 'super_admin',
-          roleId: 'role-super-admin',
-          roleName: 'Super Admin',
-          roleLevel: 100,
-          twoFactorEnabled: true,
-          isActive: true,
-          createdAt: '2026-12-01T00:00:00.000Z',
-        },
-        {
-          id: 'demo-2',
-          name: 'Nyai Hindun Anisah',
-          email: 'hindun@nahdlatutturats.id',
-          roleSlug: 'editor',
-          roleId: 'role-editor',
-          roleName: 'Editor / Redaksi',
-          roleLevel: 60,
-          twoFactorEnabled: true,
-          isActive: true,
-          createdAt: '2026-12-03T00:00:00.000Z',
-        },
-        {
-          id: 'demo-3',
-          name: 'Ust. Muhammad Hamdan',
-          email: 'hamdan@nahdlatutturats.id',
-          roleSlug: 'pustakawan',
-          roleId: 'role-pustakawan',
-          roleName: 'Pustakawan / Kurator',
-          roleLevel: 55,
-          twoFactorEnabled: true,
-          isActive: true,
-          createdAt: '2026-12-05T00:00:00.000Z',
-        },
-        {
-          id: 'demo-4',
-          name: 'Rizky Hidayat',
-          email: 'store@nahdlatutturats.id',
-          roleSlug: 'admin_store',
-          roleId: 'role-admin-store',
-          roleName: 'Admin Store',
-          roleLevel: 50,
-          twoFactorEnabled: false,
-          isActive: true,
-          createdAt: '2026-12-08T00:00:00.000Z',
-        },
-      ],
-    };
+  } catch (err: unknown) {
+    // Never fabricate accounts: a security screen must show the real state or an error.
+    console.error('[rbac] getAdminUsers failed', err);
+    return { source: 'error', users: [] };
   }
 }
 
 export async function getRecentAuditLogs(limit = 40): Promise<{
-  source: 'database' | 'fallback';
+  source: 'database' | 'error';
   logs: AuditLogSummary[];
 }> {
   try {
@@ -449,42 +399,11 @@ export async function getRecentAuditLogs(limit = 40): Promise<{
         createdAt: r.createdAt.toISOString(),
       })),
     };
-  } catch {
-    return {
-      source: 'fallback',
-      logs: [
-        {
-          id: 'log-demo-1',
-          actorName: 'Dr. KH. Ahmad Fauzi',
-          action: 'auth.login_mfa_verified',
-          targetType: 'session',
-          targetId: 'sess-001',
-          metadata: 'TOTP berhasil diverifikasi',
-          ipAddress: '103.120.xx.xx',
-          createdAt: '2026-12-20T07:45:00.000Z',
-        },
-        {
-          id: 'log-demo-2',
-          actorName: 'Dr. KH. Ahmad Fauzi',
-          action: 'rbac.permission_updated',
-          targetType: 'role_menu_permissions',
-          targetId: 'role-editor',
-          metadata: 'Mengaktifkan canPublish pada menu posts',
-          ipAddress: '103.120.xx.xx',
-          createdAt: '2026-12-19T21:10:00.000Z',
-        },
-        {
-          id: 'log-demo-3',
-          actorName: 'Sistem',
-          action: 'security.rate_limit_blocked',
-          targetType: 'auth',
-          targetId: null,
-          metadata: '12 percobaan brute-force diblokir',
-          ipAddress: '185.220.xx.xx',
-          createdAt: '2026-12-19T17:03:00.000Z',
-        },
-      ],
-    };
+  } catch (err: unknown) {
+    // Never fabricate audit entries: fake "MFA verified"/"brute-force blocked" rows
+    // could hide a real incident while the database is failing.
+    console.error('[rbac] getRecentAuditLogs failed', err);
+    return { source: 'error', logs: [] };
   }
 }
 

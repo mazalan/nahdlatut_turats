@@ -198,9 +198,12 @@ export function UsersManagerClient({
   return (
     <div className="space-y-3">
       {!isDatabaseLive ? (
-        <div className="rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          Menampilkan <strong>Seed Preview</strong>. Hubungkan PostgreSQL &amp; login sebagai
-          Super Admin untuk menyimpan perubahan pengguna.
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300/70 bg-rose-50 px-4 py-2.5 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+        >
+          <strong>Daftar pengguna gagal dimuat</strong> karena database tidak dapat diakses. Data
+          tidak ditampilkan agar tidak menyesatkan; muat ulang halaman setelah koneksi pulih.
         </div>
       ) : null}
 
