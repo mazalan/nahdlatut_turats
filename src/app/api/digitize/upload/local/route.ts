@@ -9,6 +9,7 @@ import { recalculateProjectCounters } from '@/lib/dal/digitization';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
 import { resolveSafeLocalUploadPath } from '@/lib/media/image-utils';
 import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 function detectScanMagicMime(buf: Buffer): 'image/webp' | 'image/jpeg' | 'image/png' | null {
   if (buf.length < 12) return null;
@@ -29,6 +30,8 @@ const MIME_TO_EXT: Readonly<Record<'image/webp' | 'image/jpeg' | 'image/png', st
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const actor = await requireMenuPermission('digitize', 'update');
+    const limited = await enforceRateLimit(request, 'uploadPerUser', actor.userId);
+    if (limited) return limited;
     const formData = await request.formData();
 
     const projectId = String(formData.get('projectId') ?? '').trim();

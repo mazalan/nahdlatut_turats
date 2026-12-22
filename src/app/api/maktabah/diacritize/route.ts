@@ -10,6 +10,7 @@ import {
   getActiveAiConfig,
   recordAiUsage,
 } from '@/lib/services/ai-provider';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 const diacritizeSchema = z.object({
   pageId: z.string().trim().min(1).max(160),
@@ -25,6 +26,9 @@ export async function POST(request: Request): Promise<NextResponse> {
         { status: 401 },
       );
     }
+
+    const limited = await enforceRateLimit(request, 'aiTextPerUser', session.userId);
+    if (limited) return limited;
 
     const body: unknown = await request.json();
     const parsed = diacritizeSchema.safeParse(body);

@@ -15,6 +15,7 @@ import {
   type TurathBookMetadata,
 } from '@/lib/maktabah/mcp-client';
 import { assignTocParents } from '@/lib/maktabah/toc-tree';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 const importBookSchema = z.object({
   titleAr: z.string().trim().min(2).max(220),
@@ -26,6 +27,9 @@ const importBookSchema = z.object({
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const limited = await enforceRateLimit(request, 'maktabahImport');
+  if (limited) return limited;
+
   try {
     const body: unknown = await request.json();
     const parsed = importBookSchema.safeParse(body);

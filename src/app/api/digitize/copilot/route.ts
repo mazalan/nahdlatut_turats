@@ -13,6 +13,7 @@ import {
   recordAiUsage,
   translateArabicPage,
 } from '@/lib/services/ai-provider';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 export const maxDuration = 180;
 
@@ -58,6 +59,8 @@ function formatSourcesForPrompt(sources: TahqiqSourceMatch[]): string {
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const actor = await requireMenuPermission('digitize', 'update');
+    const limited = await enforceRateLimit(request, 'digitizeAiPerUser', actor.userId);
+    if (limited) return limited;
     const body: unknown = await request.json();
     const parsed = copilotSchema.safeParse(body);
     if (!parsed.success) {

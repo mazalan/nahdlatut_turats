@@ -26,6 +26,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@better-auth/core": "1.7.31",
     "@dagrejs/dagre": "^3.1.5",
     "@floating-ui/dom": "^1.6.0",
     "@puckeditor/core": "^0.24.3",

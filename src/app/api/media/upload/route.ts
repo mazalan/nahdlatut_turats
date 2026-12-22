@@ -9,6 +9,7 @@ import {
 } from '@/lib/dal/rbac';
 import { optimizeAndStoreImage, type ImageUploadPreset } from '@/lib/media/image-pipeline';
 import { authErrorResponse } from '@/lib/security/route-auth';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 export const runtime = 'nodejs';
 
@@ -25,6 +26,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (denied) return denied;
     throw err;
   }
+  const limited = await enforceRateLimit(request, 'uploadPerUser', ctx.userId);
+  if (limited) return limited;
 
   try {
     const formData = await request.formData();

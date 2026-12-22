@@ -3,6 +3,7 @@ import { and, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { maktabahBooks, manuscripts, posts, ulama } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 export interface PublicSearchResult {
   id: string;
@@ -14,6 +15,9 @@ export interface PublicSearchResult {
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  const limited = await enforceRateLimit(request, 'publicSearch');
+  if (limited) return limited;
+
   const raw = request.nextUrl.searchParams.get('q') ?? '';
   const q = raw.trim().slice(0, 100);
 

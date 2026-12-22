@@ -1,6 +1,7 @@
 import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { fetchAndCacheBookPage, prefetchBookPages } from '@/lib/maktabah/reader-service';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 const pageQuerySchema = z.object({
   slug: z.string().trim().min(1).max(160),
@@ -9,6 +10,9 @@ const pageQuerySchema = z.object({
 });
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const limited = await enforceRateLimit(request, 'maktabahPage');
+  if (limited) return limited;
+
   const { searchParams } = new URL(request.url);
   const parsed = pageQuerySchema.safeParse({
     slug: searchParams.get('slug') ?? '',

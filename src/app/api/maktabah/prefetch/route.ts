@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prefetchBookPages } from '@/lib/maktabah/reader-service';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 const prefetchSchema = z.object({
   slug: z.string().trim().min(1).max(160),
@@ -9,6 +10,9 @@ const prefetchSchema = z.object({
 });
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const limited = await enforceRateLimit(request, 'maktabahPrefetch');
+  if (limited) return limited;
+
   const { searchParams } = new URL(request.url);
   const parsed = prefetchSchema.safeParse({
     slug: searchParams.get('slug') ?? '',

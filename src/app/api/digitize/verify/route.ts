@@ -6,6 +6,7 @@ import {
   verifyClaimAgainstCorpus,
 } from '@/lib/digitization/tahqiq-rag';
 import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 const verifySearchSchema = z.object({
   action: z.literal('search').default('search'),
@@ -23,7 +24,9 @@ const openSourceSchema = z.object({
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
-    await requireMenuPermission('digitize', 'view');
+    const actor = await requireMenuPermission('digitize', 'view');
+    const limited = await enforceRateLimit(request, 'digitizeAiPerUser', actor.userId);
+    if (limited) return limited;
     const body = (await request.json()) as { action?: string };
 
     if (body?.action === 'open') {

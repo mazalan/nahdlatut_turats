@@ -4,6 +4,7 @@ import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 import { deduplicateDiscoveredBooks } from '@/lib/maktabah/discovery';
 import { discoverTurathBooks, searchShamelaBooks } from '@/lib/maktabah/mcp-client';
 import { searchLocalMaktabahBooks } from '@/lib/maktabah/reader-service';
+import { enforceRateLimit } from '@/lib/security/request-limit';
 
 const discoverQuerySchema = z.object({
   q: z.string().trim().min(2).max(160),
@@ -11,6 +12,9 @@ const discoverQuerySchema = z.object({
 });
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const limited = await enforceRateLimit(request, 'maktabahDiscover');
+  if (limited) return limited;
+
   const { searchParams } = new URL(request.url);
   const parsed = discoverQuerySchema.safeParse({
     q: searchParams.get('q') ?? '',
