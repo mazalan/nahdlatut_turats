@@ -7,14 +7,30 @@ const globalForDb = globalThis as unknown as {
   pgPool?: Pool;
 };
 
-const pool =
-  globalForDb.pgPool ??
-  new Pool({
+function positiveIntEnv(name: string, fallback: number): number {
+  const parsed = Number.parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function createPool(): Pool {
+  const created = new Pool({
     connectionString: process.env.DATABASE_URL,
-    max: 10,
+    // Per app replica: keep `max × replicas` (+ migrations/admin tools) below Postgres max_connections.
+    max: positiveIntEnv('DB_POOL_MAX', 10),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+    // Server-side guards so one runaway query or abandoned transaction cannot pin a connection.
+    statement_timeout: positiveIntEnv('DB_STATEMENT_TIMEOUT_MS', 15_000),
+    idle_in_transaction_session_timeout: 30_000,
   });
+  // An idle client losing its connection emits 'error' on the pool; unhandled, it crashes the process.
+  created.on('error', (err) => {
+    console.error('[db] idle client error:', err.message);
+  });
+  return created;
+}
+
+const pool = globalForDb.pgPool ?? createPool();
 
 if (process.env.NODE_ENV !== 'production') {
   globalForDb.pgPool = pool;
