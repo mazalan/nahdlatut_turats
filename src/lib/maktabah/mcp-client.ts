@@ -399,6 +399,43 @@ function stripTagsQuick(raw: string): string {
   return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function arabicDigitsToAscii(raw: string): string {
+  return raw.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+function parseShamelaCitationMarkdown(md: string | undefined): {
+  bookTitleAr: string | null;
+  volumeNumber: number | null;
+  printedPage: number | null;
+} {
+  if (!md) return { bookTitleAr: null, volumeNumber: null, printedPage: null };
+  // Matches e.g. "[المدونة (١/ ٢٠٦)](https://shamela.ws/book/587/94)" or "[فتح الباري (٣)]"
+  const bracketMatch = /\[([^\]]+)\]/.exec(md);
+  const inside = bracketMatch?.[1]?.trim() ?? md.trim();
+  const volPageMatch = /^(.*?)\s*\(\s*([0-9٠-٩]+)\s*\/\s*([0-9٠-٩]+)\s*\)\s*$/.exec(inside);
+  if (volPageMatch) {
+    const title = (volPageMatch[1] ?? '').trim() || null;
+    const vol = Number(arabicDigitsToAscii(volPageMatch[2] ?? ''));
+    const pg = Number(arabicDigitsToAscii(volPageMatch[3] ?? ''));
+    return {
+      bookTitleAr: title,
+      volumeNumber: Number.isFinite(vol) && vol >= 1 ? Math.floor(vol) : null,
+      printedPage: Number.isFinite(pg) && pg >= 1 ? Math.floor(pg) : null,
+    };
+  }
+  const pageOnlyMatch = /^(.*?)\s*\(\s*([0-9٠-٩]+)\s*\)\s*$/.exec(inside);
+  if (pageOnlyMatch) {
+    const title = (pageOnlyMatch[1] ?? '').trim() || null;
+    const pg = Number(arabicDigitsToAscii(pageOnlyMatch[2] ?? ''));
+    return {
+      bookTitleAr: title,
+      volumeNumber: 1,
+      printedPage: Number.isFinite(pg) && pg >= 1 ? Math.floor(pg) : null,
+    };
+  }
+  return { bookTitleAr: inside || null, volumeNumber: null, printedPage: null };
+}
+
 export async function searchShamelaForTahqiq(
   query: string,
   scope: TahqiqCorpusScope = 'all',
@@ -414,9 +451,11 @@ export async function searchShamelaForTahqiq(
     .slice(0, 6);
   if (keywords.length === 0) return [];
 
-  interface ShamelaFlatHit {
+  interface ShamelaEvidenceSource {
     book_id?: number;
     page_id?: number;
+    text?: string;
+    citation?: { markdown?: string };
     title?: string;
     book_title?: string;
     author?: string;
@@ -424,14 +463,14 @@ export async function searchShamelaForTahqiq(
     volume?: number | string;
     page?: number | string;
     snippet?: string;
-    text?: string;
     excerpt?: string;
   }
 
   const categoryIds = SHAMELA_SCOPE_CATS[scope] ?? [];
   const res = await callMcpTool<{
-    results?: ShamelaFlatHit[];
-    hits?: ShamelaFlatHit[];
+    evidence?: { sources?: ShamelaEvidenceSource[] };
+    results?: ShamelaEvidenceSource[];
+    hits?: ShamelaEvidenceSource[];
     books?: {
       book_id?: number;
       title?: string;
@@ -446,32 +485,37 @@ export async function searchShamelaForTahqiq(
       ...(categoryIds.length > 0 ? { category_ids: categoryIds } : {}),
       difficulty: 'easy',
     },
-    10_000,
+    14_000,
   );
 
   if (!res) return [];
   const out: TahqiqSourceMatch[] = [];
 
-  const flatRows: ShamelaFlatHit[] = res.results ?? res.hits ?? [];
-  for (const r of flatRows) {
+  const sourceRows: ShamelaEvidenceSource[] =
+    res.evidence?.sources ?? res.results ?? res.hits ?? [];
+
+  for (const r of sourceRows) {
     if (out.length >= limit) break;
-    const bookTitleAr = (r.title ?? r.book_title ?? '').trim();
+    const parsedCite = parseShamelaCitationMarkdown(r.citation?.markdown);
+    const bookTitleAr = (r.title ?? r.book_title ?? parsedCite.bookTitleAr ?? '').trim();
     const snippetAr = stripTagsQuick(r.snippet ?? r.text ?? r.excerpt ?? '');
     if (!bookTitleAr && !snippetAr) continue;
-    const vol = r.volume ? Number(r.volume) || null : null;
-    const pg = r.page ? Number(r.page) || null : r.page_id ?? null;
-    const authorNameAr = (r.author ?? r.author_name ?? 'مؤلف').trim();
+    const vol = r.volume ? Number(r.volume) || parsedCite.volumeNumber : parsedCite.volumeNumber;
+    const pg = r.page
+      ? Number(r.page) || parsedCite.printedPage
+      : (parsedCite.printedPage ?? r.page_id ?? null);
+    const authorNameAr = (r.author ?? r.author_name ?? '').trim() || 'مؤلف كتاب';
     out.push({
       provider: 'shamela',
       bookId: typeof r.book_id === 'number' ? r.book_id : null,
       pageId: typeof r.page_id === 'number' ? r.page_id : null,
       bookSlug: null,
-      bookTitleAr: bookTitleAr || 'المكتبة الشاملة',
+      bookTitleAr: bookTitleAr || 'كتاب مرجعي',
       authorNameAr,
       volumeNumber: vol,
       printedPage: pg,
       snippetAr: snippetAr.slice(0, 420),
-      citationAr: `${bookTitleAr || 'الشاملة'}${vol ? `، ج ${vol}` : ''}${pg ? `، ص ${pg}` : ''}`,
+      citationAr: `${bookTitleAr || 'كتاب مرجعي'}${vol ? `، ج ${vol}` : ''}${pg ? `، ص ${pg}` : ''}`,
     });
   }
 
@@ -489,7 +533,7 @@ export async function searchShamelaForTahqiq(
         pageId: typeof firstPage?.page_id === 'number' ? firstPage.page_id : 1,
         bookSlug: null,
         bookTitleAr,
-        authorNameAr: (b.author ?? 'مؤلف').trim(),
+        authorNameAr: (b.author ?? '').trim() || 'مؤلف كتاب',
         volumeNumber: vol,
         printedPage: pg,
         snippetAr: stripTagsQuick(firstPage?.snippet ?? firstPage?.text ?? bookTitleAr).slice(0, 420),
@@ -509,14 +553,39 @@ export async function searchTurathForTahqiq(
   if (!clean) return [];
 
   const res = await callMcpTool<{
+    count?: number;
+    results?: {
+      book_id?: number;
+      page_id?: number;
+      vol?: string | number;
+      page?: number | string;
+      text?: string;
+      snip?: string;
+      snippet?: string;
+      meta?: {
+        page_id?: number;
+        vol?: string | number;
+        page?: number | string;
+        book_name?: string;
+        author_name?: string;
+        name?: string;
+        author?: string;
+      };
+      book_name?: string;
+      author_name?: string;
+    }[];
     data?: {
       book_id?: number;
       page_id?: number;
       vol?: string | number;
       page?: number | string;
       text?: string;
+      snip?: string;
       snippet?: string;
       meta?: {
+        page_id?: number;
+        vol?: string | number;
+        page?: number | string;
         book_name?: string;
         author_name?: string;
         name?: string;
@@ -529,24 +598,32 @@ export async function searchTurathForTahqiq(
     TURATH_MCP_URL,
     'search_turath',
     {
-      query: clean,
+      q: clean,
       limit,
     },
-    10_000,
+    14_000,
   );
 
-  if (!res?.data || !Array.isArray(res.data)) return [];
+  const items = res?.results ?? res?.data ?? [];
+  if (!Array.isArray(items) || items.length === 0) return [];
 
-  return res.data.slice(0, limit).map((item) => {
+  return items.slice(0, limit).map((item) => {
     const bookTitleAr = (item.meta?.book_name ?? item.meta?.name ?? item.book_name ?? 'كتاب تراثي').trim();
     const authorNameAr = (item.meta?.author_name ?? item.meta?.author ?? item.author_name ?? 'مؤلف').trim();
-    const vol = item.vol ? Number(item.vol) || null : null;
-    const pg = item.page ? Number(item.page) || null : item.page_id ?? null;
-    const snippetAr = stripTagsQuick(item.text ?? item.snippet ?? '').slice(0, 420);
+    const rawVol = item.meta?.vol ?? item.vol;
+    const rawPg = item.meta?.page ?? item.page ?? item.meta?.page_id ?? item.page_id;
+    const vol = rawVol ? Number(rawVol) || null : null;
+    const pg = rawPg ? Number(rawPg) || null : null;
+    const pageId = typeof item.meta?.page_id === 'number'
+      ? item.meta.page_id
+      : typeof item.page_id === 'number'
+        ? item.page_id
+        : 1;
+    const snippetAr = stripTagsQuick(item.snip ?? item.text ?? item.snippet ?? '').slice(0, 420);
     return {
       provider: 'turath' as const,
       bookId: typeof item.book_id === 'number' ? item.book_id : null,
-      pageId: typeof item.page_id === 'number' ? item.page_id : null,
+      pageId,
       bookSlug: null,
       bookTitleAr,
       authorNameAr,

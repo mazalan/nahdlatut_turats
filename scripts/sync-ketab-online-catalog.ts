@@ -1,15 +1,19 @@
 /**
- * Polite, strict Arabic-only catalog merger for Edition 3 (`cet3` / KetabOnline).
- * Filters out non-Arabic Quran translations & authorless entries, maps real Arabic
- * categories to the 40 local `maktabah_categories`, and links matching canonical
- * titles as multi-edition books (`ketab_online_book_id`).
+ * Zero-hassle, auto-checkpointed Arabic catalog sync for Edition 3 (`cet3` / KetabOnline).
+ * You NEVER need to memorize page numbers:
+ *   - Remembers the last completed page automatically in `.cache/ketab-online-checkpoint.json`.
+ *   - Filters out non-Arabic Quran translations & authorless entries automatically.
+ *   - Maps real Arabic categories into the 40 local `maktabah_categories`.
+ *   - Saves progress cleanly on Ctrl+C (`SIGINT`) and retries transient hiccups.
  *
  * Usage:
- *   bun run maktabah:sync-cet3 -- --pages=5 --limit=50
- *   bun run maktabah:sync-cet3 -- --start-page=6 --pages=15 --limit=50
- *   bun run maktabah:sync-cet3 -- --all --delay=250
+ *   bun run maktabah:sync-cet3              # Auto-resumes & runs next 25 pages (~1,250 books)
+ *   bun run maktabah:sync-cet3 -- --all     # Runs non-stop until the entire catalog finishes
+ *   bun run maktabah:sync-cet3 -- --reset   # Clears checkpoint and restarts from page 1
  */
 import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { getBooks, stripHtmlTags } from 'ketab-online-sdk';
@@ -18,19 +22,61 @@ import * as schema from '../src/db/schema';
 import { normalizeArabicSearch } from '../src/lib/arabic';
 import { isValidArabicCet3Book, mapCet3CategoryToLocalId } from '../src/lib/maktabah/cet3-filter';
 
-function parseNumFlag(prefix: string, fallback: number): number {
+interface Cet3Checkpoint {
+  lastCompletedPage: number;
+  totalLinked: number;
+  totalInserted: number;
+  totalFiltered: number;
+  updatedAt: string;
+}
+
+const CHECKPOINT_DIR = join(process.cwd(), '.cache');
+const CHECKPOINT_FILE = join(CHECKPOINT_DIR, 'ketab-online-checkpoint.json');
+
+function loadCheckpoint(): Cet3Checkpoint {
+  if (!existsSync(CHECKPOINT_FILE)) {
+    return {
+      lastCompletedPage: 0,
+      totalLinked: 0,
+      totalInserted: 0,
+      totalFiltered: 0,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  try {
+    return JSON.parse(readFileSync(CHECKPOINT_FILE, 'utf8')) as Cet3Checkpoint;
+  } catch {
+    return {
+      lastCompletedPage: 0,
+      totalLinked: 0,
+      totalInserted: 0,
+      totalFiltered: 0,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+}
+
+function saveCheckpoint(cp: Cet3Checkpoint): void {
+  if (!existsSync(CHECKPOINT_DIR)) {
+    mkdirSync(CHECKPOINT_DIR, { recursive: true });
+  }
+  cp.updatedAt = new Date().toISOString();
+  writeFileSync(CHECKPOINT_FILE, JSON.stringify(cp, null, 2), 'utf8');
+}
+
+function parseNumFlag(prefix: string, fallback: number): number | null {
   const hit = process.argv.find((a) => a.startsWith(prefix));
-  if (!hit) return fallback;
+  if (!hit) return null;
   const n = Number(hit.slice(prefix.length));
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
+const RESET = process.argv.includes('--reset');
 const ALL_MODE = process.argv.includes('--all');
-const START_PAGE = parseNumFlag('--start-page=', 1);
-const PAGES_TO_RUN = ALL_MODE ? 500 : parseNumFlag('--pages=', 5);
-const END_PAGE = START_PAGE + PAGES_TO_RUN - 1;
-const LIMIT = Math.min(100, parseNumFlag('--limit=', 50));
-const DELAY_MS = Math.max(150, parseNumFlag('--delay=', 250));
+const EXPLICIT_START = parseNumFlag('--start-page=', 1);
+const PAGES_BATCH = ALL_MODE ? 1000 : (parseNumFlag('--pages=', 25) ?? 25);
+const LIMIT = Math.min(100, parseNumFlag('--limit=', 50) ?? 50);
+const DELAY_MS = Math.max(150, parseNumFlag('--delay=', 220) ?? 220);
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -40,7 +86,28 @@ async function main(): Promise<void> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error('DATABASE_URL belum diatur di .env');
 
-  const pool = new Pool({ connectionString });
+  const cp: Cet3Checkpoint = RESET
+    ? {
+        lastCompletedPage: 0,
+        totalLinked: 0,
+        totalInserted: 0,
+        totalFiltered: 0,
+        updatedAt: new Date().toISOString(),
+      }
+    : loadCheckpoint();
+
+  if (RESET) saveCheckpoint(cp);
+
+  const startPage = EXPLICIT_START ?? cp.lastCompletedPage + 1;
+  const endPage = startPage + PAGES_BATCH - 1;
+
+  let stopRequested = false;
+  process.on('SIGINT', () => {
+    console.log('\n[cet3-sync] Berhenti dengan aman, menyimpan checkpoint…');
+    stopRequested = true;
+  });
+
+  const pool = new Pool({ connectionString, max: 3 });
   const db = drizzle(pool, { schema });
 
   try {
@@ -65,41 +132,55 @@ async function main(): Promise<void> {
       if (row.arabicNormalized && !byNormTitle.has(row.arabicNormalized)) {
         byNormTitle.set(row.arabicNormalized, row.id);
       }
-      if (row.ketabOnlineBookId) {
-        existingCet3Ids.add(row.ketabOnlineBookId);
-      }
+      if (row.ketabOnlineBookId) existingCet3Ids.add(row.ketabOnlineBookId);
     }
 
-    let linkedCount = 0;
-    let insertedCount = 0;
-    let skippedNonArabic = 0;
-    let emptyStreak = 0;
-
     console.log(
-      `[cet3-sync] Arabic-only | pages=${START_PAGE}..${END_PAGE} | limit=${LIMIT} | delay=${DELAY_MS}ms`,
+      `[cet3-sync] Auto-resume dari halaman ${startPage} → ${endPage} (${ALL_MODE ? 'MODE ALL' : 'batch 25 hal'}) | delay=${DELAY_MS}ms`,
+    );
+    console.log(
+      `[cet3-sync] Akumulasi sebelumnya: tertaut=${cp.totalLinked} | baru=${cp.totalInserted} | disaring=${cp.totalFiltered}`,
     );
 
-    for (let page = START_PAGE; page <= END_PAGE; page += 1) {
+    let sessionLinked = 0;
+    let sessionInserted = 0;
+    let sessionFiltered = 0;
+    let emptyStreak = 0;
+
+    for (let page = startPage; page <= endPage; page += 1) {
+      if (stopRequested) break;
+
       let rows: Awaited<ReturnType<typeof getBooks>> = [];
-      try {
-        rows = await getBooks({ page, limit: LIMIT });
-      } catch (err: unknown) {
-        console.warn(`[cet3-sync] gagal page=${page}:`, err instanceof Error ? err.message : err);
-        emptyStreak += 1;
-        if (emptyStreak >= 3) break;
-        await sleep(DELAY_MS * 3);
-        continue;
+      let fetchedOk = false;
+
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          rows = await getBooks({ page, limit: LIMIT });
+          fetchedOk = true;
+          break;
+        } catch (err: unknown) {
+          console.warn(
+            `[cet3-sync] page ${page} percobaan ${attempt}/3 gagal:`,
+            err instanceof Error ? err.message : String(err),
+          );
+          await sleep(DELAY_MS * 3 * attempt);
+        }
       }
 
-      if (!Array.isArray(rows) || rows.length === 0) {
+      if (!fetchedOk || !Array.isArray(rows) || rows.length === 0) {
         emptyStreak += 1;
-        if (emptyStreak >= 2) break;
+        if (emptyStreak >= 3) {
+          console.log('[cet3-sync] Seluruh halaman katalog sudah selesai dicapai!');
+          break;
+        }
         continue;
       }
       emptyStreak = 0;
 
       for (const b of rows) {
+        if (stopRequested) break;
         if (typeof b.id !== 'number' || existingCet3Ids.has(b.id)) continue;
+
         const cleanTitle = stripHtmlTags(b.title ?? '').replace(/\s+/g, ' ').trim();
         const authorName = (b.authors?.[0]?.name ?? '').trim();
         const catNames = Array.isArray(b.categories)
@@ -114,7 +195,8 @@ async function main(): Promise<void> {
             categoryNames: catNames,
           })
         ) {
-          skippedNonArabic += 1;
+          sessionFiltered += 1;
+          cp.totalFiltered += 1;
           continue;
         }
 
@@ -127,7 +209,8 @@ async function main(): Promise<void> {
             .set({ ketabOnlineBookId: b.id, updatedAt: new Date() })
             .where(eq(schema.maktabahBooks.id, matchedBookId));
           existingCet3Ids.add(b.id);
-          linkedCount += 1;
+          sessionLinked += 1;
+          cp.totalLinked += 1;
         } else {
           const mappedCat = mapCet3CategoryToLocalId(catNames, cleanTitle, fallbackCatId);
           const categoryId = validCatIds.has(mappedCat) ? mappedCat : fallbackCatId;
@@ -154,20 +237,32 @@ async function main(): Promise<void> {
             .onConflictDoNothing();
           existingCet3Ids.add(b.id);
           byNormTitle.set(normTitle, `kitab-c3-${b.id}`);
-          insertedCount += 1;
+          sessionInserted += 1;
+          cp.totalInserted += 1;
         }
       }
 
-      if (page % 5 === 0 || page === START_PAGE) {
-        console.log(
-          `  · page ${page}/${END_PAGE} | tertaut=${linkedCount} | baru=${insertedCount} | disaring=${skippedNonArabic}`,
-        );
+      if (!stopRequested) {
+        cp.lastCompletedPage = page;
+        saveCheckpoint(cp);
       }
+
+      const pct = ALL_MODE ? '' : ` (${Math.round(((page - startPage + 1) / PAGES_BATCH) * 100)}%)`;
+      console.log(
+        `  · hal ${page}${pct} | sesi: +${sessionLinked} tautan, +${sessionInserted} baru, ${sessionFiltered} disaring | total: ${cp.totalLinked + cp.totalInserted}`,
+      );
       await sleep(DELAY_MS);
     }
 
+    saveCheckpoint(cp);
     console.log(
-      `[cet3-sync selesai] Tertaut (Cet. 3): ${linkedCount} | Baru (Arab murni): ${insertedCount} | Disaring (terjemahan/non-Arab): ${skippedNonArabic}`,
+      `\n[cet3-sync selesai] Checkpoint tersimpan di halaman ${cp.lastCompletedPage}.`,
+    );
+    console.log(
+      `  Sesi ini : tertaut=${sessionLinked} | baru=${sessionInserted} | disaring=${sessionFiltered}`,
+    );
+    console.log(
+      `  Total DB : tertaut=${cp.totalLinked} | baru=${cp.totalInserted} | jalankan "bun run maktabah:sync-cet3" lagi kapan saja untuk lanjut otomatis.`,
     );
   } finally {
     await pool.end();

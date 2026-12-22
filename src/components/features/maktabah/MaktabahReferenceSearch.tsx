@@ -161,10 +161,36 @@ export function MaktabahReferenceSearch() {
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
-              <span>
-                Menampilkan <strong className="text-fg">{response.hits.length}</strong> rujukan
-                untuk <span className="font-arab text-sm text-fg">{response.query}</span>
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  Menampilkan <strong className="text-fg">{response.hits.length}</strong> rujukan
+                  untuk <span className="font-arab text-sm text-fg">{response.query}</span>
+                </span>
+                {response.editionCounts ? (
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    {response.editionCounts.local > 0 ? (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        Tersimpan: {response.editionCounts.local}
+                      </span>
+                    ) : null}
+                    {response.editionCounts.cet1 > 0 ? (
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-fg-secondary">
+                        Cet. 1: {response.editionCounts.cet1}
+                      </span>
+                    ) : null}
+                    {response.editionCounts.cet2 > 0 ? (
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-fg-secondary">
+                        Cet. 2: {response.editionCounts.cet2}
+                      </span>
+                    ) : null}
+                    {response.editionCounts.cet3 > 0 ? (
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-fg-secondary">
+                        Cet. 3: {response.editionCounts.cet3}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </div>
               {response.cached ? (
                 <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10.5px] font-semibold text-brand">
                   Instan (Cache)

@@ -659,6 +659,108 @@ async function loadDbBookBySlug(slug: string): Promise<CatalogBookCard | null> {
   return dbBook ?? null;
 }
 
+async function loadOrAutoRegisterBookBySlug(slug: string): Promise<CatalogBookCard | null> {
+  const existing = await loadDbBookBySlug(slug);
+  if (existing) return existing;
+
+  // Seamless opening for live Takhrij search results (Cet. 1 / Cet. 2 / Cet. 3) not yet cached locally.
+  const shamelaMatch = /^kitab-s-(\d+)$/.exec(slug);
+  const turathMatch = /^kitab-t-(\d+)$/.exec(slug);
+  const cet3Match = /^kitab-c3-(\d+)$/.exec(slug);
+  if (!shamelaMatch && !turathMatch && !cet3Match) return null;
+
+  const fallbackCat = await db
+    .select({ id: maktabahCategories.id })
+    .from(maktabahCategories)
+    .where(eq(maktabahCategories.id, 'mcat-39'))
+    .limit(1);
+  const anyCat =
+    fallbackCat[0]?.id ??
+    (await db.select({ id: maktabahCategories.id }).from(maktabahCategories).limit(1))[0]?.id;
+  if (!anyCat) return null;
+
+  if (shamelaMatch) {
+    const sId = Number(shamelaMatch[1]);
+    await db
+      .insert(maktabahBooks)
+      .values({
+        id: `book-${randomUUID()}`,
+        slug,
+        shamelaBookId: sId,
+        defaultEdition: 'cet1',
+        categoryId: anyCat,
+        titleAr: `كتاب مرجعي #${sId}`,
+        titleLatin: `Kitab Referensi #${sId}`,
+        arabicNormalized: `كتاب مرجعي ${sId}`,
+        authorNameAr: 'مؤلف كتاب',
+        authorNameLatin: 'Pengarang',
+        totalPages: 50,
+        totalVolumes: 1,
+        syncStatus: 'partial',
+        isPublished: true,
+      })
+      .onConflictDoNothing();
+    return loadDbBookBySlug(slug);
+  }
+
+  if (turathMatch) {
+    const tId = Number(turathMatch[1]);
+    const meta = await fetchTurathBookMetadata(tId).catch(() => null);
+    const titleAr = meta?.name?.trim() || `كتاب تراثي #${tId}`;
+    await db
+      .insert(maktabahBooks)
+      .values({
+        id: `book-${randomUUID()}`,
+        slug,
+        turathBookId: tId,
+        turathAuthorId: meta?.authorId ?? null,
+        defaultEdition: 'cet2',
+        categoryId: anyCat,
+        titleAr,
+        titleLatin: titleAr,
+        arabicNormalized: normalizeArabicSearch(titleAr),
+        authorNameAr: 'مؤلف كتاب',
+        authorNameLatin: 'Pengarang',
+        bookInfoAr: meta?.info ?? null,
+        totalPages: Math.max(1, meta?.maxHeadingPage ?? 50),
+        totalVolumes: Math.max(1, meta?.totalVolumes ?? 1),
+        syncStatus: 'partial',
+        isPublished: true,
+      })
+      .onConflictDoNothing();
+    return loadDbBookBySlug(slug);
+  }
+
+  if (cet3Match) {
+    const cId = Number(cet3Match[1]);
+    const meta = await fetchKetabOnlineMetadata(cId).catch(() => null);
+    const titleAr = meta?.titleAr?.trim() || `كتاب #${cId}`;
+    await db
+      .insert(maktabahBooks)
+      .values({
+        id: `book-${randomUUID()}`,
+        slug,
+        ketabOnlineBookId: cId,
+        defaultEdition: 'cet3',
+        categoryId: anyCat,
+        titleAr,
+        titleLatin: titleAr,
+        arabicNormalized: normalizeArabicSearch(titleAr),
+        authorNameAr: 'مؤلف كتاب',
+        authorNameLatin: 'Pengarang',
+        bookInfoAr: meta?.infoAr ?? null,
+        totalPages: Math.max(1, meta?.totalPages ?? 50),
+        totalVolumes: Math.max(1, meta?.totalVolumes ?? 1),
+        syncStatus: 'partial',
+        isPublished: true,
+      })
+      .onConflictDoNothing();
+    return loadDbBookBySlug(slug);
+  }
+
+  return null;
+}
+
 export async function getBookWithReaderPage(
   slug: string,
   pageNumber = 1,
@@ -669,7 +771,7 @@ export async function getBookWithReaderPage(
   const safeVolume = Math.max(1, Math.floor(volumeNumber));
 
   try {
-    const rawDbBook = await loadDbBookBySlug(slug);
+    const rawDbBook = await loadOrAutoRegisterBookBySlug(slug);
 
     if (rawDbBook) {
       const activeEdition = resolveEditionForBook(rawDbBook, requestedEdition);

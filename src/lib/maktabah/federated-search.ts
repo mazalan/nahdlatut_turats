@@ -3,7 +3,9 @@ import { eq, ilike } from 'drizzle-orm';
 import { db } from '@/db';
 import { maktabahBooks, maktabahPages } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
+import { isValidArabicCet3Book } from '@/lib/maktabah/cet3-filter';
 import { getEditionShortLabel, type EditionCode } from '@/lib/maktabah/editions';
+import { searchKetabOnlineBooks } from '@/lib/maktabah/ketab-online-client';
 import {
   searchShamelaForTahqiq,
   searchTurathForTahqiq,
@@ -31,6 +33,7 @@ export interface FederatedSearchResponse {
   scope: TahqiqCorpusScope;
   totalHits: number;
   hits: FederatedReferenceHit[];
+  editionCounts: Record<EditionCode | 'local', number>;
   cached: boolean;
 }
 
@@ -54,10 +57,10 @@ function pruneCache(): void {
 export async function searchFederatedReferences(
   rawQuery: string,
   scope: TahqiqCorpusScope = 'all',
-  limit = 12,
+  limit = 18,
 ): Promise<FederatedSearchResponse> {
   const query = rawQuery.trim();
-  const safeLimit = Math.min(20, Math.max(1, limit));
+  const safeLimit = Math.min(30, Math.max(1, limit));
   const norm = normalizeArabicSearch(query);
   const cacheKey = `${scope}:${safeLimit}:${norm || query.toLowerCase()}`;
 
@@ -66,9 +69,10 @@ export async function searchFederatedReferences(
     return { ...hit.value, cached: true };
   }
 
-  const perUpstream = Math.max(4, Math.ceil(safeLimit / 2));
+  const perUpstream = Math.max(6, Math.ceil(safeLimit / 2));
 
-  const [localResult, cet1Result, cet2Result] = await Promise.allSettled([
+  // Query ALL 4 sources in parallel: Local PG + Cet. 1 (Shamela) + Cet. 2 (Turath) + Cet. 3 (KetabOnline)
+  const [localResult, cet1Result, cet2Result, cet3Result] = await Promise.allSettled([
     (async (): Promise<FederatedReferenceHit[]> => {
       if (!norm || norm.length < 2) return [];
       const pattern = `%${escapeLikePattern(norm)}%`;
@@ -86,7 +90,7 @@ export async function searchFederatedReferences(
         .from(maktabahPages)
         .innerJoin(maktabahBooks, eq(maktabahPages.bookId, maktabahBooks.id))
         .where(ilike(maktabahPages.bodyNormalizedAr, pattern))
-        .limit(Math.min(8, safeLimit));
+        .limit(6);
 
       return rows.map((r) => {
         const code: EditionCode =
@@ -110,7 +114,15 @@ export async function searchFederatedReferences(
     })(),
     searchShamelaForTahqiq(query, scope, perUpstream),
     searchTurathForTahqiq(query, perUpstream),
+    searchKetabOnlineBooks(query, 6),
   ]);
+
+  const editionCounts: Record<EditionCode | 'local', number> = {
+    local: 0,
+    cet1: 0,
+    cet2: 0,
+    cet3: 0,
+  };
 
   const merged: FederatedReferenceHit[] = [];
   const seenKeys = new Set<string>();
@@ -120,55 +132,92 @@ export async function searchFederatedReferences(
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     merged.push(item);
+    if (item.isLocalCached) editionCounts.local += 1;
+    else editionCounts[item.editionCode] += 1;
   };
 
   if (localResult.status === 'fulfilled') {
     for (const row of localResult.value) pushUnique(row);
   }
 
-  if (cet2Result.status === 'fulfilled') {
-    for (const row of cet2Result.value) {
-      pushUnique({
-        id: `cet2-${row.bookId ?? 'x'}-${row.pageId ?? 1}`,
-        editionCode: 'cet2',
-        editionLabel: getEditionShortLabel('cet2'),
-        isLocalCached: false,
-        bookSlug: row.bookId ? `kitab-t-${row.bookId}` : null,
-        bookRefId: row.bookId,
-        bookTitleAr: row.bookTitleAr,
-        authorNameAr: row.authorNameAr,
-        volumeNumber: row.volumeNumber,
-        pageNumber: row.printedPage ?? row.pageId ?? 1,
-        snippetAr: row.snippetAr,
-        citationAr: row.citationAr,
-      });
-    }
-  }
+  // Interleave Cet. 1 (Shamela) & Cet. 2 (Turath) so users see rich results from ALL editions immediately!
+  const cet1Items = cet1Result.status === 'fulfilled' ? cet1Result.value : [];
+  const cet2Items = cet2Result.status === 'fulfilled' ? cet2Result.value : [];
+  const maxOnline = Math.max(cet1Items.length, cet2Items.length);
 
-  if (cet1Result.status === 'fulfilled') {
-    for (const row of cet1Result.value) {
+  for (let i = 0; i < maxOnline; i += 1) {
+    const s = cet1Items[i];
+    if (s) {
       pushUnique({
-        id: `cet1-${row.bookId ?? 'x'}-${row.pageId ?? 1}`,
+        id: `cet1-${s.bookId ?? 'x'}-${s.pageId ?? 1}`,
         editionCode: 'cet1',
         editionLabel: getEditionShortLabel('cet1'),
         isLocalCached: false,
-        bookSlug: row.bookId ? `kitab-s-${row.bookId}` : null,
-        bookRefId: row.bookId,
-        bookTitleAr: row.bookTitleAr,
-        authorNameAr: row.authorNameAr,
-        volumeNumber: row.volumeNumber,
-        pageNumber: row.printedPage ?? row.pageId ?? 1,
-        snippetAr: row.snippetAr,
-        citationAr: row.citationAr,
+        bookSlug: s.bookId ? `kitab-s-${s.bookId}` : null,
+        bookRefId: s.bookId,
+        bookTitleAr: s.bookTitleAr,
+        authorNameAr: s.authorNameAr,
+        volumeNumber: s.volumeNumber,
+        pageNumber: s.pageId ?? s.printedPage ?? 1,
+        snippetAr: s.snippetAr,
+        citationAr: s.citationAr,
+      });
+    }
+    const t = cet2Items[i];
+    if (t) {
+      pushUnique({
+        id: `cet2-${t.bookId ?? 'x'}-${t.pageId ?? 1}`,
+        editionCode: 'cet2',
+        editionLabel: getEditionShortLabel('cet2'),
+        isLocalCached: false,
+        bookSlug: t.bookId ? `kitab-t-${t.bookId}` : null,
+        bookRefId: t.bookId,
+        bookTitleAr: t.bookTitleAr,
+        authorNameAr: t.authorNameAr,
+        volumeNumber: t.volumeNumber,
+        pageNumber: t.pageId ?? t.printedPage ?? 1,
+        snippetAr: t.snippetAr,
+        citationAr: t.citationAr,
       });
     }
   }
 
+  if (cet3Result.status === 'fulfilled') {
+    for (const c of cet3Result.value) {
+      if (
+        !isValidArabicCet3Book({
+          lang: 'ar',
+          title: c.titleAr,
+          authorName: c.authorNameAr,
+          categoryNames: c.categoryNameAr ? [c.categoryNameAr] : [],
+        })
+      ) {
+        continue;
+      }
+      pushUnique({
+        id: `cet3-${c.id}`,
+        editionCode: 'cet3',
+        editionLabel: getEditionShortLabel('cet3'),
+        isLocalCached: false,
+        bookSlug: `kitab-c3-${c.id}`,
+        bookRefId: c.id,
+        bookTitleAr: c.titleAr,
+        authorNameAr: c.authorNameAr,
+        volumeNumber: c.totalVolumes > 1 ? 1 : null,
+        pageNumber: 1,
+        snippetAr: (c.infoAr ?? c.titleAr).slice(0, 320),
+        citationAr: `${c.titleAr} — ${c.authorNameAr}`,
+      });
+    }
+  }
+
+  const finalHits = merged.slice(0, safeLimit);
   const result: FederatedSearchResponse = {
     query,
     scope,
-    totalHits: merged.length,
-    hits: merged.slice(0, safeLimit),
+    totalHits: finalHits.length,
+    hits: finalHits,
+    editionCounts,
     cached: false,
   };
 
