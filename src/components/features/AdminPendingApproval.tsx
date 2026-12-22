@@ -5,7 +5,7 @@ import { SignOutButton } from '@/components/features/SignOutButton';
 
 export function AdminPendingApproval({ userName }: { userName: string }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-canvas px-5 py-10">
+    <main className="flex min-h-[70dvh] items-center justify-center bg-canvas px-5 py-10">
       <div className="mx-auto flex max-w-lg flex-col items-center rounded-3xl border border-line bg-surface p-10 text-center shadow-xs">
         <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
           <Clock className="h-7 w-7" />

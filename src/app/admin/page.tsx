@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import {
   BookOpen,
   FileText,
@@ -9,14 +10,16 @@ import {
   ShoppingBag,
   Users,
 } from 'lucide-react';
+import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { DashboardChartsClient } from '@/components/features/DashboardChartsLoader';
 import { Badge } from '@/components/ui/Badge';
 import { StatCard } from '@/components/ui/Display';
 import { getExecutiveDashboardMetrics } from '@/lib/dal/dashboard';
 import {
-  getAdminContextOrNull,
+  checkMenuPageAccess,
   getRbacWorkspaceData,
   getRecentAuditLogs,
+  hasMenuPermission,
 } from '@/lib/dal/rbac';
 import { formatRupiah } from '@/lib/format';
 
@@ -28,11 +31,20 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  const [ctx, metrics, rbac, logsResult] = await Promise.all([
-    getAdminContextOrNull(),
+  // Every admin page guards itself: layouts and pages render in parallel, so relying on
+  // the layout alone would still stream this page's data to an unauthorized session.
+  const access = await checkMenuPageAccess('dashboard');
+  if (access.status === 'unauthenticated') redirect('/login?next=/admin');
+  if (access.status === 'forbidden') {
+    return <AdminAccessDenied menuLabel="Dashboard" roleName={access.ctx.roleName} />;
+  }
+  const { ctx } = access;
+
+  const canViewAuditLogs = await hasMenuPermission(ctx, 'audit-logs', 'view');
+  const [metrics, rbac, logsResult] = await Promise.all([
     getExecutiveDashboardMetrics(),
     getRbacWorkspaceData(),
-    getRecentAuditLogs(6),
+    canViewAuditLogs ? getRecentAuditLogs(6) : Promise.resolve(null),
   ]);
 
   return (
@@ -58,7 +70,7 @@ export default async function AdminPage() {
       </div>
 
       {/* MFA Reminder Banner */}
-      {ctx && !ctx.twoFactorEnabled ? (
+      {!ctx.twoFactorEnabled ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
           <div className="flex items-center gap-2.5">
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
@@ -186,42 +198,44 @@ export default async function AdminPage() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-serif text-xl font-semibold text-fg">
-              Audit Log Keamanan Terbaru
-            </h2>
-            <Link href="/admin/audit-logs" className="text-xs font-bold text-brand hover:underline">
-              Lihat Semua →
-            </Link>
-          </div>
-          <div className="space-y-2 text-xs">
-            {logsResult.source === 'error' ? (
-              <p role="alert" className="text-rose-700 dark:text-rose-300">
-                Audit log gagal dimuat: database tidak dapat diakses.
-              </p>
-            ) : logsResult.logs.length === 0 ? (
-              <p className="text-fg-muted">Belum ada catatan aktivitas.</p>
-            ) : (
-              logsResult.logs.map((log) => (
-                <div
-                  key={log.id}
-                  className="rounded-xl border border-line bg-surface-soft px-3.5 py-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="font-mono text-[11px] text-fg">{log.action}</strong>
-                    <span className="text-[10.5px] text-fg-muted">
-                      {new Date(log.createdAt).toLocaleString('id-ID')}
-                    </span>
+        {logsResult ? (
+          <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-serif text-xl font-semibold text-fg">
+                Audit Log Keamanan Terbaru
+              </h2>
+              <Link href="/admin/audit-logs" className="text-xs font-bold text-brand hover:underline">
+                Lihat Semua →
+              </Link>
+            </div>
+            <div className="space-y-2 text-xs">
+              {logsResult.source === 'error' ? (
+                <p role="alert" className="text-rose-700 dark:text-rose-300">
+                  Audit log gagal dimuat: database tidak dapat diakses.
+                </p>
+              ) : logsResult.logs.length === 0 ? (
+                <p className="text-fg-muted">Belum ada catatan aktivitas.</p>
+              ) : (
+                logsResult.logs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-xl border border-line bg-surface-soft px-3.5 py-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="font-mono text-[11px] text-fg">{log.action}</strong>
+                      <span className="text-[10.5px] text-fg-muted">
+                        {new Date(log.createdAt).toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-fg-muted">
+                      {log.actorName} · {log.metadata ?? log.targetType}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-fg-muted">
-                    {log.actorName} · {log.metadata ?? log.targetType}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+                ))
+              )}
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { AdminPendingApproval } from '@/components/features/AdminPendingApproval';
 import { AdminShellClient } from '@/components/features/AdminShellClient';
 import { getSessionOrNull } from '@/lib/dal/auth';
 import { getAdminContextOrNull, getRbacWorkspaceData } from '@/lib/dal/rbac';
@@ -12,11 +11,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const ctx = await getAdminContextOrNull();
 
   if (!ctx) {
-    // Signed in but not admitted (e.g. contributor awaiting approval): explain instead of
-    // bouncing back to the login form.
+    // Signed in but not admitted (e.g. contributor awaiting approval): send them to a page
+    // outside /admin instead of the login form. Redirecting (not rendering inside this
+    // layout) guarantees no admin page segment is rendered for them.
     const session = await getSessionOrNull();
     if (session) {
-      return <AdminPendingApproval userName={session.name} />;
+      redirect('/kontributor/menunggu');
     }
 
     const hdrs = await headers();
