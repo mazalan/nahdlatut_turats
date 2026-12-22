@@ -7,7 +7,12 @@ import {
   writeAuditLog,
   type AuthenticatedAdminContext,
 } from '@/lib/dal/rbac';
-import { optimizeAndStoreImage, type ImageUploadPreset } from '@/lib/media/image-pipeline';
+import {
+  MAX_RAW_UPLOAD_BYTES,
+  optimizeAndStoreImage,
+  type ImageUploadPreset,
+} from '@/lib/media/image-pipeline';
+import { rejectOversizedBody } from '@/lib/security/body-limit';
 import { authErrorResponse } from '@/lib/security/route-auth';
 import { enforceRateLimit } from '@/lib/security/request-limit';
 
@@ -28,6 +33,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
   const limited = await enforceRateLimit(request, 'uploadPerUser', ctx.userId);
   if (limited) return limited;
+  const oversized = rejectOversizedBody(request, MAX_RAW_UPLOAD_BYTES);
+  if (oversized) return oversized;
 
   try {
     const formData = await request.formData();

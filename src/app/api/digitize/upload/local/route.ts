@@ -9,7 +9,10 @@ import { recalculateProjectCounters } from '@/lib/dal/digitization';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
 import { resolveSafeLocalUploadPath } from '@/lib/media/image-utils';
 import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
+import { rejectOversizedBody } from '@/lib/security/body-limit';
 import { enforceRateLimit } from '@/lib/security/request-limit';
+
+const MAX_SCAN_UPLOAD_BYTES = 12 * 1024 * 1024;
 
 function detectScanMagicMime(buf: Buffer): 'image/webp' | 'image/jpeg' | 'image/png' | null {
   if (buf.length < 12) return null;
@@ -32,6 +35,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     const actor = await requireMenuPermission('digitize', 'update');
     const limited = await enforceRateLimit(request, 'uploadPerUser', actor.userId);
     if (limited) return limited;
+    const oversized = rejectOversizedBody(request, MAX_SCAN_UPLOAD_BYTES);
+    if (oversized) return oversized;
     const formData = await request.formData();
 
     const projectId = String(formData.get('projectId') ?? '').trim();
@@ -41,7 +46,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (!projectId || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 2000) {
       return NextResponse.json({ error: 'Parameter proyek atau nomor halaman tidak valid.' }, { status: 400 });
     }
-    if (!(file instanceof File) || file.size === 0 || file.size > 12 * 1024 * 1024) {
+    if (!(file instanceof File) || file.size === 0 || file.size > MAX_SCAN_UPLOAD_BYTES) {
       return NextResponse.json({ error: 'File scan wajib diisi (maks 12MB).' }, { status: 400 });
     }
 

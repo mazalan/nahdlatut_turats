@@ -36,7 +36,7 @@ const PRESET_MAX_BOUNDS: Readonly<Record<ImageUploadPreset, { width: number; hei
   free: { width: 1800, height: 1800 },
 };
 
-const MAX_RAW_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_RAW_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
 
 function sanitizeBaseName(fileName: string): string {
   const base = fileName.replace(/\.[^/.]+$/, '');
