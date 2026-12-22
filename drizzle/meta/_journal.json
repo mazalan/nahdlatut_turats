@@ -127,6 +127,13 @@
       "when": 1797954001000,
       "tag": "0017_pembaca_default_role",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797955000000,
+      "tag": "0018_maktabah_multi_edition_and_reader_library",
+      "breakpoints": true
     }
   ]
 }

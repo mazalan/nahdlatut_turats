@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { MaktabahCatalogClient } from '@/components/features/maktabah/MaktabahCatalogClient';
+import { MaktabahPortalShell } from '@/components/features/maktabah/MaktabahPortalShell';
 import { queryMaktabahBooks } from '@/lib/maktabah/reader-service';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
@@ -46,19 +47,21 @@ export default async function MaktabahCatalogPage() {
       </section>
 
       <main className="mx-auto max-w-[1360px] px-5 py-8">
-        <MaktabahCatalogClient
-          categories={initialData.categories}
-          initialData={{
-            source: initialData.source,
-            items: initialData.items,
-            total: initialData.total,
-            totalAll: initialData.totalAll,
-            page: initialData.page,
-            limit: initialData.limit,
-            totalPages: initialData.totalPages,
-            categoryCounts: initialData.categoryCounts,
-          }}
-        />
+        <MaktabahPortalShell>
+          <MaktabahCatalogClient
+            categories={initialData.categories}
+            initialData={{
+              source: initialData.source,
+              items: initialData.items,
+              total: initialData.total,
+              totalAll: initialData.totalAll,
+              page: initialData.page,
+              limit: initialData.limit,
+              totalPages: initialData.totalPages,
+              categoryCounts: initialData.categoryCounts,
+            }}
+          />
+        </MaktabahPortalShell>
       </main>
     </>
   );

@@ -22,6 +22,7 @@
     "maktabah:sync-catalog-deep": "bun run scripts/sync-maktabah-catalog.ts --deep",
     "maktabah:sync-catalog-ultra": "bun run scripts/sync-maktabah-catalog.ts --ultra",
     "maktabah:sync-catalog-100": "bun run scripts/sync-maktabah-catalog.ts --complete",
+    "maktabah:sync-cet3": "bun run scripts/sync-ketab-online-catalog.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
@@ -66,6 +67,7 @@
     "embla-carousel-react": "^8.6.0",
     "html-to-image": "^1.11.13",
     "ioredis": "^6.2.0",
+    "ketab-online-sdk": "^1.3.2",
     "lucide-react": "^0.540.0",
     "maplibre-gl": "^6.23.0",
     "motion": "^15.0.3",

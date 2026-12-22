@@ -57,6 +57,8 @@ export const maktabahBooks = pgTable(
     slug: text('slug').notNull(),
     shamelaBookId: integer('shamela_book_id'),
     turathBookId: integer('turath_book_id'),
+    ketabOnlineBookId: integer('ketab_online_book_id'),
+    defaultEdition: text('default_edition').notNull().default('cet2'),
     categoryId: text('category_id')
       .notNull()
       .references(() => maktabahCategories.id, { onDelete: 'restrict' }),
@@ -83,6 +85,7 @@ export const maktabahBooks = pgTable(
     uniqueIndex('maktabah_books_slug_idx').on(t.slug),
     uniqueIndex('maktabah_books_shamela_idx').on(t.shamelaBookId),
     uniqueIndex('maktabah_books_turath_idx').on(t.turathBookId),
+    uniqueIndex('maktabah_books_ketab_online_idx').on(t.ketabOnlineBookId),
     index('maktabah_books_category_idx').on(t.categoryId),
     index('maktabah_books_arabic_norm_idx').on(t.arabicNormalized),
     index('maktabah_books_author_ulama_idx').on(t.authorUlamaId),
@@ -120,6 +123,7 @@ export const maktabahPages = pgTable(
     bookId: text('book_id')
       .notNull()
       .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    editionCode: text('edition_code').notNull().default('cet2'),
     pageNumber: integer('page_number').notNull(),
     volumeNumber: integer('volume_number').notNull().default(1),
     shamelaPageId: text('shamela_page_id'),
@@ -135,7 +139,12 @@ export const maktabahPages = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('maktabah_pages_unique_idx').on(t.bookId, t.volumeNumber, t.pageNumber),
+    uniqueIndex('maktabah_pages_edition_unique_idx').on(
+      t.bookId,
+      t.editionCode,
+      t.volumeNumber,
+      t.pageNumber,
+    ),
     index('maktabah_pages_book_idx').on(t.bookId),
     index('maktabah_pages_verified_by_idx').on(t.verifiedBy),
     index('maktabah_pages_body_norm_trgm_idx').using('gin', t.bodyNormalizedAr.op('gin_trgm_ops')),
@@ -183,5 +192,92 @@ export const maktabahSyncJobs = pgTable(
   (t) => [
     index('maktabah_sync_jobs_book_idx').on(t.bookId, t.status),
     index('maktabah_sync_jobs_created_by_idx').on(t.createdBy),
+  ],
+);
+
+export const maktabahUserLibrary = pgTable(
+  'maktabah_user_library',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    isFavorite: boolean('is_favorite').notNull().default(false),
+    isDownloaded: boolean('is_downloaded').notNull().default(false),
+    preferredEdition: text('preferred_edition').notNull().default('cet2'),
+    lastVolumeNumber: integer('last_volume_number').notNull().default(1),
+    lastPageNumber: integer('last_page_number').notNull().default(1),
+    downloadedAt: timestamp('downloaded_at', { withTimezone: true }),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('maktabah_user_lib_unique_idx').on(t.userId, t.bookId),
+    index('maktabah_user_lib_user_dl_idx').on(t.userId, t.isDownloaded),
+    index('maktabah_user_lib_user_fav_idx').on(t.userId, t.isFavorite),
+  ],
+);
+
+export const maktabahBookmarks = pgTable(
+  'maktabah_bookmarks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    editionCode: text('edition_code').notNull().default('cet2'),
+    volumeNumber: integer('volume_number').notNull().default(1),
+    pageNumber: integer('page_number').notNull(),
+    label: text('label').notNull().default(''),
+    excerptAr: text('excerpt_ar').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('maktabah_bookmarks_unique_idx').on(
+      t.userId,
+      t.bookId,
+      t.editionCode,
+      t.volumeNumber,
+      t.pageNumber,
+    ),
+    index('maktabah_bookmarks_user_book_idx').on(t.userId, t.bookId),
+  ],
+);
+
+export const maktabahAnnotations = pgTable(
+  'maktabah_annotations',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => maktabahBooks.id, { onDelete: 'cascade' }),
+    editionCode: text('edition_code').notNull().default('cet2'),
+    volumeNumber: integer('volume_number').notNull().default(1),
+    pageNumber: integer('page_number').notNull(),
+    selectedTextAr: text('selected_text_ar').notNull(),
+    highlightColor: text('highlight_color').notNull().default('yellow'),
+    noteText: text('note_text').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('maktabah_annotations_user_page_idx').on(
+      t.userId,
+      t.bookId,
+      t.editionCode,
+      t.volumeNumber,
+      t.pageNumber,
+    ),
+    index('maktabah_annotations_user_created_idx').on(t.userId, t.createdAt),
   ],
 );

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { WhitePaperReaderClient } from '@/components/features/maktabah/WhitePaperReaderClient';
 import { getSessionOrNull } from '@/lib/dal/auth';
+import { getUserBookReaderState } from '@/lib/dal/maktabah-library';
 import { getBookWithReaderPage } from '@/lib/maktabah/reader-service';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ p?: string; v?: string }>;
+  searchParams: Promise<{ p?: string; v?: string; ed?: string }>;
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
@@ -17,7 +18,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const sp = await searchParams;
   const pageNum = Math.max(1, Number(sp.p ?? 1) || 1);
   const volNum = Math.max(1, Number(sp.v ?? 1) || 1);
-  const payload = await getBookWithReaderPage(slug, pageNum, volNum);
+  const payload = await getBookWithReaderPage(slug, pageNum, volNum, sp.ed);
 
   if (!payload) {
     return { title: 'Kitab Tidak Ditemukan' };
@@ -37,13 +38,17 @@ export default async function KitabReaderPage({ params, searchParams }: PageProp
   const volNum = Math.max(1, Number(sp.v ?? 1) || 1);
 
   const [payload, session] = await Promise.all([
-    getBookWithReaderPage(slug, pageNum, volNum),
+    getBookWithReaderPage(slug, pageNum, volNum, sp.ed),
     getSessionOrNull(),
   ]);
 
   if (!payload) {
     notFound();
   }
+
+  const initialReaderState = session
+    ? await getUserBookReaderState(session.userId, payload.book.id).catch(() => null)
+    : null;
 
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },
@@ -60,6 +65,7 @@ export default async function KitabReaderPage({ params, searchParams }: PageProp
       <WhitePaperReaderClient
         payload={payload}
         isAuthenticated={Boolean(session)}
+        initialReaderState={initialReaderState}
         startAtCover={!sp.p}
       />
     </>

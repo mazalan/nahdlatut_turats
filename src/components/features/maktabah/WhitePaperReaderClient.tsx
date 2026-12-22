@@ -40,6 +40,9 @@ import {
 } from '@/lib/maktabah/typesetter';
 import { BookCover } from './BookCover';
 import { FihrisTreePanel } from './FihrisTreePanel';
+import { ReaderPersonalTools } from './ReaderPersonalTools';
+import type { UserBookReaderState } from '@/lib/dal/maktabah-library';
+import type { EditionCode } from '@/lib/maktabah/editions';
 import {
   BasmalahHeader,
   ChapterCartouche,
@@ -634,15 +637,19 @@ function BookInfoSheet({
 interface WhitePaperReaderClientProps {
   payload: BookReaderPayload;
   isAuthenticated?: boolean;
+  initialReaderState?: UserBookReaderState | null;
   startAtCover?: boolean;
 }
 
 export function WhitePaperReaderClient({
   payload,
   isAuthenticated = false,
+  initialReaderState = null,
   startAtCover = true,
 }: WhitePaperReaderClientProps) {
   const { book, toc } = payload;
+  const activeEdition: EditionCode = payload.editionCode ?? 'cet2';
+  const availableEditions = payload.availableEditions ?? [];
 
   const tocByPage = useMemo(() => {
     const map = new Map<number, TypesetterTocHint[]>();
@@ -900,7 +907,7 @@ export function WhitePaperReaderClient({
     const missingBg = backgroundWindow.filter(needsFetch);
 
     const fetchPageWithRetry = async (pageNum: number): Promise<ReaderPageData | null> => {
-      const qKey = ['maktabah-page', book.slug, volumeNum, pageNum] as const;
+      const qKey = ['maktabah-page', book.slug, activeEdition, volumeNum, pageNum] as const;
 
       for (let attempt = 0; attempt < 2; attempt += 1) {
         if (attempt > 0) {
@@ -919,6 +926,7 @@ export function WhitePaperReaderClient({
                 slug: book.slug,
                 p: String(pageNum),
                 v: String(volumeNum),
+                ed: activeEdition,
               });
               const res = await fetch(`/api/maktabah/page?${qs.toString()}`);
               if (!res.ok) {
@@ -1015,6 +1023,7 @@ export function WhitePaperReaderClient({
     };
   }, [
     book.slug,
+    activeEdition,
     cursor,
     currentContentPageNum,
     maxPage,
@@ -1579,6 +1588,39 @@ export function WhitePaperReaderClient({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 text-xs">
+          {availableEditions.length > 1 ? (
+            <div className="hidden items-center rounded-md border border-white/15 bg-white/5 p-0.5 md:inline-flex">
+              {availableEditions.map((ed) => (
+                <Link
+                  key={ed.code}
+                  href={`/kitab/${book.slug}?v=${payload.page?.volumeNumber ?? 1}&p=${currentContentPageNum}&ed=${ed.code}`}
+                  className={`rounded px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                    activeEdition === ed.code
+                      ? 'bg-gold-500 text-emerald-950'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {ed.shortLabel}
+                </Link>
+              ))}
+            </div>
+          ) : null}
+
+          {isAuthenticated && initialReaderState ? (
+            <ReaderPersonalTools
+              bookId={book.id}
+              bookSlug={book.slug}
+              editionCode={activeEdition}
+              volumeNumber={payload.page?.volumeNumber ?? 1}
+              currentPageNumber={currentContentPageNum}
+              maxPage={maxPage}
+              initialState={initialReaderState}
+              onJumpPage={(pg) => {
+                setCursor(pg + 1);
+              }}
+            />
+          ) : null}
+
           <button
             type="button"
             onClick={() => setShowHarakat((v) => !v)}

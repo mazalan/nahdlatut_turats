@@ -17,7 +17,14 @@ import {
   SAMPLE_MAKTABAH_BOOKS,
   type CoverTheme,
 } from '@/lib/maktabah/categories';
+import {
+  getAvailableEditions,
+  resolveEditionForBook,
+  type EditionCode,
+  type EditionOption,
+} from '@/lib/maktabah/editions';
 import { extractShortEdition } from '@/lib/maktabah/info-parser';
+import { fetchKetabOnlineMetadata, fetchKetabOnlinePage } from '@/lib/maktabah/ketab-online-client';
 import {
   fetchShamelaPageWithFootnotes,
   fetchTurathBookMetadata,
@@ -35,6 +42,8 @@ export interface CatalogBookCard {
   slug: string;
   shamelaBookId: number | null;
   turathBookId: number | null;
+  ketabOnlineBookId?: number | null;
+  defaultEdition?: string | null;
   turathAuthorId: number | null;
   categoryId: string;
   categorySlug: string;
@@ -82,6 +91,7 @@ export interface PaginatedMaktabahBooksResult {
 export interface ReaderPageData {
   id: string;
   bookId: string;
+  editionCode?: EditionCode;
   volumeNumber: number;
   pageNumber: number;
   bodyRawAr: string;
@@ -107,6 +117,8 @@ export interface ReaderTocItem {
 export interface BookReaderPayload {
   source: 'database' | 'fallback';
   book: CatalogBookCard;
+  editionCode?: EditionCode;
+  availableEditions?: EditionOption[];
   toc: ReaderTocItem[];
   page: ReaderPageData | null;
   allPages: ReaderPageData[];
@@ -222,6 +234,8 @@ export async function queryMaktabahBooks(
           slug: maktabahBooks.slug,
           shamelaBookId: maktabahBooks.shamelaBookId,
           turathBookId: maktabahBooks.turathBookId,
+          ketabOnlineBookId: maktabahBooks.ketabOnlineBookId,
+          defaultEdition: maktabahBooks.defaultEdition,
           turathAuthorId: maktabahBooks.turathAuthorId,
           categoryId: maktabahBooks.categoryId,
           categorySlug: maktabahCategories.slug,
@@ -343,14 +357,16 @@ async function readThroughSinglePage(
   book: CatalogBookCard,
   volumeNumber: number,
   pageNumber: number,
+  requestedEdition?: EditionCode,
 ): Promise<ReaderPageData | null> {
-  // Prefer Shamela when available (has cleanly separated footnotes), otherwise Turath.io `get_page`.
+  const editionCode = resolveEditionForBook(book, requestedEdition);
   let rawText: string | null = null;
   let footnotes: string | null = null;
   let upstreamPageId = String(pageNumber);
   let citationMarkdown: string | null = null;
 
-  if (book.shamelaBookId) {
+  const tryCet1 = async (): Promise<void> => {
+    if (!book.shamelaBookId || rawText) return;
     const remote = await fetchShamelaPageWithFootnotes(book.shamelaBookId, pageNumber);
     if (remote?.body) {
       rawText = remote.body;
@@ -358,13 +374,44 @@ async function readThroughSinglePage(
       upstreamPageId = String(remote.pageId);
       citationMarkdown = remote.citationMarkdown;
     }
-  }
+  };
 
-  if (!rawText && book.turathBookId) {
+  const tryCet2 = async (): Promise<void> => {
+    if (!book.turathBookId || rawText) return;
     const remote = await fetchTurathPage(book.turathBookId, pageNumber);
     if (remote?.text) {
       rawText = remote.text;
       upstreamPageId = String(remote.pageId);
+    }
+  };
+
+  const tryCet3 = async (): Promise<void> => {
+    if (!book.ketabOnlineBookId || rawText) return;
+    const remote = await fetchKetabOnlinePage(book.ketabOnlineBookId, pageNumber, volumeNumber);
+    if (remote?.body) {
+      rawText = remote.body;
+      footnotes = remote.footnotes ? cleanUpstreamKitabText(remote.footnotes) : null;
+      upstreamPageId = String(remote.pageNumber);
+    }
+  };
+
+  if (editionCode === 'cet3') {
+    await tryCet3();
+    if (!rawText && !requestedEdition) {
+      await tryCet1();
+      await tryCet2();
+    }
+  } else if (editionCode === 'cet2') {
+    await tryCet2();
+    if (!rawText && !requestedEdition) {
+      await tryCet1();
+      await tryCet3();
+    }
+  } else {
+    await tryCet1();
+    if (!rawText && !requestedEdition) {
+      await tryCet2();
+      await tryCet3();
     }
   }
 
@@ -386,6 +433,7 @@ async function readThroughSinglePage(
     .values({
       id: pageId,
       bookId: book.id,
+      editionCode,
       volumeNumber,
       pageNumber,
       shamelaPageId: upstreamPageId,
@@ -406,6 +454,7 @@ async function readThroughSinglePage(
     .where(
       and(
         eq(maktabahPages.bookId, book.id),
+        eq(maktabahPages.editionCode, editionCode),
         eq(maktabahPages.volumeNumber, volumeNumber),
         eq(maktabahPages.pageNumber, pageNumber),
       ),
@@ -415,6 +464,7 @@ async function readThroughSinglePage(
   return {
     id: persisted?.id ?? pageId,
     bookId: book.id,
+    editionCode,
     volumeNumber,
     pageNumber,
     bodyRawAr: cleaned,
@@ -433,7 +483,9 @@ async function ensureBookMetadataBackfilled(
   dbBook: CatalogBookCard,
   existingToc: ReaderTocItem[],
 ): Promise<{ book: CatalogBookCard; toc: ReaderTocItem[] }> {
-  if (!dbBook.turathBookId) return { book: dbBook, toc: existingToc };
+  if (!dbBook.turathBookId && !dbBook.ketabOnlineBookId) {
+    return { book: dbBook, toc: existingToc };
+  }
   const needsHierarchyUpgrade =
     existingToc.length > 0 && existingToc.every((t) => t.parentId === null && t.level === 1);
   const needsInfoBackfill = !dbBook.bookInfoAr || !dbBook.turathAuthorId;
@@ -445,6 +497,66 @@ async function ensureBookMetadataBackfilled(
   ) {
     return { book: dbBook, toc: existingToc };
   }
+
+  if (!dbBook.turathBookId && dbBook.ketabOnlineBookId) {
+    const cet3Meta = await fetchKetabOnlineMetadata(dbBook.ketabOnlineBookId);
+    if (!cet3Meta) return { book: dbBook, toc: existingToc };
+    const nextTotalPages = Math.max(dbBook.totalPages, cet3Meta.totalPages);
+    const nextTotalVolumes = Math.max(dbBook.totalVolumes, cet3Meta.totalVolumes);
+    const nextInfo = dbBook.bookInfoAr ?? cet3Meta.infoAr;
+    await db
+      .update(maktabahBooks)
+      .set({
+        totalPages: nextTotalPages,
+        totalVolumes: nextTotalVolumes,
+        bookInfoAr: nextInfo,
+        updatedAt: new Date(),
+      })
+      .where(eq(maktabahBooks.id, dbBook.id));
+
+    let toc = existingToc;
+    if (existingToc.length === 0 && cet3Meta.headings.length > 0) {
+      const hierarchical = assignTocParents(
+        cet3Meta.headings.map((h) => ({
+          id: `toc-${randomUUID()}`,
+          titleAr: h.title,
+          level: h.level,
+          pageNumber: h.page,
+          volumeNumber: h.volume,
+        })),
+      );
+      const rowsToInsert = hierarchical.map((h, idx) => ({
+        id: h.id,
+        bookId: dbBook.id,
+        parentId: h.parentId,
+        level: h.level,
+        titleAr: h.titleAr,
+        pageNumber: h.pageNumber,
+        volumeNumber: h.volumeNumber,
+        sortOrder: idx + 1,
+      }));
+      await db.insert(maktabahToc).values(rowsToInsert).onConflictDoNothing();
+      toc = rowsToInsert.map((r) => ({
+        id: r.id,
+        parentId: r.parentId,
+        level: r.level,
+        titleAr: r.titleAr,
+        volumeNumber: r.volumeNumber,
+        pageNumber: r.pageNumber,
+      }));
+    }
+    return {
+      book: {
+        ...dbBook,
+        totalPages: nextTotalPages,
+        totalVolumes: nextTotalVolumes,
+        bookInfoAr: nextInfo,
+      },
+      toc,
+    };
+  }
+
+  if (!dbBook.turathBookId) return { book: dbBook, toc: existingToc };
 
   const meta = await fetchTurathBookMetadata(dbBook.turathBookId);
   if (!meta) return { book: dbBook, toc: existingToc };
@@ -522,6 +634,8 @@ async function loadDbBookBySlug(slug: string): Promise<CatalogBookCard | null> {
       slug: maktabahBooks.slug,
       shamelaBookId: maktabahBooks.shamelaBookId,
       turathBookId: maktabahBooks.turathBookId,
+      ketabOnlineBookId: maktabahBooks.ketabOnlineBookId,
+      defaultEdition: maktabahBooks.defaultEdition,
       turathAuthorId: maktabahBooks.turathAuthorId,
       categoryId: maktabahBooks.categoryId,
       categorySlug: maktabahCategories.slug,
@@ -549,6 +663,7 @@ export async function getBookWithReaderPage(
   slug: string,
   pageNumber = 1,
   volumeNumber = 1,
+  requestedEdition?: string,
 ): Promise<BookReaderPayload | null> {
   const safePage = Math.max(1, Math.floor(pageNumber));
   const safeVolume = Math.max(1, Math.floor(volumeNumber));
@@ -557,6 +672,8 @@ export async function getBookWithReaderPage(
     const rawDbBook = await loadDbBookBySlug(slug);
 
     if (rawDbBook) {
+      const activeEdition = resolveEditionForBook(rawDbBook, requestedEdition);
+      const availableEditions = getAvailableEditions(rawDbBook);
       const [initialToc, siblingRows] = await Promise.all([
         db
           .select({
@@ -574,6 +691,7 @@ export async function getBookWithReaderPage(
           .select({
             id: maktabahPages.id,
             bookId: maktabahPages.bookId,
+            editionCode: maktabahPages.editionCode,
             volumeNumber: maktabahPages.volumeNumber,
             pageNumber: maktabahPages.pageNumber,
             bodyRawAr: maktabahPages.bodyRawAr,
@@ -587,6 +705,7 @@ export async function getBookWithReaderPage(
           .where(
             and(
               eq(maktabahPages.bookId, rawDbBook.id),
+              eq(maktabahPages.editionCode, activeEdition),
               eq(maktabahPages.volumeNumber, safeVolume),
             ),
           )
@@ -603,6 +722,7 @@ export async function getBookWithReaderPage(
       const mappedPages: ReaderPageData[] = siblingRows.map((sp) => ({
         id: sp.id,
         bookId: sp.bookId,
+        editionCode: activeEdition,
         volumeNumber: sp.volumeNumber,
         pageNumber: sp.pageNumber,
         bodyRawAr: sp.bodyRawAr,
@@ -628,7 +748,7 @@ export async function getBookWithReaderPage(
       );
       if (targets.length > 0) {
         const fetchedList = await Promise.all(
-          targets.map((p) => readThroughSinglePage(dbBook, safeVolume, p)),
+          targets.map((p) => readThroughSinglePage(dbBook, safeVolume, p, activeEdition)),
         );
         for (const item of fetchedList) {
           if (item) mappedPages.push(item);
@@ -656,6 +776,8 @@ export async function getBookWithReaderPage(
       return {
         source: 'database',
         book: dbBook,
+        editionCode: activeEdition,
+        availableEditions,
         toc: tocRows,
         availablePageNumbers: mappedPages.map((p) => p.pageNumber),
         allPages: mappedPages,
@@ -738,6 +860,7 @@ export async function fetchAndCacheBookPage(
   slug: string,
   pageNumber: number,
   volumeNumber = 1,
+  requestedEdition?: string,
 ): Promise<ReaderPageData | null> {
   const safePage = Math.max(1, Math.floor(pageNumber));
   const safeVolume = Math.max(1, Math.floor(volumeNumber));
@@ -745,6 +868,7 @@ export async function fetchAndCacheBookPage(
   try {
     const dbBook = await loadDbBookBySlug(slug);
     if (!dbBook) return null;
+    const editionCode = resolveEditionForBook(dbBook, requestedEdition);
 
     const [existing] = await db
       .select({
@@ -763,6 +887,7 @@ export async function fetchAndCacheBookPage(
       .where(
         and(
           eq(maktabahPages.bookId, dbBook.id),
+          eq(maktabahPages.editionCode, editionCode),
           eq(maktabahPages.volumeNumber, safeVolume),
           eq(maktabahPages.pageNumber, safePage),
         ),
@@ -773,6 +898,7 @@ export async function fetchAndCacheBookPage(
       return {
         id: existing.id,
         bookId: existing.bookId,
+        editionCode,
         volumeNumber: existing.volumeNumber,
         pageNumber: existing.pageNumber,
         bodyRawAr: existing.bodyRawAr,
@@ -793,7 +919,7 @@ export async function fetchAndCacheBookPage(
       };
     }
 
-    return await readThroughSinglePage(dbBook, safeVolume, safePage);
+    return await readThroughSinglePage(dbBook, safeVolume, safePage, editionCode);
   } catch {
     return null;
   }
@@ -803,12 +929,14 @@ export async function prefetchBookPages(
   slug: string,
   fromPage: number,
   volumeNumber = 1,
+  requestedEdition?: string,
 ): Promise<{ prefetched: number[]; source: 'database' | 'noop' }> {
   try {
     const dbBook = await loadDbBookBySlug(slug);
-    if (!dbBook || (!dbBook.shamelaBookId && !dbBook.turathBookId)) {
+    if (!dbBook || (!dbBook.shamelaBookId && !dbBook.turathBookId && !dbBook.ketabOnlineBookId)) {
       return { prefetched: [], source: 'noop' };
     }
+    const editionCode = resolveEditionForBook(dbBook, requestedEdition);
 
     const targets = [fromPage + 1, fromPage + 2, fromPage + 3].filter(
       (p) => p <= Math.max(dbBook.totalPages, fromPage + 3),
@@ -822,13 +950,14 @@ export async function prefetchBookPages(
         .where(
           and(
             eq(maktabahPages.bookId, dbBook.id),
+            eq(maktabahPages.editionCode, editionCode),
             eq(maktabahPages.volumeNumber, volumeNumber),
             eq(maktabahPages.pageNumber, p),
           ),
         )
         .limit(1);
       if (exists) continue;
-      const inserted = await readThroughSinglePage(dbBook, volumeNumber, p);
+      const inserted = await readThroughSinglePage(dbBook, volumeNumber, p, editionCode);
       if (inserted) done.push(p);
     }
 
