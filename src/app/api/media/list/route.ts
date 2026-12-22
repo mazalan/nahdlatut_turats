@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { and, desc, eq, ilike, or } from 'drizzle-orm';
+import { containsPattern } from '@/lib/sql-like';
 import { db } from '@/db';
 import { mediaAssets } from '@/db/schema';
 import {
@@ -101,7 +102,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       .where(
         and(
           q
-            ? or(ilike(mediaAssets.fileName, `%${q}%`), ilike(mediaAssets.altText, `%${q}%`))
+            ? or(ilike(mediaAssets.fileName, containsPattern(q)), ilike(mediaAssets.altText, containsPattern(q)))
             : undefined,
           canViewAllMedia ? undefined : eq(mediaAssets.uploadedBy, ctx.userId),
         ),

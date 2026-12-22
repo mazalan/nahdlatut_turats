@@ -1,5 +1,6 @@
 import 'server-only';
 import { eq, ilike, or } from 'drizzle-orm';
+import { escapeLikePattern } from '@/lib/sql-like';
 import { db } from '@/db';
 import { maktabahBooks, maktabahPages, ulama } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
@@ -11,10 +12,6 @@ import {
   type TahqiqCorpusScope,
   type TahqiqSourceMatch,
 } from '@/lib/maktabah/mcp-client';
-
-function escapeLike(raw: string): string {
-  return raw.replace(/[\\%_]/g, '\\$&');
-}
 
 export async function verifyClaimAgainstCorpus(input: {
   query: string;
@@ -75,7 +72,7 @@ async function searchLocalCorpusForTahqiq(
   scope: TahqiqCorpusScope,
 ): Promise<TahqiqSourceMatch[]> {
   const out: TahqiqSourceMatch[] = [];
-  const pattern = `%${escapeLike(normalized || rawQuery)}%`;
+  const pattern = `%${escapeLikePattern(normalized || rawQuery)}%`;
 
   if (scope === 'tarajim') {
     const uRows = await db
@@ -90,7 +87,7 @@ async function searchLocalCorpusForTahqiq(
       .where(
         or(
           ilike(ulama.arabicNormalized, pattern),
-          ilike(ulama.fullName, `%${escapeLike(rawQuery)}%`),
+          ilike(ulama.fullName, `%${escapeLikePattern(rawQuery)}%`),
         ),
       )
       .limit(4);

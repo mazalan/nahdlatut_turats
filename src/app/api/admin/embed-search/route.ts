@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { desc, ilike, or } from 'drizzle-orm';
+import { containsPattern } from '@/lib/sql-like';
 import { db } from '@/db';
 import { maktabahBooks, ulama } from '@/db/schema';
 import { requireAdminContext } from '@/lib/dal/rbac';
@@ -28,6 +29,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type') === 'ulama' ? 'ulama' : 'kitab';
   const q = (searchParams.get('q') ?? '').trim();
+  const pattern = containsPattern(q);
 
   try {
     if (type === 'kitab') {
@@ -43,9 +45,9 @@ export async function GET(request: Request): Promise<NextResponse> {
         .where(
           q
             ? or(
-                ilike(maktabahBooks.titleAr, `%${q}%`),
-                ilike(maktabahBooks.titleLatin, `%${q}%`),
-                ilike(maktabahBooks.authorNameAr, `%${q}%`),
+                ilike(maktabahBooks.titleAr, pattern),
+                ilike(maktabahBooks.titleLatin, pattern),
+                ilike(maktabahBooks.authorNameAr, pattern),
               )
             : undefined,
         )
@@ -78,9 +80,9 @@ export async function GET(request: Request): Promise<NextResponse> {
       .where(
         q
           ? or(
-              ilike(ulama.fullName, `%${q}%`),
-              ilike(ulama.arabicName, `%${q}%`),
-              ilike(ulama.pesantrenName, `%${q}%`),
+              ilike(ulama.fullName, pattern),
+              ilike(ulama.arabicName, pattern),
+              ilike(ulama.pesantrenName, pattern),
             )
           : undefined,
       )

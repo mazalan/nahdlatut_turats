@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { escapeLikePattern } from '@/lib/sql-like';
 import { db } from '@/db';
 import {
   maktabahBooks,
@@ -110,10 +111,6 @@ export interface BookReaderPayload {
   page: ReaderPageData | null;
   allPages: ReaderPageData[];
   availablePageNumbers: number[];
-}
-
-function escapeLikePattern(raw: string): string {
-  return raw.replace(/[\\%_]/g, '\\$&');
 }
 
 function mapSampleBooks(): CatalogBookCard[] {

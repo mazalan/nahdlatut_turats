@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { maktabahBooks, manuscripts, posts, ulama } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { enforceRateLimit } from '@/lib/security/request-limit';
+import { containsPattern } from '@/lib/sql-like';
 
 export interface PublicSearchResult {
   id: string;
@@ -25,9 +26,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ results: [] as PublicSearchResult[] });
   }
 
-  const pattern = `%${q}%`;
+  const pattern = containsPattern(q);
   const arNorm = normalizeArabicSearch(q);
-  const arPattern = arNorm.length > 0 ? `%${arNorm}%` : pattern;
+  const arPattern = arNorm.length > 0 ? containsPattern(arNorm) : pattern;
 
   try {
     const [bookRows, postRows, ulamaRows, msRows] = await Promise.all([
