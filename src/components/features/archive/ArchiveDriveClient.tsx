@@ -11,9 +11,11 @@ import {
   Folder,
   FolderPlus,
   HardDrive,
+  Info,
   LayoutGrid,
   List,
   Lock,
+  Plus,
   RotateCcw,
   Save,
   ScanText,
@@ -104,6 +106,8 @@ export function ArchiveDriveClient({
   >(null);
   const [inspectorItem, setInspectorItem] = useState<ArchiveItemDTO | null>(null);
   const [inspectMaster, setInspectMaster] = useState(false);
+  const [mobileInfoOpen, setMobileInfoOpen] = useState(false);
+  const [fabMenuOpen, setFabMenuOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: 'item_soft' | 'item_perm'; item: ArchiveItemDTO }
     | { kind: 'folder_soft'; folder: ArchiveFolderDTO }
@@ -164,6 +168,7 @@ export function ArchiveDriveClient({
   function openInspector(item: ArchiveItemDTO): void {
     setInspectorItem(item);
     setInspectMaster(false);
+    setMobileInfoOpen(false);
     setMetaTitle(item.title);
     setMetaDesc(item.description);
   }
@@ -247,8 +252,30 @@ export function ArchiveDriveClient({
         </div>
       ) : null}
 
-      {/* Header & Summary Strip */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+      {/* Compact Mobile App Title Row (<sm) */}
+      <div className="flex items-center justify-between gap-2 sm:hidden">
+        <div>
+          <p className="text-[10px] font-bold tracking-wider text-accent-gold uppercase">
+            Arsip Internal · Maks {data.settings.maxFileSizeMb} MB
+          </p>
+          <p className="text-[11px] text-fg-muted">
+            Master utuh + Preview WebP Q{data.settings.previewWebpQuality}
+          </p>
+        </div>
+        {canManageSettings ? (
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            aria-label="Pengaturan arsip"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-fg active:scale-95"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
+
+      {/* Desktop Header & Summary Strip (sm+) */}
+      <div className="hidden flex-col gap-4 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:flex lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-[11px] font-bold tracking-wider text-accent-gold uppercase">
             Arsip Internal · Default Pribadi
@@ -282,10 +309,10 @@ export function ArchiveDriveClient({
       </div>
 
       {/* Main Layout: Left Scope Rail + Right Drive Area */}
-      <div className="grid gap-5 lg:grid-cols-[225px_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:gap-5 lg:grid-cols-[225px_minmax(0,1fr)]">
         {/* Left Navigation & Storage Stats */}
         <aside className="space-y-4">
-          <nav className="flex gap-1.5 overflow-x-auto rounded-2xl border border-line bg-surface p-2 lg:flex-col">
+          <nav className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-col lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-2">
             {SCOPES.map((s) => {
               const Icon = s.icon;
               const active = data.scope === s.id;
@@ -818,11 +845,11 @@ export function ArchiveDriveClient({
 
       {/* FULL-SCREEN DEEP-ZOOM INSPECTOR & METADATA EDITOR */}
       {inspectorItem ? (
-        <div className="fixed inset-0 z-50 flex flex-col bg-black/75 p-2 backdrop-blur-xs sm:p-4">
-          <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl lg:flex-row">
-            {/* Left: OpenSeadragon Deep-Zoom Stage or PDF Preview */}
-            <div className="relative flex min-h-[45vh] flex-1 flex-col bg-[#141716]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 text-xs text-white">
+        <div className="fixed inset-0 z-50 flex flex-col bg-black sm:bg-black/75 sm:p-4 sm:backdrop-blur-xs">
+          <div className="relative flex h-full w-full flex-col overflow-hidden bg-surface shadow-2xl sm:rounded-2xl sm:border sm:border-line lg:flex-row">
+            {/* Left: OpenSeadragon Deep-Zoom Stage or PDF Preview (100% full-screen on mobile!) */}
+            <div className="relative flex min-h-0 flex-1 flex-col bg-[#141716]">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 pt-[max(10px,env(safe-area-inset-top))] pb-2.5 text-xs text-white sm:py-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-semibold">{inspectorItem.title}</span>
                   {inspectorItem.width && inspectorItem.height ? (
@@ -831,9 +858,9 @@ export function ArchiveDriveClient({
                     </span>
                   ) : null}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {inspectorItem.kind === 'image' && inspectorItem.hasPreview ? (
-                    <div className="flex items-center rounded-lg bg-white/10 p-0.5 text-[10.5px]">
+                    <div className="hidden items-center rounded-lg bg-white/10 p-0.5 text-[10.5px] sm:flex">
                       <button
                         type="button"
                         onClick={() => setInspectMaster(false)}
@@ -856,10 +883,20 @@ export function ArchiveDriveClient({
                       ) : null}
                     </div>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setMobileInfoOpen((v) => !v)}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-semibold transition active:scale-95 lg:hidden ${
+                      mobileInfoOpen ? 'bg-gold-500 text-emerald-950' : 'bg-white/15 text-white'
+                    }`}
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                    Info
+                  </button>
                   {inspectorItem.canDownloadMaster ? (
                     <a
                       href={`${inspectorItem.masterUrl}&download=1`}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-[11px] font-semibold text-white hover:bg-brand-hover"
+                      className="hidden h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-[11px] font-semibold text-white hover:bg-brand-hover sm:inline-flex"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Unduh Asli
@@ -867,9 +904,12 @@ export function ArchiveDriveClient({
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => setInspectorItem(null)}
+                    onClick={() => {
+                      setInspectorItem(null);
+                      setMobileInfoOpen(false);
+                    }}
                     aria-label="Tutup pratinjau"
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/15 hover:bg-white/25 sm:h-7 sm:w-7 sm:rounded-lg"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -904,25 +944,42 @@ export function ArchiveDriveClient({
               </div>
             </div>
 
-            {/* Right: Rich Metadata & Actions Sidebar */}
-            <aside className="flex w-full shrink-0 flex-col border-t border-line bg-surface lg:w-[360px] lg:border-t-0 lg:border-l">
+            {/* Right / Mobile Bottom Sheet: Rich Metadata & Actions */}
+            <aside
+              className={`${
+                mobileInfoOpen
+                  ? 'mobile-sheet-enter fixed inset-x-0 bottom-0 z-[60] flex max-h-[82dvh] rounded-t-3xl border-t shadow-2xl'
+                  : 'hidden'
+              } w-full shrink-0 flex-col border-line bg-surface lg:static lg:flex lg:max-h-none lg:w-[360px] lg:rounded-none lg:border-t-0 lg:border-l`}
+            >
+              <div className="mx-auto mt-2.5 h-1.5 w-11 rounded-full bg-line lg:hidden" />
               <div className="flex items-center justify-between border-b border-line px-4 py-3 text-xs">
                 <span className="font-bold tracking-wide text-fg uppercase">
-                  Keterangan &amp; Metadata
+                  Keterangan &amp; Info
                 </span>
-                {inspectorItem.canShare ? (
+                <div className="flex items-center gap-1.5">
+                  {inspectorItem.canShare ? (
+                    <button
+                      type="button"
+                      onClick={() => setShareTarget({ type: 'item', item: inspectorItem })}
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 text-[11px] font-semibold text-brand hover:border-brand"
+                    >
+                      <Share2 className="h-3 w-3" />
+                      Share
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => setShareTarget({ type: 'item', item: inspectorItem })}
-                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface-soft px-2.5 text-[11px] font-semibold text-brand hover:border-brand"
+                    onClick={() => setMobileInfoOpen(false)}
+                    aria-label="Tutup panel info"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line text-fg-muted lg:hidden"
                   >
-                    <Share2 className="h-3 w-3" />
-                    Privasi / Share
+                    <X className="h-3.5 w-3.5" />
                   </button>
-                ) : null}
+                </div>
               </div>
 
-              <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+              <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 text-xs">
                 <div className="rounded-xl border border-line bg-surface-soft p-3 text-[11px]">
                   <p>
                     <strong>Pengunggah:</strong> {inspectorItem.ownerName}
@@ -933,6 +990,26 @@ export function ArchiveDriveClient({
                   <p className="mt-1">
                     <strong>Status Akses:</strong> {VISIBILITY_META[inspectorItem.visibility].label}
                   </p>
+                  {inspectorItem.canDownloadMaster ? (
+                    <div className="mt-2.5 flex flex-wrap gap-2 border-t border-line pt-2.5 lg:hidden">
+                      {inspectorItem.kind === 'image' && inspectorItem.hasPreview ? (
+                        <button
+                          type="button"
+                          onClick={() => setInspectMaster((v) => !v)}
+                          className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-fg"
+                        >
+                          {inspectMaster ? 'Lihat Preview WebP' : 'Lihat Master Asli'}
+                        </button>
+                      ) : null}
+                      <a
+                        href={`${inspectorItem.masterUrl}&download=1`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1.5 text-[11px] font-semibold text-brand-fg"
+                      >
+                        <Download className="h-3 w-3" />
+                        Unduh Asli ({formatArchiveBytes(inspectorItem.masterSizeBytes)})
+                      </a>
+                    </div>
+                  ) : null}
                 </div>
 
                 <label className="block font-semibold text-fg-secondary">
@@ -985,6 +1062,46 @@ export function ArchiveDriveClient({
               </div>
             </aside>
           </div>
+        </div>
+      ) : null}
+
+      {/* Google Drive-style Mobile Floating Action Button (+) */}
+      {data.scope !== 'trash' ? (
+        <div className="fixed right-4 bottom-[calc(74px+env(safe-area-inset-bottom))] z-30 flex flex-col items-end gap-2 sm:hidden">
+          {fabMenuOpen ? (
+            <div className="mobile-sheet-enter flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-2 text-xs shadow-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setFabMenuOpen(false);
+                  setUploadModalOpen(true);
+                }}
+                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 font-semibold text-fg active:bg-surface-soft"
+              >
+                <UploadCloud className="h-4 w-4 text-brand" />
+                Unggah Foto / PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFabMenuOpen(false);
+                  setFolderModalOpen(true);
+                }}
+                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 font-semibold text-fg active:bg-surface-soft"
+              >
+                <FolderPlus className="h-4 w-4 text-accent-gold" />
+                Folder Baru
+              </button>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setFabMenuOpen((v) => !v)}
+            aria-label="Tambah temuan atau folder"
+            className="inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-2xl bg-brand text-brand-fg shadow-xl transition active:scale-90"
+          >
+            <Plus className={`h-6 w-6 transition-transform duration-200 ${fabMenuOpen ? 'rotate-45' : ''}`} />
+          </button>
         </div>
       ) : null}
 

@@ -5,12 +5,16 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
+  Archive,
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  FileText,
+  LayoutDashboard,
   LogOut,
   Menu,
   Palette,
+  ScanText,
   Search,
   ShieldCheck,
   UserCircle2,
@@ -42,6 +46,7 @@ const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   ulama: 'Direktori Ulama',
   maktabah: 'Maktabah Kitab',
   digitize: 'Studio Digitalisasi',
+  arsip: 'Brankas Arsip',
   inventaris: 'Inventarisasi',
   store: 'Produk Store',
   orders: 'Pesanan Store',
@@ -254,8 +259,8 @@ export function AdminShellClient({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface-soft/95 px-4 py-2.5 backdrop-blur-md sm:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-[54px] items-center justify-between gap-2 border-b border-line bg-surface-soft/95 px-3 backdrop-blur-lg sm:h-auto sm:gap-3 sm:px-6 sm:py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               aria-label="Toggle sidebar"
@@ -263,10 +268,14 @@ export function AdminShellClient({
                 if (window.innerWidth < 1024) setMobileOpen((v) => !v);
                 else setCollapsed((v) => !v);
               }}
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-fg hover:border-line-strong"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-fg transition active:scale-95 hover:border-line-strong"
             >
               <Menu className="h-4 w-4" />
             </button>
+
+            <span className="truncate font-serif text-[15px] font-semibold text-fg sm:hidden">
+              {breadcrumbs[breadcrumbs.length - 1]?.label ?? 'Dashboard'}
+            </span>
 
             <button
               type="button"
@@ -386,11 +395,11 @@ export function AdminShellClient({
           </div>
         </header>
 
-        {/* Dynamic Breadcrumbs */}
+        {/* Dynamic Breadcrumbs (hidden on compact mobile to save vertical space) */}
         {breadcrumbs.length > 1 ? (
           <nav
             aria-label="Breadcrumb"
-            className="flex flex-wrap items-center gap-1.5 border-b border-line/70 bg-surface-soft/50 px-4 py-2 text-[11px] text-fg-muted sm:px-6"
+            className="hidden flex-wrap items-center gap-1.5 border-b border-line/70 bg-surface-soft/50 px-6 py-2 text-[11px] text-fg-muted sm:flex"
           >
             {breadcrumbs.map((bc, idx) => (
               <span key={bc.href} className="inline-flex items-center gap-1.5">
@@ -407,8 +416,52 @@ export function AdminShellClient({
           </nav>
         ) : null}
 
-        <main className="flex-1 space-y-5 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 space-y-4 p-3 pb-[calc(82px+env(safe-area-inset-bottom))] sm:space-y-5 sm:p-6 lg:pb-6">
+          {children}
+        </main>
       </div>
+
+      {/* Native-feel Admin Mobile Bottom Tab Bar */}
+      <nav
+        aria-label="Navigasi Cepat Admin Mobile"
+        className="fixed right-0 bottom-0 left-0 z-30 grid grid-cols-5 border-t border-line/90 bg-surface-soft/95 px-1.5 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] backdrop-blur-lg lg:hidden"
+      >
+        {(
+          [
+            { href: '/admin', label: 'Beranda', icon: LayoutDashboard, exact: true },
+            { href: '/admin/arsip', label: 'Arsip', icon: Archive, exact: false },
+            { href: '/admin/posts', label: 'Artikel', icon: FileText, exact: false },
+            { href: '/admin/digitize', label: 'OCR', icon: ScanText, exact: false },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] transition active:scale-95 ${
+                active ? 'font-bold text-brand' : 'font-medium text-fg-muted'
+              }`}
+            >
+              {active ? (
+                <span className="absolute -top-1.5 h-[3px] w-7 rounded-b-full bg-gold-500" />
+              ) : null}
+              <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.4 : 1.9} />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Buka semua menu admin"
+          className="flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium text-fg-muted transition active:scale-95"
+        >
+          <Menu className="h-[19px] w-[19px]" strokeWidth={1.9} />
+          <span>Menu</span>
+        </button>
+      </nav>
 
       <CommandPalette mode="admin" open={cmdOpen} onOpenChange={setCmdOpen} />
 

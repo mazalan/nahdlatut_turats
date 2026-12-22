@@ -792,3 +792,68 @@ html.dark .react-flow {
   animation: ocr-progress-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
 }
+
+/* Native-grade Mobile App Polish */
+@keyframes sheet-slide-up {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mobile-sheet-enter {
+  animation: sheet-slide-up 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-overlay-enter {
+  animation: overlay-fade-in 0.18s ease-out;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (max-width: 639px) {
+  body {
+    overscroll-behavior-y: contain;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form field focus */
+  input[type="text"],
+  input[type="search"],
+  input[type="email"],
+  input[type="password"],
+  input[type="url"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

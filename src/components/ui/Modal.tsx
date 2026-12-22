@@ -31,16 +31,20 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[95] bg-emerald-950/55 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="mobile-overlay-enter fixed inset-0 z-[95] bg-emerald-950/55 backdrop-blur-[2px]" />
         <Dialog.Content
           className={cn(
-            'fixed top-1/2 left-1/2 z-[96] flex max-h-[88dvh] w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-surface text-fg shadow-2xl outline-none',
+            // Mobile (<sm): Native Bottom Sheet with drag handle & safe-area padding
+            'mobile-sheet-enter fixed inset-x-0 bottom-0 z-[96] flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-line bg-surface text-fg shadow-2xl outline-none',
+            // Desktop (sm+): Classic centered dialog
+            'sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[88dvh] sm:w-[92vw] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border',
             MAX_W[size],
           )}
         >
-          <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+          <div className="mx-auto mt-2.5 h-1.5 w-11 shrink-0 rounded-full bg-line sm:hidden" />
+          <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5 sm:py-4">
             <div className="min-w-0">
-              <Dialog.Title className="font-serif text-xl font-semibold text-fg">
+              <Dialog.Title className="font-serif text-lg font-semibold text-fg sm:text-xl">
                 {title}
               </Dialog.Title>
               {description ? (
@@ -53,13 +57,15 @@ export function Modal({
               <button
                 type="button"
                 aria-label="Tutup dialog"
-                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-fg-muted transition hover:bg-surface-elevated hover:text-fg"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line text-fg-muted transition active:scale-95 hover:bg-surface-elevated hover:text-fg sm:rounded-lg"
               >
                 <X className="h-4 w-4" />
               </button>
             </Dialog.Close>
           </div>
-          <div className="flex-1 overflow-y-auto p-5">{children}</div>
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:p-5">
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

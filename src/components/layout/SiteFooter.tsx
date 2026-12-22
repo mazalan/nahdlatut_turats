@@ -206,7 +206,7 @@ export function SiteFooter({ settings }: { settings?: GeneralSettings }) {
       </div>
 
       {/* Bottom Legal Bar */}
-      <div className="border-t border-white/10 bg-black/20">
+      <div className="border-t border-white/10 bg-black/20 pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-5 py-4 text-[11.5px] text-parchment-50/60">
           <p>
             © {new Date().getFullYear()} {g.copyrightText}. Seluruh hak cipta dilindungi.

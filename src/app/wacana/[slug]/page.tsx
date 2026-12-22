@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, BadgeCheck, BookOpen, Star } from 'lucide-react';
+import { MobileArticleBar } from '@/components/features/MobileArticleBar';
 import { CopyCitationButton, ReadingProgressBar } from '@/components/features/ReadingActions';
 import { SocialShareBar } from '@/components/features/SocialShareBar';
 import { StickyArticleToc } from '@/components/features/StickyArticleToc';
@@ -86,13 +87,19 @@ export default async function WacanaDetailPage({ params }: PageProps) {
   return (
     <>
       <ReadingProgressBar />
+      <MobileArticleBar
+        title={article.title}
+        excerpt={article.excerpt}
+        citation={citation}
+        headings={tocHeadings}
+      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd([articleLd, breadcrumbLd]) }}
       />
 
-      <section className="hero-pattern border-b-2 border-gold-500/45 py-11 text-parchment-50">
-        <div className="mx-auto max-w-[960px] px-5">
+      <section className="hero-pattern border-b-2 border-gold-500/45 py-7 text-parchment-50 sm:py-11">
+        <div className="mx-auto max-w-[960px] px-4 sm:px-5">
           <div className="mb-3 text-xs text-parchment-50/75">
             <Link href="/" className="hover:text-gold-300">
               Beranda
@@ -147,8 +154,8 @@ export default async function WacanaDetailPage({ params }: PageProps) {
         </div>
       </section>
 
-      <main className="mx-auto grid max-w-[1320px] items-start gap-7 px-5 py-9 lg:grid-cols-[minmax(0,1fr)_310px]">
-        <article className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-9">
+      <main className="mx-auto grid max-w-[1320px] items-start gap-5 px-3 py-5 sm:gap-7 sm:px-5 sm:py-9 lg:grid-cols-[minmax(0,1fr)_310px]">
+        <article className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-9">
           <div className="relative mb-6 h-[220px] w-full overflow-hidden rounded-xl bg-surface-soft sm:h-[360px]">
             <Image
               src={article.imagePath}

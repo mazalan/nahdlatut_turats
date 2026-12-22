@@ -65,6 +65,18 @@ export const metadata: Metadata = {
   },
   description:
     'Portal digitalisasi, inventarisasi kodikologis, direktori ulama Nusantara, jaringan sanad, dan kajian turats klasik.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Nahdlatut Turats',
+  },
+  icons: {
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
   openGraph: {
     type: 'website',
     locale: 'id_ID',
