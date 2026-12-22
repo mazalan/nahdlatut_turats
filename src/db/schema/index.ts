@@ -9,3 +9,4 @@ export * from './maktabah';
 export * from './digitization';
 export * from './commerce';
 export * from './settings';
+export * from './archive';

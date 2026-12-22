@@ -233,6 +233,17 @@ export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [
     isVisible: true,
     isActive: true,
   },
+  {
+    id: 'menu-arsip',
+    parentId: 'menu-group-turats',
+    slug: 'arsip',
+    label: 'Brankas Arsip & Temuan',
+    icon: 'folder-lock',
+    routePath: '/admin/arsip',
+    sortOrder: 36,
+    isVisible: true,
+    isActive: true,
+  },
 
   // Store Group
   {
@@ -403,8 +414,26 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
     'menu-categories',
     'menu-contributors',
     'menu-agenda',
+    'menu-arsip',
   ]) {
-    rows.push({ roleId: 'role-editor', menuId: id, flags: id === 'menu-dashboard' ? viewOnly : full });
+    rows.push({
+      roleId: 'role-editor',
+      menuId: id,
+      flags:
+        id === 'menu-dashboard'
+          ? viewOnly
+          : id === 'menu-arsip'
+            ? {
+                canView: true,
+                canCreate: true,
+                canUpdate: true,
+                canDelete: false,
+                canPublish: false,
+                canVerify: true,
+                canExport: true,
+              }
+            : full,
+    });
   }
 
   // Pustakawan: dashboard + Turats
@@ -415,6 +444,7 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
     'menu-digitize',
     'menu-inventaris',
     'menu-agenda',
+    'menu-arsip',
   ]) {
     rows.push({
       roleId: 'role-pustakawan',
@@ -427,8 +457,21 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
   rows.push({ roleId: 'role-admin-store', menuId: 'menu-dashboard', flags: viewOnly });
   rows.push({ roleId: 'role-admin-store', menuId: 'menu-store-products', flags: full });
   rows.push({ roleId: 'role-admin-store', menuId: 'menu-store-orders', flags: full });
+  rows.push({
+    roleId: 'role-admin-store',
+    menuId: 'menu-arsip',
+    flags: {
+      canView: true,
+      canCreate: true,
+      canUpdate: true,
+      canDelete: false,
+      canPublish: false,
+      canVerify: false,
+      canExport: false,
+    },
+  });
 
-  // Kontributor: dashboard + posts draft only
+  // Kontributor: dashboard + posts draft + arsip pribadi (private by default)
   rows.push({ roleId: 'role-kontributor', menuId: 'menu-dashboard', flags: viewOnly });
   rows.push({
     roleId: 'role-kontributor',
@@ -438,6 +481,19 @@ export function buildDefaultPermissions(): DefaultPermissionSeed[] {
       canCreate: true,
       canUpdate: true,
       canDelete: false,
+      canPublish: false,
+      canVerify: false,
+      canExport: false,
+    },
+  });
+  rows.push({
+    roleId: 'role-kontributor',
+    menuId: 'menu-arsip',
+    flags: {
+      canView: true,
+      canCreate: true,
+      canUpdate: true,
+      canDelete: true,
       canPublish: false,
       canVerify: false,
       canExport: false,
