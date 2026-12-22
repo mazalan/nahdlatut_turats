@@ -4,6 +4,7 @@ import {
   canEditPost,
   ForbiddenError,
   hasPermission,
+  isPendingContributorApproval,
   requiresMfa,
 } from '@/lib/rbac';
 
@@ -38,5 +39,20 @@ describe('RBAC permissions & anti-IDOR guards', () => {
     expect(requiresMfa('admin')).toBe(true);
     expect(requiresMfa('editor')).toBe(true);
     expect(requiresMfa('kontributor')).toBe(false);
+  });
+});
+
+describe('isPendingContributorApproval (self sign-up gate)', () => {
+  it('treats a self-registered contributor without roleId as pending', () => {
+    expect(isPendingContributorApproval('kontributor', null)).toBe(true);
+  });
+
+  it('admits an approved contributor once roleId is linked', () => {
+    expect(isPendingContributorApproval('kontributor', 'role-kontributor')).toBe(false);
+  });
+
+  it('never locks out other roles created without roleId (CLI super admin, legacy rows)', () => {
+    expect(isPendingContributorApproval('super_admin', null)).toBe(false);
+    expect(isPendingContributorApproval('editor', null)).toBe(false);
   });
 });

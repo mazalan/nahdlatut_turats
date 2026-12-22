@@ -9,7 +9,7 @@ import {
   DEFAULT_ROLES,
 } from '@/lib/data/rbac-defaults';
 import { getSessionOrNull, type VerifiedSession } from '@/lib/dal/auth';
-import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
+import { ForbiddenError, isPendingContributorApproval, UnauthorizedError } from '@/lib/rbac';
 import {
   buildMenuTree,
   hasMenuAction,
@@ -120,6 +120,11 @@ export async function getAdminContextOrNull(): Promise<AuthenticatedAdminContext
       .from(users)
       .where(eq(users.id, session.userId))
       .limit(1);
+
+    // Self-registered contributors get no admin access until an admin approves them.
+    if (!userRow || isPendingContributorApproval(userRow.userRoleSlug, userRow.userRoleId)) {
+      return null;
+    }
 
     const [roleRow] = await db
       .select({

@@ -73,6 +73,15 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
+/**
+ * Public sign-up creates users with the DB default role `kontributor` and no `roleId`.
+ * They only gain admin access once an admin approves their contributor application,
+ * which links `roleId` (see `modules-actions.ts`). Until then they are pending.
+ */
+export function isPendingContributorApproval(role: UserRole, roleId: string | null): boolean {
+  return role === 'kontributor' && roleId === null;
+}
+
 export function requiresMfa(role: UserRole): boolean {
   return ADMIN_MFA_ROLES.has(role);
 }
