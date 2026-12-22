@@ -7,7 +7,13 @@ import { maktabahBooks, maktabahCategories, maktabahToc } from '@/db/schema';
 import { normalizeArabicSearch } from '@/lib/arabic';
 import { MAKTABAH_CATEGORIES } from '@/lib/maktabah/categories';
 import { extractShortEdition } from '@/lib/maktabah/info-parser';
-import { fetchTurathBookMetadata } from '@/lib/maktabah/mcp-client';
+import { verifyImportAgainstUpstream } from '@/lib/maktabah/import-verification';
+import {
+  discoverTurathBooks,
+  fetchTurathBookMetadata,
+  searchShamelaBooks,
+  type TurathBookMetadata,
+} from '@/lib/maktabah/mcp-client';
 import { assignTocParents } from '@/lib/maktabah/toc-tree';
 
 const importBookSchema = z.object({
@@ -51,12 +57,34 @@ export async function POST(request: Request): Promise<NextResponse> {
       }
     }
 
-    // 2. Fetch full Turath metadata & Fihris/TOC BEFORE inserting so totalPages/edition are accurate!
-    const turathMeta = parsed.data.turathBookId
-      ? await fetchTurathBookMetadata(parsed.data.turathBookId)
-      : null;
+    // 2. Never trust client metadata: re-derive title/author/pages/category and verify
+    //    every submitted upstream ID against Turath/Shamela before publishing anything.
+    const turathMetaCache = new Map<number, Promise<TurathBookMetadata | null>>();
+    const loadTurathMeta = (turathBookId: number): Promise<TurathBookMetadata | null> => {
+      const cached = turathMetaCache.get(turathBookId);
+      if (cached) return cached;
+      const pending = fetchTurathBookMetadata(turathBookId);
+      turathMetaCache.set(turathBookId, pending);
+      return pending;
+    };
 
-    const effectiveCatId = turathMeta?.catId ?? parsed.data.shamelaCategoryId ?? 39;
+    const verified = await verifyImportAgainstUpstream(parsed.data, {
+      discoverTurath: (q) => discoverTurathBooks(q, 24),
+      searchShamela: (q) => searchShamelaBooks(q),
+      getTurathTitle: async (turathBookId) => (await loadTurathMeta(turathBookId))?.name ?? null,
+    });
+
+    if (!verified) {
+      return NextResponse.json(
+        { error: 'Kitab tidak dapat diverifikasi pada sumber Turath/Shamela.' },
+        { status: 422 },
+      );
+    }
+
+    // 3. Fetch full Turath metadata & Fihris/TOC BEFORE inserting so totalPages/edition are accurate!
+    const turathMeta = verified.turathBookId ? await loadTurathMeta(verified.turathBookId) : null;
+
+    const effectiveCatId = turathMeta?.catId ?? verified.shamelaCategoryId ?? 39;
     const catSeed =
       MAKTABAH_CATEGORIES.find((c) => c.shamelaCategoryId === effectiveCatId) ??
       MAKTABAH_CATEGORIES.find((c) => c.shamelaCategoryId === 39) ??
@@ -80,13 +108,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       .onConflictDoNothing();
 
     const id = `book-${randomUUID()}`;
-    const extRef = parsed.data.shamelaBookId
-      ? `s-${parsed.data.shamelaBookId}`
-      : `t-${parsed.data.turathBookId}`;
+    const extRef = verified.shamelaBookId
+      ? `s-${verified.shamelaBookId}`
+      : `t-${verified.turathBookId}`;
     const slug = `kitab-${extRef}`;
 
     const totalPages = Math.max(
-      parsed.data.totalPages ?? 1,
+      verified.totalPages ?? 1,
       turathMeta?.maxHeadingPage ?? 1,
     );
 
@@ -95,15 +123,15 @@ export async function POST(request: Request): Promise<NextResponse> {
     await db.insert(maktabahBooks).values({
       id,
       slug,
-      shamelaBookId: parsed.data.shamelaBookId ?? null,
-      turathBookId: parsed.data.turathBookId ?? null,
+      shamelaBookId: verified.shamelaBookId,
+      turathBookId: verified.turathBookId,
       turathAuthorId: turathMeta?.authorId ?? null,
       categoryId: catSeed.id,
-      titleAr: parsed.data.titleAr,
-      titleLatin: parsed.data.titleAr,
-      arabicNormalized: normalizeArabicSearch(parsed.data.titleAr),
-      authorNameAr: parsed.data.authorNameAr,
-      authorNameLatin: parsed.data.authorNameAr,
+      titleAr: verified.titleAr,
+      titleLatin: verified.titleAr,
+      arabicNormalized: normalizeArabicSearch(verified.titleAr),
+      authorNameAr: verified.authorNameAr,
+      authorNameLatin: verified.authorNameAr,
       editionInfo: shortEdition,
       bookInfoAr: turathMeta?.info ?? null,
       totalPages,
@@ -141,13 +169,10 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     return NextResponse.json({ bookId: id, slug, reused: false, totalPages }, { status: 201 });
   } catch (err: unknown) {
+    // Log internally; never leak driver/SQL error text to anonymous callers.
+    console.error('[maktabah/import] failed', err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Gagal mendaftarkan kitab. Pastikan PostgreSQL lokal aktif & sudah dimigrasi.',
-      },
+      { error: 'Gagal mendaftarkan kitab. Silakan coba beberapa saat lagi.' },
       { status: 503 },
     );
   }
