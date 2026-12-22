@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   categories,
@@ -14,7 +14,8 @@ import {
   postTags,
   tags,
 } from '@/db/schema';
-import { getExistingTagsBySlugs, type CategoryOption } from '@/lib/dal/cms';
+import { type CategoryOption } from '@/lib/dal/cms';
+import { resolvePublishedAt } from '@/lib/editorial/publication';
 import {
   hasMenuPermission,
   requireMenuPermission,
@@ -91,19 +92,18 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
       parsed.data.scheduledAt && parsed.data.scheduledAt.length > 0
         ? new Date(parsed.data.scheduledAt)
         : null;
-    const publishedAt =
-      parsed.data.status === 'published'
-        ? new Date()
-        : parsed.data.status === 'scheduled' && scheduledDate
-          ? scheduledDate
-          : null;
-
     const postId = parsed.data.id ?? `post-${randomUUID()}`;
     const bodyJson = parsed.data.bodyJson ?? null;
 
+    let previous: { status: PostStatus; publishedAt: Date | null; slug: string } | null = null;
     if (isUpdate && parsed.data.id) {
       const [existingPost] = await db
-        .select({ authorId: posts.authorId, status: posts.status })
+        .select({
+          authorId: posts.authorId,
+          status: posts.status,
+          publishedAt: posts.publishedAt,
+          slug: posts.slug,
+        })
         .from(posts)
         .where(eq(posts.id, parsed.data.id))
         .limit(1);
@@ -111,15 +111,59 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
         return { ok: false, message: 'Artikel tidak ditemukan.' };
       }
       await assertCanMutatePost(actor, existingPost);
+      previous = existingPost;
+    }
 
-      await db
-        .update(posts)
-        .set({
+    const publishedAt = resolvePublishedAt({
+      nextStatus: parsed.data.status,
+      scheduledDate,
+      previous,
+      now: new Date(),
+    });
+
+    const uniqueCategoryIds = Array.from(
+      new Set([parsed.data.categoryId, ...(parsed.data.categoryIds ?? [])]),
+    );
+    const normalizedTags = parsed.data.tagNames
+      .map((name) => ({ name: name.trim(), slug: slugifyTitle(name) }))
+      .filter((t) => t.slug.length > 0);
+    const uniqueSlugs = Array.from(new Set(normalizedTags.map((t) => t.slug)));
+
+    // Post, categories, tags and revision are written atomically: a failure leaves the
+    // previous version fully intact instead of a half-saved article.
+    await db.transaction(async (tx) => {
+      if (previous && parsed.data.id) {
+        await tx
+          .update(posts)
+          .set({
+            slug: parsed.data.slug,
+            title: parsed.data.title,
+            categoryId: parsed.data.categoryId,
+            postFormat: parsed.data.postFormat,
+            meta: parsed.data.meta ?? {},
+            excerpt: parsed.data.excerpt,
+            bodyHtml: safeHtml,
+            bodyJson,
+            coverKey: parsed.data.coverKey,
+            status: parsed.data.status,
+            isFeatured: parsed.data.isFeatured,
+            scheduledAt: scheduledDate,
+            publishedAt,
+            seoTitle: parsed.data.seoTitle ?? null,
+            seoDescription: parsed.data.seoDescription ?? null,
+            canonicalUrl: parsed.data.canonicalUrl,
+            updatedAt: new Date(),
+          })
+          .where(eq(posts.id, parsed.data.id));
+      } else {
+        await tx.insert(posts).values({
+          id: postId,
           slug: parsed.data.slug,
           title: parsed.data.title,
           categoryId: parsed.data.categoryId,
           postFormat: parsed.data.postFormat,
           meta: parsed.data.meta ?? {},
+          authorId: actor.userId,
           excerpt: parsed.data.excerpt,
           bodyHtml: safeHtml,
           bodyJson,
@@ -131,103 +175,81 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
           seoTitle: parsed.data.seoTitle ?? null,
           seoDescription: parsed.data.seoDescription ?? null,
           canonicalUrl: parsed.data.canonicalUrl,
-          updatedAt: new Date(),
-        })
-        .where(eq(posts.id, parsed.data.id));
-    } else {
-      await db.insert(posts).values({
-        id: postId,
-        slug: parsed.data.slug,
+        });
+      }
+
+      // Sync multi-categories (post_categories junction table).
+      await tx.delete(postCategories).where(eq(postCategories.postId, postId));
+      if (uniqueCategoryIds.length > 0) {
+        await tx
+          .insert(postCategories)
+          .values(
+            uniqueCategoryIds.map((catId) => ({
+              id: `pc-${randomUUID()}`,
+              postId,
+              categoryId: catId,
+              isPrimary: catId === parsed.data.categoryId,
+            })),
+          )
+          .onConflictDoNothing();
+      }
+
+      // Sync tags in batches (no per-tag round trips). Missing tags are inserted with
+      // ON CONFLICT DO NOTHING and then re-read, so a tag created concurrently by another
+      // request resolves to its real id instead of a never-inserted one.
+      await tx.delete(postTags).where(eq(postTags.postId, postId));
+      if (uniqueSlugs.length > 0) {
+        const nameBySlug = new Map<string, string>();
+        for (const tag of normalizedTags) {
+          if (!nameBySlug.has(tag.slug)) nameBySlug.set(tag.slug, tag.name);
+        }
+
+        const existingTags = await tx
+          .select({ id: tags.id, slug: tags.slug })
+          .from(tags)
+          .where(inArray(tags.slug, uniqueSlugs));
+        const existingSlugs = new Set(existingTags.map((t) => t.slug));
+        const missingSlugs = uniqueSlugs.filter((slug) => !existingSlugs.has(slug));
+
+        let resolvedTags = existingTags;
+        if (missingSlugs.length > 0) {
+          await tx
+            .insert(tags)
+            .values(
+              missingSlugs.map((slug) => ({
+                id: `tag-${randomUUID()}`,
+                slug,
+                name: nameBySlug.get(slug) ?? slug,
+              })),
+            )
+            .onConflictDoNothing();
+          resolvedTags = await tx
+            .select({ id: tags.id, slug: tags.slug })
+            .from(tags)
+            .where(inArray(tags.slug, uniqueSlugs));
+        }
+
+        const tagIdBySlug = new Map(resolvedTags.map((t) => [t.slug, t.id]));
+        const tagRowsToInsert = uniqueSlugs
+          .map((slug) => tagIdBySlug.get(slug))
+          .filter((tagId): tagId is string => Boolean(tagId))
+          .map((tagId) => ({ id: `pt-${randomUUID()}`, postId, tagId }));
+
+        if (tagRowsToInsert.length > 0) {
+          await tx.insert(postTags).values(tagRowsToInsert).onConflictDoNothing();
+        }
+      }
+
+      // Always append revision history snapshot.
+      await tx.insert(postRevisions).values({
+        id: `rev-${randomUUID()}`,
+        postId,
+        editorId: actor.userId,
         title: parsed.data.title,
-        categoryId: parsed.data.categoryId,
-        postFormat: parsed.data.postFormat,
-        meta: parsed.data.meta ?? {},
-        authorId: actor.userId,
-        excerpt: parsed.data.excerpt,
         bodyHtml: safeHtml,
         bodyJson,
-        coverKey: parsed.data.coverKey,
-        status: parsed.data.status,
-        isFeatured: parsed.data.isFeatured,
-        scheduledAt: scheduledDate,
-        publishedAt,
-        seoTitle: parsed.data.seoTitle ?? null,
-        seoDescription: parsed.data.seoDescription ?? null,
-        canonicalUrl: parsed.data.canonicalUrl,
+        revisionNote: parsed.data.revisionNote || (isUpdate ? 'Suntingan' : 'Draf awal'),
       });
-    }
-
-    // Sync multi-categories (post_categories junction table)
-    const uniqueCategoryIds = Array.from(
-      new Set([parsed.data.categoryId, ...(parsed.data.categoryIds ?? [])]),
-    );
-    await db
-      .delete(postCategories)
-      .where(eq(postCategories.postId, postId))
-      .catch(() => undefined);
-    if (uniqueCategoryIds.length > 0) {
-      await db
-        .insert(postCategories)
-        .values(
-          uniqueCategoryIds.map((catId) => ({
-            id: `pc-${randomUUID()}`,
-            postId,
-            categoryId: catId,
-            isPrimary: catId === parsed.data.categoryId,
-          })),
-        )
-        .onConflictDoNothing()
-        .catch(() => undefined);
-    }
-
-    // Sync tags cleanly without N+1 selects.
-    await db.delete(postTags).where(eq(postTags.postId, postId));
-    const normalizedTags = parsed.data.tagNames
-      .map((name) => ({ name: name.trim(), slug: slugifyTitle(name) }))
-      .filter((t) => t.slug.length > 0);
-    const uniqueSlugs = Array.from(new Set(normalizedTags.map((t) => t.slug)));
-
-    if (uniqueSlugs.length > 0) {
-      const existing = await getExistingTagsBySlugs(uniqueSlugs);
-      const existingMap = new Map(existing.map((e) => [e.slug, e.id]));
-
-      const missing = normalizedTags.filter(
-        (t, idx, arr) =>
-          !existingMap.has(t.slug) && arr.findIndex((x) => x.slug === t.slug) === idx,
-      );
-
-      for (const item of missing) {
-        const tagId = `tag-${randomUUID()}`;
-        await db
-          .insert(tags)
-          .values({ id: tagId, slug: item.slug, name: item.name })
-          .onConflictDoNothing();
-        existingMap.set(item.slug, tagId);
-      }
-
-      const tagRowsToInsert = uniqueSlugs
-        .map((slug) => existingMap.get(slug))
-        .filter((tagId): tagId is string => Boolean(tagId))
-        .map((tagId) => ({
-          id: `pt-${randomUUID()}`,
-          postId,
-          tagId,
-        }));
-
-      if (tagRowsToInsert.length > 0) {
-        await db.insert(postTags).values(tagRowsToInsert).onConflictDoNothing();
-      }
-    }
-
-    // Always append revision history snapshot.
-    await db.insert(postRevisions).values({
-      id: `rev-${randomUUID()}`,
-      postId,
-      editorId: actor.userId,
-      title: parsed.data.title,
-      bodyHtml: safeHtml,
-      bodyJson,
-      revisionNote: parsed.data.revisionNote || (isUpdate ? 'Suntingan' : 'Draf awal'),
     });
 
     await writeAuditLog({
@@ -241,6 +263,9 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
     revalidatePath('/admin/posts');
     revalidatePath('/wacana');
     revalidatePath(`/wacana/${parsed.data.slug}`);
+    if (previous && previous.slug !== parsed.data.slug) {
+      revalidatePath(`/wacana/${previous.slug}`);
+    }
 
     return {
       ok: true,

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   categories,
@@ -718,12 +718,4 @@ export async function getPublicPageBySlug(slug: string): Promise<PublicStaticPag
   } catch {
     return null;
   }
-}
-
-export async function getExistingTagsBySlugs(slugs: string[]): Promise<{ id: string; slug: string }[]> {
-  if (slugs.length === 0) return [];
-  return db
-    .select({ id: tags.id, slug: tags.slug })
-    .from(tags)
-    .where(inArray(tags.slug, slugs));
 }
