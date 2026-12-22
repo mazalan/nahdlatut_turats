@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { cache } from 'react';
-import { and, asc, count, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { adminMenus, auditLogs, roleMenuPermissions, roles, users } from '@/db/schema';
 import {
@@ -138,7 +138,7 @@ export const getAdminContextOrNull = cache(async (): Promise<AuthenticatedAdminC
         roles,
         or(
           and(isNotNull(users.roleId), eq(roles.id, users.roleId)),
-          and(isNull(users.roleId), eq(roles.slug, users.role)),
+          and(isNull(users.roleId), eq(roles.slug, sql`${users.role}::text`)),
         ),
       )
       .where(eq(users.id, session.userId))
@@ -162,7 +162,8 @@ export const getAdminContextOrNull = cache(async (): Promise<AuthenticatedAdminC
         now: new Date(),
       }),
     };
-  } catch {
+  } catch (err: unknown) {
+    console.error('[rbac] getAdminContextOrNull failed:', err);
     return null;
   }
 });
@@ -241,7 +242,8 @@ export async function countTotalUsers(): Promise<number | null> {
   try {
     const [row] = await db.select({ total: count() }).from(users);
     return Number(row?.total ?? 0);
-  } catch {
+  } catch (err: unknown) {
+    console.error('[rbac] countTotalUsers failed:', err);
     return null;
   }
 }
