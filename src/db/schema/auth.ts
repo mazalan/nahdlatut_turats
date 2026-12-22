@@ -27,6 +27,7 @@ export const userRoleEnum = pgEnum('user_role', [
   'pustakawan',
   'admin_store',
   'kontributor',
+  'pembaca',
 ]);
 
 export const users = pgTable(
@@ -45,7 +46,7 @@ export const users = pgTable(
     expertise: jsonb('expertise').$type<string[]>().notNull().default([]),
     socialLinks: jsonb('social_links').$type<AuthorSocialLinks>().notNull().default({}),
     isVerifiedAuthor: boolean('is_verified_author').notNull().default(false),
-    role: userRoleEnum('role').notNull().default('kontributor'),
+    role: userRoleEnum('role').notNull().default('pembaca'),
     roleId: text('role_id').references(() => roles.id, { onDelete: 'set null' }),
     twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
     isActive: boolean('is_active').notNull().default(true),

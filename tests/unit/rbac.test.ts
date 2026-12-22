@@ -6,6 +6,7 @@ import {
   ForbiddenError,
   hasPermission,
   isPendingContributorApproval,
+  isReaderOnlyRole,
   requiresMfa,
 } from '@/lib/rbac';
 
@@ -49,6 +50,15 @@ describe('RBAC permissions & anti-IDOR guards', () => {
         canEditAnyPost: true,
       }),
     ).toBe(true);
+  });
+
+  it('prevents pembaca (general reader) from holding any staff/admin permission', () => {
+    expect(isReaderOnlyRole('pembaca')).toBe(true);
+    expect(isReaderOnlyRole('kontributor')).toBe(false);
+    expect(hasPermission('pembaca', 'post:create_draft')).toBe(false);
+    expect(hasPermission('pembaca', 'user:manage')).toBe(false);
+    expect(hasPermission('pembaca', 'manuscript:verify')).toBe(false);
+    expect(requiresMfa('pembaca')).toBe(false);
   });
 
   it('requires MFA for privileged editorial/admin roles', () => {

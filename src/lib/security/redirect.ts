@@ -1,4 +1,12 @@
-const ALLOWED_NEXT_PREFIXES = ['/admin', '/kontributor'] as const;
+const ALLOWED_NEXT_PREFIXES = [
+  '/admin',
+  '/kontributor',
+  '/kitab',
+  '/kitab-nusantara',
+  '/wacana',
+  '/ulama',
+  '/pustaka',
+] as const;
 
 /**
  * Validates post-login redirect target strictly against same-origin allow-listed

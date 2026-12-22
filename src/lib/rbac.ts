@@ -4,7 +4,8 @@ export type UserRole =
   | 'editor'
   | 'pustakawan'
   | 'admin_store'
-  | 'kontributor';
+  | 'kontributor'
+  | 'pembaca';
 
 export type Permission =
   | 'user:manage'
@@ -61,6 +62,7 @@ const ROLE_PERMISSIONS: Readonly<Record<UserRole, readonly Permission[]>> = {
   pustakawan: ['ulama:manage', 'manuscript:manage', 'manuscript:verify'],
   admin_store: ['store:manage', 'order:update'],
   kontributor: ['post:create_draft', 'post:edit_own'],
+  pembaca: [],
 };
 
 /**
@@ -86,10 +88,14 @@ export function hasPermission(role: UserRole, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
+export function isReaderOnlyRole(role: UserRole): boolean {
+  return role === 'pembaca';
+}
+
 /**
- * Public sign-up creates users with the DB default role `kontributor` and no `roleId`.
- * They only gain admin access once an admin approves their contributor application,
- * which links `roleId` (see `modules-actions.ts`). Until then they are pending.
+ * Legacy self-registered contributors with no linked `roleId` remain pending
+ * until an admin approves their contributor application.
+ * General reader accounts (`pembaca`) never enter `/admin` either.
  */
 export function isPendingContributorApproval(role: UserRole, roleId: string | null): boolean {
   return role === 'kontributor' && roleId === null;

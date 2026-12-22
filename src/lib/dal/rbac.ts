@@ -75,6 +75,7 @@ const DEFAULT_LEVEL_BY_SLUG: Readonly<Record<string, number>> = {
   pustakawan: 55,
   admin_store: 50,
   kontributor: 20,
+  pembaca: 10,
 };
 
 function buildFallbackRbacData(
@@ -144,16 +145,21 @@ export const getAdminContextOrNull = cache(async (): Promise<AuthenticatedAdminC
       .where(eq(users.id, session.userId))
       .limit(1);
 
-    // Self-registered contributors get no admin access until an admin approves them.
+    // Self-registered contributors (without roleId) and general readers (`pembaca` / Lv. < 20)
+    // never enter `/admin`.
     if (!row || isPendingContributorApproval(row.userRoleSlug, row.userRoleId)) {
       return null;
     }
     const roleRow = row.roleId === null ? undefined : row;
+    const resolvedLevel = roleRow?.roleLevel ?? (DEFAULT_LEVEL_BY_SLUG[session.role] ?? 10);
+    if (session.role === 'pembaca' || resolvedLevel < 20) {
+      return null;
+    }
 
     return {
       ...session,
       roleId: roleRow?.roleId ?? null,
-      roleLevel: roleRow?.roleLevel ?? (DEFAULT_LEVEL_BY_SLUG[session.role] ?? 10),
+      roleLevel: resolvedLevel,
       roleName: roleRow?.roleName ?? session.role,
       mfa: evaluateMfaStatus({
         role: session.role,

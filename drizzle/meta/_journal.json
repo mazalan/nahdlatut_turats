@@ -113,6 +113,20 @@
       "when": 1797942000000,
       "tag": "0015_internal_archive_drive",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797954000000,
+      "tag": "0016_add_pembaca_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797954001000,
+      "tag": "0017_pembaca_default_role",
+      "breakpoints": true
     }
   ]
 }

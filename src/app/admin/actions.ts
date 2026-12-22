@@ -354,9 +354,10 @@ export async function updateAdminUserAction(raw: unknown): Promise<ActionResult>
       nextRole.slug === 'editor' ||
       nextRole.slug === 'pustakawan' ||
       nextRole.slug === 'admin_store' ||
-      nextRole.slug === 'kontributor'
+      nextRole.slug === 'kontributor' ||
+      nextRole.slug === 'pembaca'
         ? nextRole.slug
-        : 'kontributor';
+        : 'pembaca';
 
     // Deactivation or a role change ends every existing session, so no session minted
     // under the old privileges outlives the change (including Better Auth's own endpoints,

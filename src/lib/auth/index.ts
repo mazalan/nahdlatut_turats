@@ -44,6 +44,13 @@ function parseCsvEnv(name: string): string[] | undefined {
 }
 
 const configuredBaseUrl = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL;
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() ?? '';
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
+
+/** Safe server-only check (never exposes client secret to browser bundles). */
+export function isGoogleOAuthConfigured(): boolean {
+  return googleClientId.length > 0 && googleClientSecret.length > 0;
+}
 
 export const auth = betterAuth({
   appName: 'Nahdlatut Turats',
@@ -63,6 +70,23 @@ export const auth = betterAuth({
     minPasswordLength: 10,
     maxPasswordLength: 128,
   },
+  ...(isGoogleOAuthConfigured()
+    ? {
+        socialProviders: {
+          google: {
+            clientId: googleClientId,
+            clientSecret: googleClientSecret,
+            prompt: 'select_account' as const,
+          },
+        },
+        account: {
+          accountLinking: {
+            enabled: true,
+            trustedProviders: ['google'],
+          },
+        },
+      }
+    : {}),
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // rotate daily

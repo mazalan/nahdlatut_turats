@@ -235,7 +235,9 @@ export async function getPublicAuthorProfile(slug: string): Promise<PublicAuthor
           matched.bio ||
           `${matched.name} adalah kontributor dan peneliti khazanah keilmuan Islam Nusantara di platform Nahdlatut Turats.`,
         portraitUrl: matched.avatarKey || matched.image || '/images/portrait-ulama-1.jpg',
-        isVerified: matched.isVerifiedAuthor || matched.role !== 'kontributor',
+        isVerified:
+          matched.isVerifiedAuthor ||
+          (matched.role !== 'kontributor' && matched.role !== 'pembaca'),
         expertise:
           Array.isArray(matched.expertise) && matched.expertise.length > 0
             ? matched.expertise

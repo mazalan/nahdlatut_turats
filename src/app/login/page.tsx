@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { LoginClient } from '@/components/features/LoginClient';
 import { AppearanceControl } from '@/components/ui/AppearanceControl';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { isGoogleOAuthConfigured } from '@/lib/auth';
 import { countTotalUsers } from '@/lib/dal/rbac';
 import { sanitizeNextPath } from '@/lib/security/redirect';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Masuk & Verifikasi 2FA',
+  title: 'Masuk & Daftar Akun',
   robots: { index: false, follow: false },
 };
 
@@ -20,6 +21,7 @@ export default async function LoginPage({
 }) {
   const [sp, totalUsers] = await Promise.all([searchParams, countTotalUsers()]);
   const safeNext = sanitizeNextPath(sp.next, '/admin');
+  const googleEnabled = isGoogleOAuthConfigured();
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-canvas lg:grid lg:grid-cols-[1.05fr_1fr]">
@@ -85,7 +87,11 @@ export default async function LoginPage({
 
       {/* Mobile bottom-sheet style overlap card / Desktop centered card */}
       <section className="relative z-10 -mt-6 flex flex-1 flex-col items-center justify-start rounded-t-3xl bg-canvas px-4 pt-5 pb-[max(24px,env(safe-area-inset-bottom))] sm:px-6 lg:mt-0 lg:justify-center lg:rounded-none lg:p-8">
-        <LoginClient nextPath={safeNext} showSetupHint={totalUsers === 0} />
+        <LoginClient
+          nextPath={safeNext}
+          showSetupHint={totalUsers === 0}
+          googleEnabled={googleEnabled}
+        />
 
         {/* Subtle security badges below card on mobile */}
         <div className="mt-5 flex flex-wrap justify-center gap-2 text-[11px] text-fg-muted lg:hidden">

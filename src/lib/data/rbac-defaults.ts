@@ -49,6 +49,14 @@ export const DEFAULT_ROLES: readonly RoleRecord[] = [
     description: 'Kirim & kelola draf pribadi tanpa izin publikasi langsung.',
     isSystem: true,
   },
+  {
+    id: 'role-pembaca',
+    slug: 'pembaca',
+    name: 'Pembaca / Anggota Umum',
+    level: 10,
+    description: 'Akun umum untuk bookmark, stabilo, favorit, rak unduhan offline, dan catatan baca kitab.',
+    isSystem: true,
+  },
 ];
 
 export const DEFAULT_ADMIN_MENUS: readonly AdminMenuRecord[] = [

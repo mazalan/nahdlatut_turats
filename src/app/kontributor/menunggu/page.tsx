@@ -19,6 +19,7 @@ export default async function ContributorPendingPage() {
   const [session, adminCtx] = await Promise.all([getSessionOrNull(), getAdminContextOrNull()]);
   if (!session) redirect('/login?next=/admin');
   if (adminCtx) redirect('/admin');
+  if (session.role === 'pembaca') redirect('/kitab');
 
   return <AdminPendingApproval userName={session.name} />;
 }
