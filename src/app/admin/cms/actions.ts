@@ -15,8 +15,13 @@ import {
   tags,
 } from '@/db/schema';
 import { getExistingTagsBySlugs, type CategoryOption } from '@/lib/dal/cms';
-import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
-import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
+import {
+  hasMenuPermission,
+  requireMenuPermission,
+  writeAuditLog,
+  type AuthenticatedAdminContext,
+} from '@/lib/dal/rbac';
+import { canMutatePost, ForbiddenError, UnauthorizedError, type PostStatus } from '@/lib/rbac';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { deleteR2Object } from '@/lib/storage/r2';
 import {
@@ -43,6 +48,28 @@ function mapError(err: unknown): CmsActionResult {
     ok: false,
     message: err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan data.',
   };
+}
+
+/**
+ * Anti-IDOR: a menu-level `update`/`delete` right is not enough to touch someone else's
+ * post. Editing any post requires the publish right on the posts menu.
+ */
+async function assertCanMutatePost(
+  actor: AuthenticatedAdminContext,
+  post: { authorId: string; status: PostStatus },
+): Promise<void> {
+  const canEditAnyPost = await hasMenuPermission(actor, 'posts', 'publish');
+  const allowed = canMutatePost({
+    actorUserId: actor.userId,
+    postAuthorId: post.authorId,
+    postStatus: post.status,
+    canEditAnyPost,
+  });
+  if (!allowed) {
+    throw new ForbiddenError(
+      'Anda hanya dapat mengubah artikel milik sendiri yang masih berstatus draf, review, atau revisi.',
+    );
+  }
 }
 
 export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
@@ -75,6 +102,16 @@ export async function savePostAction(raw: unknown): Promise<CmsActionResult> {
     const bodyJson = parsed.data.bodyJson ?? null;
 
     if (isUpdate && parsed.data.id) {
+      const [existingPost] = await db
+        .select({ authorId: posts.authorId, status: posts.status })
+        .from(posts)
+        .where(eq(posts.id, parsed.data.id))
+        .limit(1);
+      if (!existingPost) {
+        return { ok: false, message: 'Artikel tidak ditemukan.' };
+      }
+      await assertCanMutatePost(actor, existingPost);
+
       await db
         .update(posts)
         .set({
@@ -219,12 +256,19 @@ export async function deletePostAction(postId: string): Promise<CmsActionResult>
   try {
     const actor = await requireMenuPermission('posts', 'delete');
     const [existing] = await db
-      .select({ id: posts.id, slug: posts.slug, title: posts.title })
+      .select({
+        id: posts.id,
+        slug: posts.slug,
+        title: posts.title,
+        authorId: posts.authorId,
+        status: posts.status,
+      })
       .from(posts)
       .where(eq(posts.id, postId))
       .limit(1);
 
     if (!existing) return { ok: false, message: 'Artikel tidak ditemukan.' };
+    await assertCanMutatePost(actor, existing);
 
     await db.delete(posts).where(eq(posts.id, existing.id));
     await writeAuditLog({

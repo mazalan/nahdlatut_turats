@@ -194,7 +194,15 @@ export async function getAdminCategories(): Promise<{
   }
 }
 
-export async function getAdminPosts(limit = 50): Promise<{
+/** Restricts admin post queries to one author when the viewer lacks "edit any post" rights. */
+export interface AdminPostScope {
+  authorId?: string;
+}
+
+export async function getAdminPosts(
+  limit = 50,
+  scope: AdminPostScope = {},
+): Promise<{
   source: 'database' | 'fallback';
   posts: AdminPostListItem[];
 }> {
@@ -217,6 +225,7 @@ export async function getAdminPosts(limit = 50): Promise<{
       .innerJoin(categories, eq(posts.categoryId, categories.id))
       .innerJoin(users, eq(posts.authorId, users.id))
       .leftJoin(postTags, eq(posts.id, postTags.postId))
+      .where(scope.authorId ? eq(posts.authorId, scope.authorId) : undefined)
       .groupBy(posts.id, categories.name, categories.type, users.name)
       .orderBy(desc(posts.updatedAt))
       .limit(limit);
@@ -261,7 +270,10 @@ export async function getAdminPosts(limit = 50): Promise<{
   }
 }
 
-export async function getAdminPostById(id: string): Promise<AdminPostDetail | null> {
+export async function getAdminPostById(
+  id: string,
+  scope: AdminPostScope = {},
+): Promise<AdminPostDetail | null> {
   try {
     const [row] = await db
       .select({
@@ -283,7 +295,11 @@ export async function getAdminPostById(id: string): Promise<AdminPostDetail | nu
         canonicalUrl: posts.canonicalUrl,
       })
       .from(posts)
-      .where(eq(posts.id, id))
+      .where(
+        scope.authorId
+          ? and(eq(posts.id, id), eq(posts.authorId, scope.authorId))
+          : eq(posts.id, id),
+      )
       .limit(1);
 
     if (!row) return null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertPermission,
-  canEditPost,
+  canMutatePost,
   ForbiddenError,
   hasPermission,
   isPendingContributorApproval,
@@ -28,10 +28,26 @@ describe('RBAC permissions & anti-IDOR guards', () => {
     expect(hasPermission('pustakawan', 'store:manage')).toBe(false);
   });
 
-  it('enforces post ownership for kontributor (anti-IDOR)', () => {
-    expect(canEditPost('kontributor', 'user-1', 'user-1')).toBe(true);
-    expect(canEditPost('kontributor', 'user-1', 'user-2')).toBe(false);
-    expect(canEditPost('editor', 'editor-1', 'user-2')).toBe(true);
+  it('enforces post ownership for authors without editorial rights (anti-IDOR)', () => {
+    const own = { actorUserId: 'user-1', postAuthorId: 'user-1', canEditAnyPost: false };
+    expect(canMutatePost({ ...own, postStatus: 'draft' })).toBe(true);
+    expect(canMutatePost({ ...own, postStatus: 'revision' })).toBe(true);
+    expect(canMutatePost({ ...own, postStatus: 'published' })).toBe(false);
+    expect(canMutatePost({ ...own, postStatus: 'scheduled' })).toBe(false);
+    expect(
+      canMutatePost({ ...own, postAuthorId: 'user-2', postStatus: 'draft' }),
+    ).toBe(false);
+  });
+
+  it('lets editorial roles change any post regardless of owner or status', () => {
+    expect(
+      canMutatePost({
+        actorUserId: 'editor-1',
+        postAuthorId: 'user-2',
+        postStatus: 'published',
+        canEditAnyPost: true,
+      }),
+    ).toBe(true);
   });
 
   it('requires MFA for privileged editorial/admin roles', () => {

@@ -161,9 +161,25 @@ export async function requireMenuPermission(
     throw new UnauthorizedError();
   }
 
+  if (!(await hasMenuPermission(ctx, menuSlug, action))) {
+    throw new ForbiddenError(`Akses ditolak untuk menu "${menuSlug}" (${action})`);
+  }
+
+  return ctx;
+}
+
+/**
+ * Non-throwing check of one menu action for an already-resolved admin context
+ * (e.g. deciding "edit any post" after `requireMenuPermission` admitted the actor).
+ */
+export async function hasMenuPermission(
+  ctx: AuthenticatedAdminContext,
+  menuSlug: string,
+  action: MenuAction,
+): Promise<boolean> {
   // Super Admin (level 100) always has full access as fail-safe against self-lockout.
   if (ctx.roleLevel >= 100 || ctx.role === 'super_admin') {
-    return ctx;
+    return true;
   }
 
   const [permRow] = await db
@@ -187,11 +203,7 @@ export async function requireMenuPermission(
     )
     .limit(1);
 
-  if (!hasMenuAction(permRow, action)) {
-    throw new ForbiddenError(`Akses ditolak untuk menu "${menuSlug}" (${action})`);
-  }
-
-  return ctx;
+  return hasMenuAction(permRow, action);
 }
 
 /**

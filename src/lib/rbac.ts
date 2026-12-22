@@ -86,15 +86,31 @@ export function requiresMfa(role: UserRole): boolean {
   return ADMIN_MFA_ROLES.has(role);
 }
 
-export function canEditPost(
-  role: UserRole,
-  actorUserId: string,
-  postAuthorId: string,
-): boolean {
-  if (hasPermission(role, 'post:edit_any')) {
+export type PostStatus = 'draft' | 'review' | 'revision' | 'scheduled' | 'published';
+
+/** Statuses in which an author may still change their own post without editorial rights. */
+const OWNER_EDITABLE_POST_STATUSES: ReadonlySet<PostStatus> = new Set<PostStatus>([
+  'draft',
+  'review',
+  'revision',
+]);
+
+/**
+ * Ownership policy for updating or deleting an existing post (anti-IDOR).
+ * `canEditAnyPost` comes from the dynamic RBAC matrix (publish right on the posts menu).
+ */
+export function canMutatePost(input: {
+  actorUserId: string;
+  postAuthorId: string;
+  postStatus: PostStatus;
+  canEditAnyPost: boolean;
+}): boolean {
+  if (input.canEditAnyPost) {
     return true;
   }
-  return hasPermission(role, 'post:edit_own') && actorUserId === postAuthorId;
+  return (
+    input.actorUserId === input.postAuthorId && OWNER_EDITABLE_POST_STATUSES.has(input.postStatus)
+  );
 }
 
 export class ForbiddenError extends Error {

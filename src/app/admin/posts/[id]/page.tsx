@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { PostEditorClient } from '@/components/features/PostEditorClient';
 import { getAdminCategories, getAdminPostById } from '@/lib/dal/cms';
-import { checkMenuPageAccess } from '@/lib/dal/rbac';
+import { checkMenuPageAccess, hasMenuPermission } from '@/lib/dal/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +17,12 @@ export default async function EditAdminPostPage({ params }: PageProps) {
   if (access.status === 'forbidden') {
     return <AdminAccessDenied menuLabel="Artikel & Wacana" roleName={access.ctx.roleName} />;
   }
-  const [{ categories }, post] = await Promise.all([getAdminCategories(), getAdminPostById(id)]);
+  const canEditAnyPost = await hasMenuPermission(access.ctx, 'posts', 'publish');
+  const scope = canEditAnyPost ? {} : { authorId: access.ctx.userId };
+  const [{ categories }, post] = await Promise.all([
+    getAdminCategories(),
+    getAdminPostById(id, scope),
+  ]);
   if (!post) {
     notFound();
   }

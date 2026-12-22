@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { AdminAccessDenied } from '@/components/features/AdminAccessDenied';
 import { AdminPostsTableClient } from '@/components/features/AdminPostsTableClient';
 import { getAdminPosts } from '@/lib/dal/cms';
-import { checkMenuPageAccess } from '@/lib/dal/rbac';
+import { checkMenuPageAccess, hasMenuPermission } from '@/lib/dal/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,9 @@ export default async function AdminPostsPage() {
   if (access.status === 'forbidden') {
     return <AdminAccessDenied menuLabel="Artikel & Wacana" roleName={access.ctx.roleName} />;
   }
-  const { source, posts } = await getAdminPosts();
+  const canEditAnyPost = await hasMenuPermission(access.ctx, 'posts', 'publish');
+  const scope = canEditAnyPost ? {} : { authorId: access.ctx.userId };
+  const { source, posts } = await getAdminPosts(50, scope);
 
   return (
     <div className="space-y-5">
