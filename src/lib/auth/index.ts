@@ -4,6 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins';
 import { db } from '@/db';
 import * as schema from '@/db/schema';
+import { consumeRateLimit } from '@/lib/security/rate-limit';
 
 function resolveTrustedOrigins(): string[] {
   const origins = new Set<string>();
@@ -34,6 +35,14 @@ function resolveTrustedOrigins(): string[] {
   return Array.from(origins);
 }
 
+function parseCsvEnv(name: string): string[] | undefined {
+  const values = process.env[name]
+    ?.split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return values && values.length > 0 ? values : undefined;
+}
+
 const configuredBaseUrl = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL;
 
 export const auth = betterAuth({
@@ -62,10 +71,30 @@ export const auth = betterAuth({
       maxAge: 60 * 5,
     },
   },
+  rateLimit: {
+    // Counters live in Redis (atomic, survive deploys, shared across replicas) with an
+    // in-process fallback when Redis is unreachable. Sessions stay in PostgreSQL: this is
+    // `customStorage`, not `secondaryStorage`.
+    customStorage: {
+      consume: (key, rule) => consumeRateLimit(`auth:${key}`, rule),
+    },
+    // Built-in rules still apply: /sign-in 3 per 10s, /two-factor/* 3 per 10s.
+    customRules: {
+      // Caps mass self-registration (each account also gets its own AI quota).
+      '/sign-up/email': { window: 60 * 60, max: 5 },
+    },
+  },
   advanced: {
     useSecureCookies:
       process.env.NODE_ENV === 'production' &&
       (configuredBaseUrl ? configuredBaseUrl.startsWith('https://') : true),
+    // Client IP resolution behind the reverse proxy. Defaults (x-forwarded-for, single
+    // value only) apply when unset. Behind Cloudflare set AUTH_IP_HEADERS=cf-connecting-ip;
+    // with a known proxy chain set AUTH_TRUSTED_PROXIES to the proxy IPs/CIDRs.
+    ipAddress: {
+      ipAddressHeaders: parseCsvEnv('AUTH_IP_HEADERS'),
+      trustedProxies: parseCsvEnv('AUTH_TRUSTED_PROXIES'),
+    },
   },
   plugins: [twoFactor({ issuer: 'Nahdlatut Turats' })],
 });
