@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { adminMenus, roleMenuPermissions, roles, users } from '@/db/schema';
+import { adminMenus, roleMenuPermissions, roles, sessions, users } from '@/db/schema';
 import { requireMenuPermission, writeAuditLog } from '@/lib/dal/rbac';
 import { ForbiddenError, UnauthorizedError } from '@/lib/rbac';
 import { canAssignRole, canManageRoleLevel } from '@/lib/rbac-tree';
@@ -358,22 +358,37 @@ export async function updateAdminUserAction(raw: unknown): Promise<ActionResult>
         ? nextRole.slug
         : 'kontributor';
 
-    await db
-      .update(users)
-      .set({
-        roleId: nextRole.id,
-        role: mappedEnum,
-        isActive: parsed.data.isActive,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, targetUser.id));
+    // Deactivation or a role change ends every existing session, so no session minted
+    // under the old privileges outlives the change (including Better Auth's own endpoints,
+    // which trust the 5-minute cookie cache).
+    const privilegesChanged = targetUser.roleId !== nextRole.id || targetUser.role !== mappedEnum;
+    const shouldRevokeSessions = !parsed.data.isActive || privilegesChanged;
+
+    const revokedSessions = await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          roleId: nextRole.id,
+          role: mappedEnum,
+          isActive: parsed.data.isActive,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, targetUser.id));
+
+      if (!shouldRevokeSessions) return 0;
+      const deleted = await tx
+        .delete(sessions)
+        .where(eq(sessions.userId, targetUser.id))
+        .returning({ id: sessions.id });
+      return deleted.length;
+    });
 
     await writeAuditLog({
       actorId: actor.userId,
       action: 'rbac.user_updated',
       targetType: 'users',
       targetId: targetUser.id,
-      metadata: `role=${nextRole.slug}, active=${String(parsed.data.isActive)}`,
+      metadata: `role=${nextRole.slug}, active=${String(parsed.data.isActive)}, sessions_revoked=${revokedSessions}`,
     });
 
     revalidatePath('/admin', 'layout');
