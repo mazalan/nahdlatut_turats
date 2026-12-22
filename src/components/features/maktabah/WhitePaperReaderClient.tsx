@@ -667,9 +667,22 @@ export function WhitePaperReaderClient({
   const [loadingPageNums, setLoadingPageNums] = useState<number[]>([]);
   const [failedPageNums, setFailedPageNums] = useState<number[]>([]);
   const fetchedRef = useRef<Set<number>>(new Set(livePages.keys()));
+  const livePagesRef = useRef<Map<number, ReaderPageData>>(livePages);
+  const isMountedRef = useRef(true);
   const inFlightRef = useRef<Set<number>>(new Set());
   const failedRef = useRef<Set<number>>(new Set());
   const [retryTick, setRetryTick] = useState(0);
+
+  useEffect(() => {
+    livePagesRef.current = livePages;
+  }, [livePages]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const pageMap = livePages;
 
@@ -835,14 +848,22 @@ export function WhitePaperReaderClient({
     setRetryTick((t) => t + 1);
   }, [book.slug, payload.page?.volumeNumber, queryClient]);
 
-  // Clear failure marker when user flips directly onto a previously failed page so it auto-retries cleanly.
+  // Clear failure marker when user flips directly onto a previously failed spread so both facing pages auto-retry cleanly.
   useEffect(() => {
     if (cursor < 2) return;
-    if (failedRef.current.has(currentContentPageNum)) {
-      failedRef.current.delete(currentContentPageNum);
-      setFailedPageNums((prev) => prev.filter((n) => n !== currentContentPageNum));
+    const spreadBase =
+      viewMode === '2up'
+        ? currentContentPageNum % 2 === 1
+          ? currentContentPageNum
+          : Math.max(1, currentContentPageNum - 1)
+        : currentContentPageNum;
+    const visibleTargets = viewMode === '2up' ? [spreadBase, spreadBase + 1] : [spreadBase];
+    const cleared = visibleTargets.filter((p) => failedRef.current.has(p));
+    if (cleared.length > 0) {
+      for (const p of cleared) failedRef.current.delete(p);
+      setFailedPageNums((prev) => prev.filter((n) => !cleared.includes(n)));
     }
-  }, [cursor, currentContentPageNum]);
+  }, [cursor, currentContentPageNum, viewMode]);
 
   // Resilient Sliding-Window Hydration (NEVER permanently marks failed pages as fetched,
   // NEVER caches null in TanStack Query, retries once with gentle backoff, gentle background pacing).
@@ -870,6 +891,7 @@ export function WhitePaperReaderClient({
     const needsFetch = (p: number): boolean =>
       p >= 1 &&
       p <= maxPage &&
+      !livePagesRef.current.has(p) &&
       !fetchedRef.current.has(p) &&
       !inFlightRef.current.has(p) &&
       !failedRef.current.has(p);
@@ -921,30 +943,35 @@ export function WhitePaperReaderClient({
 
     const handlePageOutcome = (pageNum: number, loaded: ReaderPageData | null): void => {
       inFlightRef.current.delete(pageNum);
+      if (!isMountedRef.current) return;
+
       if (loaded) {
+        // Always commit loaded pages while mounted so turning spreads mid-fetch
+        // never strands a page in fetchedRef without rendering it in livePages.
+        fetchedRef.current.add(loaded.pageNumber);
         fetchedRef.current.add(pageNum);
         failedRef.current.delete(pageNum);
-        if (!cancelled) {
-          setLivePages((prev) => {
-            if (prev.has(loaded.pageNumber)) return prev;
-            const next = new Map(prev);
-            next.set(loaded.pageNumber, loaded);
-            return next;
-          });
-          setFailedPageNums((prev) => (prev.includes(pageNum) ? prev.filter((n) => n !== pageNum) : prev));
-        }
+        failedRef.current.delete(loaded.pageNumber);
+        setLivePages((prev) => {
+          if (prev.has(loaded.pageNumber)) return prev;
+          const next = new Map(prev);
+          next.set(loaded.pageNumber, loaded);
+          livePagesRef.current = next;
+          return next;
+        });
+        setFailedPageNums((prev) =>
+          prev.includes(pageNum) ? prev.filter((n) => n !== pageNum) : prev,
+        );
       } else {
         failedRef.current.add(pageNum);
-        if (!cancelled) {
-          setFailedPageNums((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum]));
-        }
+        setFailedPageNums((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum]));
       }
     };
 
     if (missingPriority.length > 0) {
       for (const p of missingPriority) inFlightRef.current.add(p);
       const raf = window.requestAnimationFrame(() => {
-        if (!cancelled) {
+        if (!cancelled && isMountedRef.current) {
           setLoadingPageNums((prev) => Array.from(new Set([...prev, ...missingPriority])));
         }
       });
@@ -955,7 +982,7 @@ export function WhitePaperReaderClient({
           handlePageOutcome(p, loaded);
         }),
       ).finally(() => {
-        if (!cancelled) {
+        if (isMountedRef.current) {
           setLoadingPageNums((prev) => prev.filter((n) => !missingPriority.includes(n)));
         }
       });

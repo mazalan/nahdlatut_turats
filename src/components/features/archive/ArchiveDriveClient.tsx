@@ -309,10 +309,10 @@ export function ArchiveDriveClient({
       </div>
 
       {/* Main Layout: Left Scope Rail + Right Drive Area */}
-      <div className="grid gap-3 sm:gap-5 lg:grid-cols-[225px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-[225px_minmax(0,1fr)]">
         {/* Left Navigation & Storage Stats */}
-        <aside className="space-y-4">
-          <nav className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-col lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-2">
+        <aside className="min-w-0 space-y-4">
+          <nav className="no-scrollbar flex max-w-full gap-1.5 overflow-x-auto pb-0.5 lg:flex-col lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:p-2">
             {SCOPES.map((s) => {
               const Icon = s.icon;
               const active = data.scope === s.id;
@@ -382,9 +382,9 @@ export function ArchiveDriveClient({
         {/* Right Drive Workspace */}
         <section className="min-w-0 space-y-4">
           {/* Toolbar: Search + Filters + View Mode */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[200px] flex-1">
+          <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-3 sm:p-3.5">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-fg-muted" />
                 <input
                   type="search"
@@ -395,53 +395,55 @@ export function ArchiveDriveClient({
                 />
               </div>
 
-              <select
-                value={kindFilter}
-                onChange={(e) => {
-                  setKindFilter(e.target.value);
-                  void fetchWorkspace({ kind: e.target.value });
-                }}
-                className="h-9 rounded-xl border border-line bg-surface-soft px-2.5 text-xs text-fg"
-              >
-                <option value="ALL">Foto &amp; PDF</option>
-                <option value="image">Hanya Foto</option>
-                <option value="pdf">Hanya PDF</option>
-              </select>
+              <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
+                <select
+                  value={kindFilter}
+                  onChange={(e) => {
+                    setKindFilter(e.target.value);
+                    void fetchWorkspace({ kind: e.target.value });
+                  }}
+                  className="h-9 min-w-0 flex-1 rounded-xl border border-line bg-surface-soft px-2.5 text-xs text-fg sm:flex-initial"
+                >
+                  <option value="ALL">Foto &amp; PDF</option>
+                  <option value="image">Hanya Foto</option>
+                  <option value="pdf">Hanya PDF</option>
+                </select>
 
-              <div className="flex items-center rounded-xl border border-line bg-surface-soft p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('compact')}
-                  title="Grid Rapat (ala Google Drive)"
-                  aria-label="Grid Rapat"
-                  className={`cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold ${
-                    viewMode === 'compact' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
-                  }`}
-                >
-                  3×
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  title="Grid Sedang"
-                  aria-label="Tampilan Grid"
-                  className={`cursor-pointer rounded-lg p-1.5 ${
-                    viewMode === 'grid' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  title="Daftar"
-                  aria-label="Tampilan Daftar"
-                  className={`cursor-pointer rounded-lg p-1.5 ${
-                    viewMode === 'list' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex shrink-0 items-center rounded-xl border border-line bg-surface-soft p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('compact')}
+                    title="Grid Rapat (ala Google Drive)"
+                    aria-label="Grid Rapat"
+                    className={`cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold ${
+                      viewMode === 'compact' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
+                    }`}
+                  >
+                    3×
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    title="Grid Sedang"
+                    aria-label="Tampilan Grid"
+                    className={`cursor-pointer rounded-lg p-1.5 ${
+                      viewMode === 'grid' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    title="Daftar"
+                    aria-label="Tampilan Daftar"
+                    className={`cursor-pointer rounded-lg p-1.5 ${
+                      viewMode === 'list' ? 'bg-brand text-brand-fg' : 'text-fg-muted'
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
 
