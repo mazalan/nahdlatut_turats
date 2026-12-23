@@ -954,10 +954,10 @@ export function WhitePaperReaderClient({
     fetchedRef.current.delete(pageNum);
     setFailedPageNums((prev) => prev.filter((n) => n !== pageNum));
     queryClient.removeQueries({
-      queryKey: ['maktabah-page', book.slug, payload.page?.volumeNumber ?? 1, pageNum],
+      queryKey: ['maktabah-page', book.slug, activeEdition, payload.page?.volumeNumber ?? 1, pageNum],
     });
     setRetryTick((t) => t + 1);
-  }, [book.slug, payload.page?.volumeNumber, queryClient]);
+  }, [activeEdition, book.slug, payload.page?.volumeNumber, queryClient]);
 
   // Clear failure marker when user flips directly onto a previously failed spread so both facing pages auto-retry cleanly.
   useEffect(() => {
@@ -1497,7 +1497,17 @@ export function WhitePaperReaderClient({
       leaf.style.transform = `translate3d(${exitX}px, 0, 0) rotateY(${exitTilt}deg)`;
 
       dragFinishTimerRef.current = window.setTimeout(() => {
-        const target = Math.max(0, Math.min(st.maxCursor, st.cursor + (dir === 'next' ? 1 : -1)));
+        let target: number;
+        if (dir === 'next') {
+          if (st.cursor === 0) target = 1;
+          else if (st.cursor === 1) target = 2;
+          else target = st.cursor + (st.viewMode === '2up' ? 2 : 1);
+        } else {
+          if (st.cursor <= 1) target = 0;
+          else if (st.cursor === 2) target = 1;
+          else target = Math.max(2, st.cursor - (st.viewMode === '2up' ? 2 : 1));
+        }
+        target = Math.max(0, Math.min(st.maxCursor, target));
         setCursor(target);
         setDragPreviewDir(null);
         if (activeLeafRef.current) {

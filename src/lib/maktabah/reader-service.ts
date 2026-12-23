@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { escapeLikePattern } from '@/lib/sql-like';
 import { db } from '@/db';
 import {
@@ -1047,6 +1047,181 @@ export async function fetchAndCacheBookPage(
     return await readThroughSinglePage(dbBook, safeVolume, safePage, editionCode);
   } catch {
     return null;
+  }
+}
+
+export interface BookPrintShellPayload {
+  source: 'database' | 'fallback';
+  book: CatalogBookCard;
+  editionCode: EditionCode;
+  volumeNumber: number;
+  toc: ReaderTocItem[];
+  cachedPageNumbers: number[];
+}
+
+/**
+ * Ultra-fast DB-only shell for `/kitab/[slug]/cetak` (zero blocking upstream API fetches
+ * during SSR so the browser renders immediately with a 0%->100% progress loader!).
+ */
+export async function getBookPrintShellData(
+  slug: string,
+  volumeNumber = 1,
+  requestedEdition?: string,
+): Promise<BookPrintShellPayload | null> {
+  const safeVolume = Math.max(1, Math.floor(volumeNumber));
+
+  try {
+    const dbBook = await loadDbBookBySlug(slug);
+    if (dbBook) {
+      const editionCode = resolveEditionForBook(dbBook, requestedEdition);
+      const [tocRows, pageNumRows] = await Promise.all([
+        db
+          .select({
+            id: maktabahToc.id,
+            parentId: maktabahToc.parentId,
+            level: maktabahToc.level,
+            titleAr: maktabahToc.titleAr,
+            volumeNumber: maktabahToc.volumeNumber,
+            pageNumber: maktabahToc.pageNumber,
+          })
+          .from(maktabahToc)
+          .where(eq(maktabahToc.bookId, dbBook.id))
+          .orderBy(asc(maktabahToc.sortOrder)),
+        db
+          .select({ pageNumber: maktabahPages.pageNumber })
+          .from(maktabahPages)
+          .where(
+            and(
+              eq(maktabahPages.bookId, dbBook.id),
+              eq(maktabahPages.editionCode, editionCode),
+              eq(maktabahPages.volumeNumber, safeVolume),
+            ),
+          )
+          .orderBy(asc(maktabahPages.pageNumber)),
+      ]);
+
+      return {
+        source: 'database',
+        book: dbBook,
+        editionCode,
+        volumeNumber: safeVolume,
+        toc: tocRows,
+        cachedPageNumbers: pageNumRows.map((r) => r.pageNumber),
+      };
+    }
+  } catch {
+    // Fall back to sample catalog if DB is unavailable.
+  }
+
+  const sample = SAMPLE_MAKTABAH_BOOKS.find((b) => b.slug === slug);
+  if (!sample) return null;
+  const cat = MAKTABAH_CATEGORIES.find((c) => c.id === sample.categoryId);
+  return {
+    source: 'fallback',
+    book: {
+      id: sample.id,
+      slug: sample.slug,
+      shamelaBookId: sample.shamelaBookId,
+      turathBookId: null,
+      turathAuthorId: null,
+      categoryId: sample.categoryId,
+      categorySlug: cat?.slug ?? 'umum',
+      categoryNameId: sample.categoryNameId,
+      coverTheme: sample.coverTheme,
+      titleAr: sample.titleAr,
+      titleLatin: sample.titleLatin,
+      authorNameAr: sample.authorNameAr,
+      authorNameLatin: sample.authorNameLatin,
+      editionInfo: sample.editionInfo,
+      bookInfoAr: null,
+      totalPages: sample.totalPages,
+      totalVolumes: sample.totalVolumes,
+      syncStatus: sample.syncStatus,
+    },
+    editionCode: 'cet1',
+    volumeNumber: safeVolume,
+    toc: assignTocParents(
+      sample.toc.map((t, idx) => ({
+        id: `toc-${idx + 1}`,
+        titleAr: t.titleAr,
+        level: t.level ?? (t.titleAr.startsWith('فصل') ? 2 : 1),
+        volumeNumber: t.volumeNumber,
+        pageNumber: t.pageNumber,
+      })),
+    ),
+    cachedPageNumbers: sample.pages.map((p) => p.pageNumber),
+  };
+}
+
+/**
+ * Loads up to 120 already-cached pages for a book range in ONE single SQL query
+ * (no upstream network call, no N+1 round trips).
+ */
+export async function getCachedPagesBatch(
+  slug: string,
+  volumeNumber: number,
+  fromPage: number,
+  toPage: number,
+  requestedEdition?: string,
+): Promise<ReaderPageData[]> {
+  const safeVol = Math.max(1, Math.floor(volumeNumber));
+  const safeFrom = Math.max(1, Math.floor(fromPage));
+  const safeTo = Math.max(safeFrom, Math.min(safeFrom + 119, Math.floor(toPage)));
+
+  try {
+    const dbBook = await loadDbBookBySlug(slug);
+    if (!dbBook) return [];
+    const editionCode = resolveEditionForBook(dbBook, requestedEdition);
+
+    const rows = await db
+      .select({
+        id: maktabahPages.id,
+        bookId: maktabahPages.bookId,
+        volumeNumber: maktabahPages.volumeNumber,
+        pageNumber: maktabahPages.pageNumber,
+        bodyRawAr: maktabahPages.bodyRawAr,
+        matanAr: maktabahPages.matanAr,
+        syarahAr: maktabahPages.syarahAr,
+        footnotesAr: maktabahPages.footnotesAr,
+        bodyDiacritizedAr: maktabahPages.bodyDiacritizedAr,
+        isCuratedLocal: maktabahPages.isCuratedLocal,
+      })
+      .from(maktabahPages)
+      .where(
+        and(
+          eq(maktabahPages.bookId, dbBook.id),
+          eq(maktabahPages.editionCode, editionCode),
+          eq(maktabahPages.volumeNumber, safeVol),
+          gte(maktabahPages.pageNumber, safeFrom),
+          lte(maktabahPages.pageNumber, safeTo),
+        ),
+      )
+      .orderBy(asc(maktabahPages.pageNumber));
+
+    return rows.map((r) => ({
+      id: r.id,
+      bookId: r.bookId,
+      editionCode,
+      volumeNumber: r.volumeNumber,
+      pageNumber: r.pageNumber,
+      bodyRawAr: r.bodyRawAr,
+      matanAr: r.matanAr,
+      syarahAr: r.syarahAr ?? r.bodyRawAr,
+      footnotesAr: r.footnotesAr,
+      bodyDiacritizedAr: r.bodyDiacritizedAr,
+      citationText: buildAcademicCitation({
+        authorNameLatin: dbBook.authorNameLatin,
+        titleLatin: dbBook.titleLatin,
+        volumeNumber: r.volumeNumber,
+        pageNumber: r.pageNumber,
+        editionInfo: dbBook.editionInfo,
+      }),
+      isCuratedLocal: r.isCuratedLocal,
+      cachedTranslationModern: null,
+      cachedTranslationPesantren: null,
+    }));
+  } catch {
+    return [];
   }
 }
 

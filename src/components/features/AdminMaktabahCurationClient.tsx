@@ -158,7 +158,8 @@ export function AdminMaktabahCurationClient({
                 Kebijakan Tampilan Publik
               </h2>
               <p className="mt-0.5 text-[11px] text-fg-muted">
-                Berlaku langsung pada katalog publik <code>/kitab</code>.
+                Hanya dipakai internal admin untuk mengatur tampil/sembunyi di{' '}
+                <code>/kitab</code>. Publik tidak melihat label kurasi apa pun.
               </p>
               <div className="mt-3 space-y-2 text-xs">
                 {(
@@ -166,17 +167,12 @@ export function AdminMaktabahCurationClient({
                     {
                       id: 'show_all',
                       label: 'Tampilkan Semua Kitab',
-                      desc: 'Seluruh koleksi tampil terbuka untuk riset lintas aliran.',
+                      desc: 'Seluruh koleksi tampil terbuka di katalog publik tanpa label apa pun.',
                     },
                     {
                       id: 'hide_flagged',
-                      label: 'Utamakan Ahlussunnah (Sembunyikan yang Ditandai)',
-                      desc: 'Kitab bertanda Perlu Tinjauan / Disembunyikan otomatis disembunyikan dari publik.',
-                    },
-                    {
-                      id: 'label_flagged',
-                      label: 'Tampilkan dengan Catatan Redaksi',
-                      desc: 'Tetap tampil untuk perbandingan ilmiah dengan label peninjauan.',
+                      label: 'Sembunyikan Kitab yang Ditandai',
+                      desc: 'Kitab bertanda Perlu Tinjauan / Disembunyikan otomatis tidak tampil di publik. Tidak ada label sensitif yang ditampilkan ke pengunjung.',
                     },
                   ] as const
                 ).map((opt) => (

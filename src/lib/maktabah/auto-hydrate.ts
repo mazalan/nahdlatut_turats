@@ -24,10 +24,10 @@ const globalForHydrate = globalThis as unknown as {
 const activeJobs = (globalForHydrate.ntHydrateInFlight ??= new Set<string>());
 const lastAttemptAt = (globalForHydrate.ntHydrateLastAttempt ??= new Map<string, number>());
 
-const BATCH_SIZE = 3;
-const BATCH_DELAY_MS = 180;
-const MAX_PAGES_PER_RUN = 180; // Polite per-opening ceiling; re-triggers seamlessly on next open if huge.
-const RETRY_COOLDOWN_MS = 1000 * 60 * 3; // 3m cooldown before re-attempting incomplete book
+const BATCH_SIZE = 4;
+const BATCH_DELAY_MS = 140;
+const MAX_PAGES_PER_RUN = 2000; // Download entire book quietly in background (re-triggers if >2000 pages).
+const RETRY_COOLDOWN_MS = 1000 * 60 * 2; // 2m cooldown before re-attempting incomplete book
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -164,7 +164,7 @@ export async function scheduleBackgroundBookHydration(
       newlySaved += okCount;
       if (okCount === 0) {
         consecutiveEmpty += 1;
-        if (consecutiveEmpty >= 4) break; // Stop gently if upstream is throttling/down.
+        if (consecutiveEmpty >= 6) break; // Stop gently if upstream is throttling/down.
       } else {
         consecutiveEmpty = 0;
       }

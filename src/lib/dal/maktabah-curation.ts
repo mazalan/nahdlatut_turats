@@ -12,7 +12,7 @@ export type CurationTag =
   | 'disembunyikan'
   | 'netral_ilmu';
 
-export type CurationVisibilityMode = 'show_all' | 'hide_flagged' | 'label_flagged';
+export type CurationVisibilityMode = 'show_all' | 'hide_flagged';
 
 export interface CurationCategoryItem {
   id: string;
@@ -65,9 +65,7 @@ export async function getCurationSettings(): Promise<{
       .limit(1);
 
     const mode: CurationVisibilityMode =
-      row?.visibilityMode === 'hide_flagged' || row?.visibilityMode === 'label_flagged'
-        ? row.visibilityMode
-        : 'show_all';
+      row?.visibilityMode === 'hide_flagged' ? 'hide_flagged' : 'show_all';
 
     return {
       visibilityMode: mode,

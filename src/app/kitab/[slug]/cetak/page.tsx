@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
+import { after } from 'next/server';
 import { notFound } from 'next/navigation';
 import { KitabPrintStudioClient } from '@/components/features/maktabah/KitabPrintStudioClient';
-import { resolveEditionForBook } from '@/lib/maktabah/editions';
-import { getBookWithReaderPage } from '@/lib/maktabah/reader-service';
+import { scheduleBackgroundBookHydration } from '@/lib/maktabah/auto-hydrate';
+import { getBookPrintShellData } from '@/lib/maktabah/reader-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,9 +14,9 @@ interface PrintPageProps {
 
 export async function generateMetadata({ params }: PrintPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const payload = await getBookWithReaderPage(slug, 1, 1);
+  const shell = await getBookPrintShellData(slug, 1);
   return {
-    title: payload ? `Cetak PDF: ${payload.book.titleAr}` : 'Cetak PDF Kitab',
+    title: shell ? `Cetak PDF: ${shell.book.titleAr}` : 'Cetak PDF Kitab',
     robots: { index: false, follow: false },
   };
 }
@@ -24,15 +25,20 @@ export default async function KitabPrintPage({ params, searchParams }: PrintPage
   const { slug } = await params;
   const sp = await searchParams;
   const volNum = Math.max(1, Number(sp.v ?? 1) || 1);
-  const payload = await getBookWithReaderPage(slug, 1, volNum, sp.ed);
-  if (!payload) notFound();
+  const shell = await getBookPrintShellData(slug, volNum, sp.ed);
+  if (!shell) notFound();
 
-  const editionCode = resolveEditionForBook(payload.book, sp.ed);
+  // Trigger silent full-book completion in the background without delaying the initial shell render!
+  if (shell.source === 'database' && shell.book.syncStatus !== 'complete') {
+    after(async () => {
+      await scheduleBackgroundBookHydration(slug, shell.editionCode, volNum);
+    });
+  }
 
   return (
     <KitabPrintStudioClient
-      payload={payload}
-      editionCode={editionCode}
+      shell={shell}
+      editionCode={shell.editionCode}
       volumeNumber={volNum}
     />
   );

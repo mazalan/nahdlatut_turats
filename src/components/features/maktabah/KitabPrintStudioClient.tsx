@@ -1,46 +1,73 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { ArrowLeft, CheckCircle2, FileDown, Loader2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, FileDown, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { normalizeArabicSearch, stripArabicDiacritics } from '@/lib/arabic';
 import { getEditionLabel, type EditionCode } from '@/lib/maktabah/editions';
 import { parseBookInfoAr } from '@/lib/maktabah/info-parser';
 import { toArabicIndicNumber } from '@/lib/maktabah/parser';
-import type { BookReaderPayload, ReaderPageData, ReaderTocItem } from '@/lib/maktabah/reader-service';
+import type {
+  BookPrintShellPayload,
+  ReaderPageData,
+  ReaderTocItem,
+} from '@/lib/maktabah/reader-service';
 
 interface KitabPrintStudioClientProps {
-  payload: BookReaderPayload;
+  shell: BookPrintShellPayload;
   editionCode: EditionCode;
   volumeNumber: number;
 }
 
+const PART_SIZE = 120;
+const FETCH_BATCH_SIZE = 3;
+
 export function KitabPrintStudioClient({
-  payload,
+  shell,
   editionCode,
   volumeNumber,
 }: KitabPrintStudioClientProps) {
-  const { book, toc } = payload;
+  const { book, toc } = shell;
   const maxAvailable = Math.max(1, book.totalPages);
-  const partSize = 120;
   const parts = useMemo(() => {
     const out: { index: number; from: number; to: number }[] = [];
-    for (let start = 1, idx = 1; start <= maxAvailable; start += partSize, idx += 1) {
-      out.push({ index: idx, from: start, to: Math.min(maxAvailable, start + partSize - 1) });
+    for (let start = 1, idx = 1; start <= maxAvailable; start += PART_SIZE, idx += 1) {
+      out.push({ index: idx, from: start, to: Math.min(maxAvailable, start + PART_SIZE - 1) });
     }
     return out;
   }, [maxAvailable]);
 
   const [fromPage, setFromPage] = useState(1);
-  const [toPage, setToPage] = useState(Math.min(maxAvailable, partSize));
+  const [toPage, setToPage] = useState(Math.min(maxAvailable, PART_SIZE));
   const [includeHarakat, setIncludeHarakat] = useState(true);
   const [showSourceMarkers, setShowSourceMarkers] = useState(false);
-  const [pages, setPages] = useState<ReaderPageData[]>(() =>
-    [...payload.allPages].sort((a, b) => a.pageNumber - b.pageNumber),
+
+  const [pageMap, setPageMap] = useState<Map<number, ReaderPageData>>(() => new Map());
+  const pageMapRef = useRef<Map<number, ReaderPageData>>(pageMap);
+  const [knownCached, setKnownCached] = useState<Set<number>>(
+    () => new Set(shell.cachedPageNumbers),
   );
-  const [progress, setProgress] = useState<{ pct: number; status: string } | null>(null);
+
+  const [loadState, setLoadState] = useState<{
+    active: boolean;
+    pct: number;
+    loaded: number;
+    total: number;
+    status: string;
+    failedCount: number;
+  }>({
+    active: true,
+    pct: 0,
+    loaded: 0,
+    total: Math.min(maxAvailable, PART_SIZE),
+    status: 'Menghubungkan ke arsip kitab…',
+    failedCount: 0,
+  });
+
+  const [reloadTick, setReloadTick] = useState(0);
+  const [pdfProgress, setPdfProgress] = useState<{ pct: number; status: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [doneFile, setDoneFile] = useState<string | null>(null);
   const [hydrationInfo, setHydrationInfo] = useState<{
@@ -49,14 +76,174 @@ export function KitabPrintStudioClient({
     status: string;
   } | null>(null);
 
+  const editionLabel = getEditionLabel(editionCode);
+
+  const safeRange = useMemo(() => {
+    const start = Math.max(1, Math.min(fromPage, maxAvailable));
+    const end = Math.max(start, Math.min(toPage, start + PART_SIZE - 1, maxAvailable));
+    return { start, end, total: end - start + 1 };
+  }, [fromPage, toPage, maxAvailable]);
+
+  // Progressive 0% → 100% loader whenever the selected range changes:
+  // 1) One fast DB batch call (`GET /api/maktabah/pages-batch`) loads all already-cached pages instantaneously.
+  // 2) Any missing pages are fetched politely in batches of 3 (`GET /api/maktabah/page`) while updating progress live.
+  useEffect(() => {
+    let cancelled = false;
+    const { start, end, total } = safeRange;
+
+    const run = async (): Promise<void> => {
+      setLoadState({
+        active: true,
+        pct: 4,
+        loaded: 0,
+        total,
+        status: `Memuat halaman ${start}–${end} dari server…`,
+        failedCount: 0,
+      });
+
+      const localCopy = new Map(pageMapRef.current);
+
+      // Step 1: fast single SQL batch for cached pages
+      try {
+        const batchQs = new URLSearchParams({
+          slug: book.slug,
+          v: String(volumeNumber),
+          ed: editionCode,
+          from: String(start),
+          to: String(end),
+        });
+        const res = await fetch(`/api/maktabah/pages-batch?${batchQs.toString()}`);
+        if (!cancelled && res.ok) {
+          const json = (await res.json()) as { pages?: ReaderPageData[] };
+          if (Array.isArray(json.pages)) {
+            for (const p of json.pages) localCopy.set(p.pageNumber, p);
+          }
+        }
+      } catch {
+        // Proceed to individual fetches below if batch query hiccups.
+      }
+
+      if (cancelled) return;
+      pageMapRef.current = localCopy;
+      setPageMap(new Map(localCopy));
+      setKnownCached((prev) => {
+        const next = new Set(prev);
+        for (const k of localCopy.keys()) next.add(k);
+        return next;
+      });
+
+      const missing: number[] = [];
+      for (let p = start; p <= end; p += 1) {
+        if (!localCopy.has(p)) missing.push(p);
+      }
+
+      let doneInRange = total - missing.length;
+      if (missing.length === 0) {
+        setLoadState({
+          active: false,
+          pct: 100,
+          loaded: doneInRange,
+          total,
+          status: `Seluruh ${total} halaman siap dicetak.`,
+          failedCount: 0,
+        });
+        return;
+      }
+
+      setLoadState({
+        active: true,
+        pct: Math.max(8, Math.round((doneInRange / total) * 100)),
+        loaded: doneInRange,
+        total,
+        status: `Mengunduh sisa ${missing.length} halaman (${doneInRange}/${total})…`,
+        failedCount: 0,
+      });
+
+      // Step 2: politely hydrate missing pages in batches of 3 with real-time 0→100% progress
+      let failed = 0;
+      for (let i = 0; i < missing.length; i += FETCH_BATCH_SIZE) {
+        if (cancelled) return;
+        const batch = missing.slice(i, i + FETCH_BATCH_SIZE);
+        const results = await Promise.all(
+          batch.map(async (num): Promise<ReaderPageData | null> => {
+            try {
+              const qs = new URLSearchParams({
+                slug: book.slug,
+                p: String(num),
+                v: String(volumeNumber),
+                ed: editionCode,
+              });
+              const r = await fetch(`/api/maktabah/page?${qs.toString()}`);
+              if (!r.ok) return null;
+              const j = (await r.json()) as { page?: ReaderPageData };
+              return j.page ?? null;
+            } catch {
+              return null;
+            }
+          }),
+        );
+
+        if (cancelled) return;
+        let newlyGot = 0;
+        for (const item of results) {
+          if (item) {
+            localCopy.set(item.pageNumber, item);
+            newlyGot += 1;
+          } else {
+            failed += 1;
+          }
+        }
+        doneInRange += newlyGot;
+        const processed = total - missing.length + Math.min(missing.length, i + batch.length);
+        const pct = Math.min(99, Math.max(8, Math.round((processed / total) * 100)));
+
+        pageMapRef.current = new Map(localCopy);
+        setPageMap(new Map(localCopy));
+        setKnownCached((prev) => {
+          const next = new Set(prev);
+          for (const item of results) {
+            if (item) next.add(item.pageNumber);
+          }
+          return next;
+        });
+        setLoadState({
+          active: true,
+          pct,
+          loaded: doneInRange,
+          total,
+          status: `Menyiapkan halaman kitab (${processed}/${total})…`,
+          failedCount: failed,
+        });
+      }
+
+      if (!cancelled) {
+        setLoadState({
+          active: false,
+          pct: 100,
+          loaded: doneInRange,
+          total,
+          status:
+            failed > 0
+              ? `${doneInRange}/${total} halaman tersedia (${failed} belum merespons).`
+              : `Seluruh ${total} halaman lengkap & siap dicetak.`,
+          failedCount: failed,
+        });
+      }
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [book.slug, editionCode, volumeNumber, safeRange, reloadTick]);
+
   const missingInRangeCount = useMemo(() => {
-    const have = new Set(pages.map((p) => p.pageNumber));
     let missing = 0;
-    for (let p = fromPage; p <= toPage; p += 1) {
-      if (!have.has(p)) missing += 1;
+    for (let p = safeRange.start; p <= safeRange.end; p += 1) {
+      if (!knownCached.has(p) && !pageMap.has(p)) missing += 1;
     }
     return missing;
-  }, [pages, fromPage, toPage]);
+  }, [knownCached, pageMap, safeRange]);
 
   async function triggerBackgroundComplete() {
     const res = await fetch(
@@ -69,11 +256,9 @@ export function KitabPrintStudioClient({
         status: string;
       };
       setHydrationInfo(json);
-      toast.info('Pengunduhan kelengkapan kitab berjalan otomatis di latar belakang.');
+      toast.info('Pengunduhan kelengkapan seluruh kitab berjalan di latar belakang.');
     }
   }
-
-  const editionLabel = getEditionLabel(editionCode);
 
   const uniqueToc = useMemo(() => {
     const seen = new Set<string>();
@@ -90,61 +275,23 @@ export function KitabPrintStudioClient({
 
   const parsedInfo = useMemo(() => parseBookInfoAr(book.bookInfoAr), [book.bookInfoAr]);
 
-  const selectedPages = useMemo(
-    () =>
-      pages
-        .filter((p) => p.pageNumber >= fromPage && p.pageNumber <= toPage)
-        .sort((a, b) => a.pageNumber - b.pageNumber),
-    [pages, fromPage, toPage],
-  );
+  const selectedPages = useMemo(() => {
+    const out: ReaderPageData[] = [];
+    for (let p = safeRange.start; p <= safeRange.end; p += 1) {
+      const found = pageMap.get(p);
+      if (found) out.push(found);
+    }
+    return out;
+  }, [pageMap, safeRange]);
 
   async function downloadA4Pdf() {
-    if (busy) return;
-    const safeStart = Math.max(1, Math.min(fromPage, maxAvailable));
-    const safeEnd = Math.max(safeStart, Math.min(toPage, safeStart + 119, maxAvailable));
-    const total = safeEnd - safeStart + 1;
-
+    if (busy || loadState.active) return;
     setBusy(true);
     setDoneFile(null);
-    setProgress({ pct: 5, status: 'Menyiapkan halaman kitab dari server…' });
+    setPdfProgress({ pct: 12, status: 'Menyusun layout A4 & merender teks Arab vektor…' });
 
     try {
-      const existingMap = new Map<number, ReaderPageData>();
-      for (const p of pages) existingMap.set(p.pageNumber, p);
-
-      // Phase 1 (5% → 65%): ensure every requested page is hydrated into PostgreSQL cache.
-      let fetched = 0;
-      for (let num = safeStart; num <= safeEnd; num += 1) {
-        if (!existingMap.has(num)) {
-          const qs = new URLSearchParams({
-            slug: book.slug,
-            p: String(num),
-            v: String(volumeNumber),
-            ed: editionCode,
-          });
-          const res = await fetch(`/api/maktabah/page?${qs.toString()}`).catch(() => null);
-          if (res?.ok) {
-            const json = (await res.json()) as { page?: ReaderPageData };
-            if (json.page) existingMap.set(json.page.pageNumber, json.page);
-          }
-        }
-        fetched += 1;
-        setProgress({
-          pct: 5 + Math.round((fetched / total) * 60),
-          status: `Mengumpulkan isi kitab (${fetched}/${total})…`,
-        });
-      }
-
-      setPages(Array.from(existingMap.values()).sort((a, b) => a.pageNumber - b.pageNumber));
-      setFromPage(safeStart);
-      setToPage(safeEnd);
-
-      // Phase 2 (65% → 92%): Server-side Chromium HarfBuzz A4 vector PDF export.
-      setProgress({
-        pct: 75,
-        status: 'Menyusun layout A4 & merender teks Arab vektor…',
-      });
-
+      setPdfProgress({ pct: 48, status: 'Mengonversi teks Arab & Fihris ke PDF vektor…' });
       const pdfRes = await fetch('/api/maktabah/export-pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -152,8 +299,8 @@ export function KitabPrintStudioClient({
           slug: book.slug,
           volumeNumber,
           editionCode,
-          fromPage: safeStart,
-          toPage: safeEnd,
+          fromPage: safeRange.start,
+          toPage: safeRange.end,
           includeHarakat,
           showSourceMarkers,
         }),
@@ -162,13 +309,13 @@ export function KitabPrintStudioClient({
       if (!pdfRes.ok) {
         const errJson = (await pdfRes.json().catch(() => ({}))) as { error?: string };
         toast.error(errJson.error ?? 'Gagal membuat file PDF A4.');
-        setProgress(null);
+        setPdfProgress(null);
         return;
       }
 
-      setProgress({ pct: 95, status: 'Mengunduh file PDF…' });
+      setPdfProgress({ pct: 90, status: 'Mengunduh file PDF…' });
       const blob = await pdfRes.blob();
-      const filename = `${book.slug}-a4-j${volumeNumber}-p${safeStart}-${safeEnd}.pdf`;
+      const filename = `${book.slug}-a4-j${volumeNumber}-p${safeRange.start}-${safeRange.end}.pdf`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -178,20 +325,22 @@ export function KitabPrintStudioClient({
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-      setProgress({ pct: 100, status: 'Selesai! File PDF A4 berhasil diunduh.' });
+      setPdfProgress({ pct: 100, status: 'Selesai! File PDF A4 berhasil diunduh.' });
       setDoneFile(filename);
       toast.success(`PDF A4 (${(blob.size / 1024).toFixed(0)} KB) berhasil diunduh.`);
     } catch {
       toast.error('Terjadi kesalahan saat mengekspor PDF A4.');
-      setProgress(null);
+      setPdfProgress(null);
     } finally {
       setBusy(false);
     }
   }
 
+  const activeBar = pdfProgress ?? (loadState.active ? { pct: loadState.pct, status: loadState.status } : null);
+
   return (
     <div className="min-h-screen bg-[#eeeae1] text-[#1f1a14]">
-      {/* Sticky Control Header */}
+      {/* Sticky Control Header — renders immediately, never blocks the browser! */}
       <header className="sticky top-0 z-40 border-b border-black/15 bg-[#0d3328] px-4 py-3 text-white shadow-md">
         <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -265,26 +414,30 @@ export function KitabPrintStudioClient({
 
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || loadState.active}
               onClick={() => void downloadA4Pdf()}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-gold-500 px-4 py-1.5 font-bold text-emerald-950 shadow-sm transition hover:bg-gold-400 disabled:opacity-60"
             >
-              {busy ? (
+              {busy || loadState.active ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <FileDown className="h-3.5 w-3.5" />
               )}
-              {busy ? 'Membuat PDF…' : 'Unduh File PDF (A4)'}
+              {busy
+                ? 'Membuat PDF…'
+                : loadState.active
+                  ? `Memuat ${loadState.pct}%`
+                  : 'Unduh File PDF (A4)'}
             </button>
           </div>
         </div>
 
-        {/* Part Selector Chips (e.g. Bagian 1: 1–120, Bagian 2: 121–240, ...) */}
+        {/* Part Selector Chips */}
         <div className="mx-auto mt-2.5 flex max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             {parts.length > 1 ? (
               parts.slice(0, 10).map((pt) => {
-                const active = fromPage === pt.from && toPage === pt.to;
+                const active = safeRange.start === pt.from && safeRange.end === pt.to;
                 return (
                   <button
                     key={pt.index}
@@ -333,26 +486,28 @@ export function KitabPrintStudioClient({
         </div>
 
         {/* Realtime Progress Bar 0% → 100% */}
-        {progress ? (
+        {activeBar ? (
           <div className="mx-auto mt-2.5 max-w-5xl">
             <div className="mb-1 flex items-center justify-between text-[11px]">
               <span className="inline-flex items-center gap-1.5">
-                {progress.pct >= 100 ? (
+                {activeBar.pct >= 100 ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
                 ) : (
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-gold-300" />
                 )}
-                {progress.status}
-                {doneFile ? <code className="rounded bg-white/10 px-1.5">{doneFile}</code> : null}
+                {activeBar.status}
+                {doneFile && pdfProgress?.pct === 100 ? (
+                  <code className="rounded bg-white/10 px-1.5">{doneFile}</code>
+                ) : null}
               </span>
-              <span className="font-mono font-bold text-gold-300">{progress.pct}%</span>
+              <span className="font-mono font-bold text-gold-300">{activeBar.pct}%</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
               <motion.div
                 className="h-full rounded-full bg-gold-400"
                 initial={{ width: 0 }}
-                animate={{ width: `${progress.pct}%` }}
-                transition={{ duration: 0.3 }}
+                animate={{ width: `${activeBar.pct}%` }}
+                transition={{ duration: 0.28 }}
               />
             </div>
           </div>
@@ -434,16 +589,57 @@ export function KitabPrintStudioClient({
           </section>
         ) : null}
 
-        {/* 4. Continuous Reflow Body Preview (flows seamlessly onto A4 pages!) */}
+        {/* 4. Continuous Reflow Body Preview with Premium Spinner + 0% → 100% Progress Card */}
         <article
           dir="rtl"
           lang="ar"
-          className="border border-[#d6c9ae] bg-white px-10 py-10 shadow-md"
+          className="border border-[#d6c9ae] bg-white px-6 py-8 shadow-md sm:px-10 sm:py-10"
         >
-          <p className="font-arab mb-5 border-b border-[#e5dbc6] pb-2 text-center text-xs text-[#6d5c40]">
-            Pratinjau aliran teks A4 — teks mengalir penuh tanpa potongan halaman sumber. Klik{' '}
-            <strong dir="ltr">Unduh File PDF (A4)</strong> di atas untuk file PDF vektor final.
-          </p>
+          {loadState.active ? (
+            <div
+              dir="ltr"
+              className="mb-8 rounded-2xl border border-[#d9ccb2] bg-[#fbf8f1] p-6 text-center shadow-xs"
+            >
+              <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+                <span className="absolute inset-0 rounded-full border-2 border-[#e3d7be]" />
+                <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-[#0f3d2f] border-r-[#b99344]" />
+                <BookOpen className="h-6 w-6 text-[#0f3d2f]" />
+              </div>
+              <p className="text-sm font-semibold text-[#0c3125]">{loadState.status}</p>
+              <p className="mt-1 text-xs text-[#6d5c40]">
+                {loadState.loaded} dari {loadState.total} halaman siap ·{' '}
+                <strong className="font-mono text-[#0f3d2f]">{loadState.pct}%</strong>
+              </p>
+              <div className="mx-auto mt-3 h-2 max-w-sm overflow-hidden rounded-full bg-[#e6dcc6]">
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-[#0f3d2f] to-[#b99344]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${loadState.pct}%` }}
+                  transition={{ duration: 0.25 }}
+                />
+              </div>
+            </div>
+          ) : loadState.failedCount > 0 ? (
+            <div
+              dir="ltr"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            >
+              <span>{loadState.status}</span>
+              <button
+                type="button"
+                onClick={() => setReloadTick((t) => t + 1)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-900 px-3 py-1 font-semibold text-white hover:bg-amber-800"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Coba Lengkapi Lagi
+              </button>
+            </div>
+          ) : (
+            <p className="font-arab mb-5 border-b border-[#e5dbc6] pb-2 text-center text-xs text-[#6d5c40]">
+              Pratinjau aliran teks A4 ({selectedPages.length} halaman lengkap) — klik{' '}
+              <strong dir="ltr">Unduh File PDF (A4)</strong> di atas untuk file PDF vektor final.
+            </p>
+          )}
 
           <div className="font-arab space-y-3 text-justify text-[18px] leading-[2.05]">
             {selectedPages.map((pg) => {

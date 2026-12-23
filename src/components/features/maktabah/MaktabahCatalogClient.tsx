@@ -74,7 +74,22 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
   }));
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [openingBook, setOpeningBook] = useState<{
+    titleAr: string;
+    titleLatin: string;
+    authorNameAr: string;
+  } | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+
+  // Clear floating book-open loader if user navigates back via browser bfcache.
+  useEffect(() => {
+    const onPageShow = () => {
+      setOpeningKey(null);
+      setOpeningBook(null);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   // Restore ?page=&rumpun=&cat=&q= from URL on mount/refresh/back-nav so users NEVER lose their page!
   const urlReadyRef = useRef(false);
@@ -279,6 +294,11 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
   }
 
   async function handleOpenRemoteBook(item: UnifiedDiscoveryItem): Promise<void> {
+    setOpeningBook({
+      titleAr: item.titleAr,
+      titleLatin: item.titleLatin,
+      authorNameAr: item.authorNameAr,
+    });
     if (item.slug) {
       setOpeningKey(item.key);
       router.push(`/kitab/${item.slug}`);
@@ -303,12 +323,14 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
       if (!res.ok || !json.slug) {
         setOpenError(json.error ?? 'Kitab sedang disiapkan, silakan coba beberapa saat lagi.');
         setOpeningKey(null);
+        setOpeningBook(null);
         return;
       }
       router.push(`/kitab/${json.slug}`);
     } catch {
       setOpenError('Gagal membuka kitab. Periksa koneksi server.');
       setOpeningKey(null);
+      setOpeningBook(null);
     }
   }
 
@@ -691,7 +713,14 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
                       <Link
                         key={item.key}
                         href={`/kitab/${item.slug}`}
-                        onClick={() => setOpeningKey(item.key)}
+                        onClick={() => {
+                          setOpeningKey(item.key);
+                          setOpeningBook({
+                            titleAr: item.titleAr,
+                            titleLatin: item.titleLatin,
+                            authorNameAr: item.authorNameAr,
+                          });
+                        }}
                         className="group flex flex-col rounded-2xl border border-line bg-surface p-3 shadow-xs transition hover:border-line-strong hover:shadow-md sm:p-4"
                       >
                         {cardInner}
@@ -768,6 +797,42 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
           )}
         </div>
       </div>
+
+      {/* Premium Floating Book-Opening Spinner Overlay */}
+      {openingBook ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-emerald-950/35 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-xs rounded-3xl border border-gold-400/35 bg-surface/95 p-6 text-center shadow-2xl ring-1 ring-black/5">
+            <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+              <span className="absolute inset-0 rounded-full border-2 border-line" />
+              <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-brand border-r-accent-gold" />
+              <span className="absolute inset-2 animate-spin rounded-full border border-transparent border-b-accent-gold/70 [animation-direction:reverse] [animation-duration:1.8s]" />
+              <BookOpen className="h-6 w-6 text-brand" />
+            </div>
+            <p className="text-[10.5px] font-semibold tracking-[0.18em] text-accent-gold uppercase">
+              Membuka Kitab
+            </p>
+            <p
+              lang={isArabicDominant(openingBook.titleAr) ? 'ar' : undefined}
+              dir={isArabicDominant(openingBook.titleAr) ? 'rtl' : undefined}
+              className="font-arab mt-1.5 line-clamp-2 text-lg font-bold text-fg"
+            >
+              {openingBook.titleAr}
+            </p>
+            {openingBook.authorNameAr ? (
+              <p lang="ar" dir="rtl" className="font-arab mt-0.5 line-clamp-1 text-xs text-fg-muted">
+                {openingBook.authorNameAr}
+              </p>
+            ) : null}
+            <p className="mt-3 text-[11px] text-fg-secondary">
+              Menyiapkan halaman &amp; Fihris…
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* Mobile / Tablet Bottom-Sheet Category Filter */}
       {mobileFilterOpen ? (

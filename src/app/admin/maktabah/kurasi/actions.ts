@@ -23,7 +23,7 @@ function handleErr(err: unknown): ActionResult {
 }
 
 const settingsSchema = z.object({
-  visibilityMode: z.enum(['show_all', 'hide_flagged', 'label_flagged']),
+  visibilityMode: z.enum(['show_all', 'hide_flagged']),
   watchlistKeywords: z.array(z.string().trim().min(2).max(120)).max(200),
 });
 
