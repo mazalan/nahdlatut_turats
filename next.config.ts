@@ -31,6 +31,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  serverExternalPackages: ['puppeteer-core'],
   reactStrictMode: true,
   poweredByHeader: false,
   images: {

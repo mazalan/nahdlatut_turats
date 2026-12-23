@@ -8,6 +8,7 @@ import {
 } from '@/lib/maktabah/editions';
 import { isValidArabicCet3Book, mapCet3CategoryToLocalId } from '@/lib/maktabah/cet3-filter';
 import { splitTextWithStabilo } from '@/lib/maktabah/highlight-matcher';
+import { buildKitabA4PdfHtml } from '@/lib/maktabah/pdf-a4-template';
 import {
   createAnnotationSchema,
   createBookmarkSchema,
@@ -101,5 +102,49 @@ describe('Maktabah multi-edition labels (cet1/cet2/cet3)', () => {
       true,
     );
     expect(spans.map((s) => s.text).join('')).toBe('الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ');
+  });
+
+  it('builds XSS-safe A4 continuous-reflow PDF HTML without leaking provider names', () => {
+    const html = buildKitabA4PdfHtml(
+      {
+        titleAr: 'كتاب <script>alert(1)</script> الفقه',
+        titleLatin: 'Kitab al-Fiqh',
+        authorNameAr: 'الإمام الشافعي',
+        authorNameLatin: 'Imam al-Syafii',
+        categoryNameId: 'Fikih Syafi’i',
+        bookInfoAr: null,
+        volumeNumber: 1,
+        editionCode: 'cet3',
+        fromPage: 1,
+        toPage: 2,
+      },
+      [{ id: 't1', parentId: null, level: 1, titleAr: 'المقدمة', volumeNumber: 1, pageNumber: 1 }],
+      [
+        {
+          id: 'p1',
+          bookId: 'b1',
+          volumeNumber: 1,
+          pageNumber: 1,
+          bodyRawAr: 'بسم الله',
+          matanAr: null,
+          syarahAr: 'بسم الله الرحمن الرحيم',
+          footnotesAr: null,
+          bodyDiacritizedAr: null,
+          citationText: 'Kitab',
+          isCuratedLocal: false,
+          cachedTranslationModern: null,
+          cachedTranslationPesantren: null,
+        },
+      ],
+      { includeHarakat: true, showSourceMarkers: false },
+    );
+
+    expect(html).toContain('size: A4;');
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html.toLowerCase()).not.toContain('ketabonline');
+    expect(html.toLowerCase()).not.toContain('shamela');
+    expect(html.toLowerCase()).not.toContain('turath.io');
+    expect(html).not.toContain('class="src-ref"');
   });
 });
