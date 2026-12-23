@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { BrandMark, BrandWordmark } from '@/components/ui/BrandLogo';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
 
@@ -30,24 +31,6 @@ const DRAWER_EXTRA_ITEMS: readonly NavLinkItem[] = [
   { href: '/agenda', label: 'Agenda & Seminar' },
   { href: '/tim', label: 'Tim Nahdlatut Turats' },
 ];
-
-function BrandCrest({ className }: { className: string }) {
-  return (
-    <svg className={className} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <path
-        d="M24 2L29.5 10.5L39.5 8.5L37.5 18.5L46 24L37.5 29.5L39.5 39.5L29.5 37.5L24 46L18.5 37.5L8.5 39.5L10.5 29.5L2 24L10.5 18.5L8.5 8.5L18.5 10.5L24 2Z"
-        fill="#0C3B2E"
-        stroke="#C29642"
-        strokeWidth="1.6"
-      />
-      <circle cx="24" cy="24" r="11" stroke="#E5C982" strokeWidth="1.1" />
-      <path
-        d="M24 15L26.5 21.5L33 24L26.5 26.5L24 33L21.5 26.5L15 24L21.5 21.5L24 15Z"
-        fill="#D4B062"
-      />
-    </svg>
-  );
-}
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -101,16 +84,8 @@ export function SiteHeader() {
         >
           <div className="xl:overflow-hidden">
             <div className="mx-auto flex h-[56px] max-w-[1380px] items-center justify-between gap-4 px-4 sm:h-[66px] sm:px-5">
-              <Link href="/" className="flex shrink-0 items-center gap-2.5">
-                <BrandCrest className="h-8 w-8 shrink-0 sm:h-10 sm:w-10" />
-                <div className="leading-tight">
-                  <span className="font-display block text-[15px] font-bold tracking-wide text-brand sm:text-[19px]">
-                    NAHDLATUT TURATS
-                  </span>
-                  <span className="hidden text-[10px] text-fg-muted sm:block">
-                    Pusat Khazanah &amp; Manuskrip Ulama Nusantara
-                  </span>
-                </div>
+              <Link href="/" className="flex shrink-0 items-center" aria-label="Beranda Nahdlatut Turats">
+                <BrandWordmark imgClassName="h-8 sm:h-10" />
               </Link>
 
               <div className="flex items-center gap-2">
@@ -169,7 +144,7 @@ export function SiteHeader() {
                   href="/"
                   className="flex shrink-0 items-center gap-2 transition-opacity duration-200"
                 >
-                  <BrandCrest className="h-7 w-7 shrink-0" />
+                  <BrandMark className="h-8 w-8" />
                   <span className="font-display whitespace-nowrap text-[14.5px] font-bold tracking-wide text-brand">
                     NAHDLATUT TURATS
                   </span>
@@ -245,7 +220,7 @@ export function SiteHeader() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between border-b border-line pb-3">
-              <strong className="font-display text-xl text-brand">Nahdlatut Turats</strong>
+              <BrandWordmark imgClassName="h-7" />
               <button
                 type="button"
                 aria-label="Tutup menu"

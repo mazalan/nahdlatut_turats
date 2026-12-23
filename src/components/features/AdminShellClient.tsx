@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminIcon } from '@/components/features/AdminIcon';
+import { BrandMark } from '@/components/ui/BrandLogo';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
@@ -125,9 +126,7 @@ export function AdminShellClient({
       >
         <div className="mb-3 flex shrink-0 items-center justify-between border-b border-gold-400/25 px-2 pb-4">
           <Link href="/admin" className="flex items-center gap-2.5 overflow-hidden">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gold-400 bg-emerald-900 text-gold-300">
-              ۞
-            </span>
+            <BrandMark tone="dark" className="h-9 w-9" />
             {!collapsed ? (
               <div className="leading-tight whitespace-nowrap">
                 <strong className="font-display block text-base text-gold-300">

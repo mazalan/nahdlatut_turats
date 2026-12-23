@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SetupClient } from '@/components/features/SetupClient';
+import { BrandWordmark } from '@/components/ui/BrandLogo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { countTotalUsers } from '@/lib/dal/rbac';
 
@@ -28,9 +29,10 @@ export default async function SetupPage() {
 
       <Link
         href="/"
-        className="font-display mb-6 text-2xl font-bold tracking-wider text-brand"
+        className="mb-6 inline-flex items-center transition hover:opacity-90"
+        aria-label="Beranda Nahdlatut Turats"
       >
-        NAHDLATUT TURATS
+        <BrandWordmark imgClassName="h-10 sm:h-12" />
       </Link>
 
       {totalUsers === null ? (

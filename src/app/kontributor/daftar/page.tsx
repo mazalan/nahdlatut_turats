@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, BookMarked, CheckCircle2, FileSearch, ShieldCheck, UserCheck } from 'lucide-react';
 import { ContributorWizardClient } from '@/components/features/ContributorWizardClient';
 import { AppearanceControl } from '@/components/ui/AppearanceControl';
+import { BrandWordmark } from '@/components/ui/BrandLogo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 export const metadata: Metadata = {
@@ -26,19 +27,10 @@ export default function ContributorSignupPage() {
       <header className="relative z-10 flex items-center justify-between gap-3 px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3 sm:px-8">
         <Link
           href="/"
-          className="inline-flex items-center gap-2.5 text-brand transition hover:opacity-85"
+          className="inline-flex items-center transition hover:opacity-90"
+          aria-label="Beranda Nahdlatut Turats"
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold-400/70 bg-emerald-950 text-lg text-gold-300 shadow-xs">
-            ۞
-          </span>
-          <div className="leading-tight">
-            <span className="font-display block text-base font-bold tracking-wider sm:text-lg">
-              NAHDLATUT TURATS
-            </span>
-            <span className="hidden text-[10px] text-fg-muted sm:block">
-              Portal Kolaborasi Khazanah Nusantara
-            </span>
-          </div>
+          <BrandWordmark imgClassName="h-8 sm:h-9" />
         </Link>
 
         <div className="flex items-center gap-2">

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LoginClient } from '@/components/features/LoginClient';
+import { BrandMark } from '@/components/ui/BrandLogo';
 import { DisplayPreferencesMenu } from '@/components/ui/DisplayPreferencesMenu';
 import { isGoogleOAuthConfigured } from '@/lib/auth';
 import { countTotalUsers } from '@/lib/dal/rbac';
@@ -33,11 +34,9 @@ export default async function LoginPage({
       <section className="hero-pattern relative flex flex-col justify-between px-5 pt-[max(18px,env(safe-area-inset-top))] pb-11 text-parchment-50 lg:border-r-2 lg:border-gold-500/45 lg:p-12">
         <Link
           href="/"
-          className="inline-flex w-fit items-center gap-2.5 text-gold-300 transition hover:opacity-90"
+          className="inline-flex w-fit items-center gap-3 text-gold-300 transition hover:opacity-90"
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold-400/60 bg-emerald-900/70 text-lg">
-            ۞
-          </span>
+          <BrandMark tone="dark" className="h-10 w-10" />
           <span className="font-display text-lg font-bold tracking-wider sm:text-xl">
             NAHDLATUT TURATS
           </span>

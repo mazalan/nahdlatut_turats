@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Mail, MapPin, Phone, Clock, ArrowUpRight } from 'lucide-react';
+import { BrandMark } from '@/components/ui/BrandLogo';
 import type { GeneralSettings } from '@/lib/validators/settings';
 
 const FALLBACK_GENERAL: GeneralSettings = {
@@ -94,10 +95,8 @@ export function SiteFooter({ settings }: { settings?: GeneralSettings }) {
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.15fr]">
           {/* Col 1: Brand & Mission */}
           <div>
-            <Link href="/" className="inline-flex items-center gap-2.5">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gold-400/55 bg-emerald-900/70 text-lg text-gold-300">
-                ۞
-              </span>
+            <Link href="/" className="inline-flex items-center gap-3">
+              <BrandMark tone="dark" className="h-11 w-11" />
               <div>
                 <strong className="font-display block text-lg tracking-wider text-gold-300">
                   {g.siteName}
