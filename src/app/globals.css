@@ -106,7 +106,33 @@ html.dark {
   --font-serif: var(--font-newsreader), Georgia, serif;
   --font-display: var(--font-cormorant), Georgia, serif;
   --font-sans: var(--font-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-arab: var(--font-amiri), "Traditional Arabic", serif;
+  --font-arab: var(--font-amiri), "Noto Naskh Arabic", "Scheherazade New", "Traditional Arabic", serif;
+}
+
+/* Self-hosted fallback fonts for rare Arabic/Pegon glyphs & PDF studio consistency.
+   Browsers only fetch these when a glyph is not covered by Amiri. */
+@font-face {
+  font-family: "Noto Naskh Arabic";
+  src: url("/fonts/NotoNaskhArabic.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Scheherazade New";
+  src: url("/fonts/ScheherazadeNew-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Scheherazade New";
+  src: url("/fonts/ScheherazadeNew-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
 }
 
 /* Modern Clean font preset (crisp geometric sans across the entire app, inspired by shadcn/ui) */

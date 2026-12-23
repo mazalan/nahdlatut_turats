@@ -46,9 +46,7 @@ export async function renderHtmlToA4PdfBuffer(input: {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(30_000);
-    await page.setContent(input.html, { waitUntil: 'load', timeout: 25_000 }).catch(() => {
-      // Fallback cleanly when Google Fonts CDN is unreachable offline.
-    });
+    await page.setContent(input.html, { waitUntil: 'load', timeout: 25_000 });
     await page.evaluate(async () => {
       await document.fonts.ready;
     });

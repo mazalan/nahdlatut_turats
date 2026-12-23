@@ -149,11 +149,35 @@ describe('Maktabah multi-edition labels (cet1/cet2/cet3)', () => {
     );
 
     expect(html).toContain('size: A4;');
+    expect(html).not.toContain('fonts.googleapis.com');
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html.toLowerCase()).not.toContain('ketabonline');
     expect(html.toLowerCase()).not.toContain('shamela');
     expect(html.toLowerCase()).not.toContain('turath.io');
     expect(html).not.toContain('class="src-ref"');
+
+    const withEmbedded = buildKitabA4PdfHtml(
+      {
+        titleAr: 'كتاب الفقه',
+        titleLatin: 'Kitab al-Fiqh',
+        authorNameAr: 'الإمام الشافعي',
+        authorNameLatin: 'Imam al-Syafii',
+        categoryNameId: 'Fikih Syafi’i',
+        bookInfoAr: null,
+        volumeNumber: 1,
+        editionCode: 'cet2',
+        fromPage: 1,
+        toPage: 1,
+      },
+      [],
+      [],
+      {
+        includeHarakat: true,
+        showSourceMarkers: false,
+        embeddedFontCss: "@font-face { font-family: 'Amiri'; src: url('data:font/ttf;base64,AA=='); }",
+      },
+    );
+    expect(withEmbedded).toContain("data:font/ttf;base64,AA==");
   });
 });

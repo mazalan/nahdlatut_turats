@@ -11,6 +11,7 @@ import {
   buildKitabA4PdfHtml,
 } from '@/lib/maktabah/pdf-a4-template';
 import { renderHtmlToA4PdfBuffer } from '@/lib/maktabah/pdf-browser';
+import { getEmbeddedPdfFontCss } from '@/lib/maktabah/pdf-fonts';
 import {
   fetchAndCacheBookPage,
   getBookWithReaderPage,
@@ -152,6 +153,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const html = buildKitabA4PdfHtml(meta, payload.toc, selectedPages, {
       includeHarakat,
       showSourceMarkers,
+      embeddedFontCss: getEmbeddedPdfFontCss(),
     });
     const pdfBuffer = await renderHtmlToA4PdfBuffer({
       html,

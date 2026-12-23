@@ -20,6 +20,7 @@ export interface KitabPdfBookMeta {
 export interface KitabPdfRenderOptions {
   includeHarakat: boolean;
   showSourceMarkers: boolean;
+  embeddedFontCss?: string;
 }
 
 function escapeHtml(raw: string): string {
@@ -42,7 +43,7 @@ export function buildKitabA4HeaderHtml(book: KitabPdfBookMeta): string {
   const title = escapeHtml(book.titleAr);
   const author = escapeHtml(book.authorNameAr);
   return `
-    <div dir="rtl" style="width:100%;font-family:'Amiri','Geeza Pro','Noto Naskh Arabic',serif;font-size:9px;color:#685b47;padding:0 18mm;display:flex;justify-content:space-between;align-items:center;border-bottom:0.5pt solid #d8cbb1;padding-bottom:3px;box-sizing:border-box;">
+    <div dir="rtl" style="width:100%;font-family:'Amiri','Noto Naskh Arabic','Scheherazade New','Geeza Pro',serif;font-size:9px;color:#685b47;padding:0 18mm;display:flex;justify-content:space-between;align-items:center;border-bottom:0.5pt solid #d8cbb1;padding-bottom:3px;box-sizing:border-box;">
       <span>﴿ ${title} ﴾</span>
       <span>${author}</span>
     </div>
@@ -52,9 +53,9 @@ export function buildKitabA4HeaderHtml(book: KitabPdfBookMeta): string {
 export function buildKitabA4FooterHtml(book: KitabPdfBookMeta): string {
   const edLabel = escapeHtml(getEditionLabel(book.editionCode));
   return `
-    <div style="width:100%;font-family:'Amiri','Geeza Pro',serif;font-size:8.5px;color:#685b47;padding:0 18mm;display:flex;justify-content:space-between;align-items:center;border-top:0.5pt solid #d8cbb1;padding-top:3px;box-sizing:border-box;">
-      <span style="letter-spacing:0.08em;font-family:sans-serif;font-size:7.5px;">NAHDLATUT TURATS · ${edLabel}</span>
-      <span style="font-family:sans-serif;font-size:8.5px;font-weight:600;color:#0f3d2f;"><span class="pageNumber"></span> / <span class="totalPages"></span></span>
+    <div style="width:100%;font-family:'Plus Jakarta Sans','Amiri','Noto Naskh Arabic',sans-serif;font-size:8.5px;color:#685b47;padding:0 18mm;display:flex;justify-content:space-between;align-items:center;border-top:0.5pt solid #d8cbb1;padding-top:3px;box-sizing:border-box;">
+      <span style="letter-spacing:0.08em;font-family:'Plus Jakarta Sans',sans-serif;font-size:7.5px;">NAHDLATUT TURATS · ${edLabel}</span>
+      <span style="font-family:'Plus Jakarta Sans',sans-serif;font-size:8.5px;font-weight:600;color:#0f3d2f;"><span class="pageNumber"></span> / <span class="totalPages"></span></span>
     </div>
   `.trim();
 }
@@ -185,7 +186,7 @@ export function buildKitabA4PdfHtml(
   <meta charset="UTF-8" />
   <title>${escapeHtml(book.titleAr)}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap');
+    ${options.embeddedFontCss ?? ''}
 
     @page {
       size: A4;
@@ -204,7 +205,7 @@ export function buildKitabA4PdfHtml(
       padding: 0;
       background: #ffffff;
       color: #1a1611;
-      font-family: 'Amiri', 'Traditional Arabic', 'Geeza Pro', 'Noto Naskh Arabic', serif;
+      font-family: 'Amiri', 'Noto Naskh Arabic', 'Scheherazade New', 'Traditional Arabic', 'Geeza Pro', serif;
       direction: rtl;
       -webkit-font-smoothing: antialiased;
     }
@@ -236,7 +237,7 @@ export function buildKitabA4PdfHtml(
       margin: 0;
     }
     .cover-cat {
-      font-family: sans-serif;
+      font-family: 'Plus Jakarta Sans', sans-serif;
       font-size: 9pt;
       letter-spacing: 0.2em;
       text-transform: uppercase;
@@ -251,7 +252,7 @@ export function buildKitabA4PdfHtml(
       margin: 0;
     }
     .cover-latin {
-      font-family: Georgia, serif;
+      font-family: 'Plus Jakarta Sans', Georgia, serif;
       font-size: 12pt;
       color: #5c5140;
       margin-top: 8pt;
@@ -269,7 +270,7 @@ export function buildKitabA4PdfHtml(
       margin: 0;
     }
     .cover-footer {
-      font-family: sans-serif;
+      font-family: 'Plus Jakarta Sans', sans-serif;
       font-size: 8.5pt;
       color: #6d5c40;
       line-height: 1.7;
@@ -455,7 +456,7 @@ export function buildKitabA4PdfHtml(
     ${bodyChunks.join('\n')}
     <footer class="colophon">
       <p style="margin:0;font-weight:700;color:#0f3d2f;">تَمَّ بِحَمْدِ اللَّهِ وَتَوْفِيقِهِ</p>
-      <p style="margin:4pt 0 0 0;font-family:sans-serif;font-size:8.5pt;">
+      <p style="margin:4pt 0 0 0;font-family:'Plus Jakarta Sans',sans-serif;font-size:8.5pt;">
         Diterbitkan dalam format A4 vektor oleh <strong>Nahdlatut Turats</strong> · ${edLabel}
       </p>
     </footer>
