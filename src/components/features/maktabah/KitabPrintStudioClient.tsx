@@ -24,9 +24,17 @@ export function KitabPrintStudioClient({
 }: KitabPrintStudioClientProps) {
   const { book, toc } = payload;
   const maxAvailable = Math.max(1, book.totalPages);
+  const partSize = 120;
+  const parts = useMemo(() => {
+    const out: { index: number; from: number; to: number }[] = [];
+    for (let start = 1, idx = 1; start <= maxAvailable; start += partSize, idx += 1) {
+      out.push({ index: idx, from: start, to: Math.min(maxAvailable, start + partSize - 1) });
+    }
+    return out;
+  }, [maxAvailable]);
 
   const [fromPage, setFromPage] = useState(1);
-  const [toPage, setToPage] = useState(Math.min(maxAvailable, 34));
+  const [toPage, setToPage] = useState(Math.min(maxAvailable, partSize));
   const [includeHarakat, setIncludeHarakat] = useState(true);
   const [showSourceMarkers, setShowSourceMarkers] = useState(false);
   const [pages, setPages] = useState<ReaderPageData[]>(() =>
@@ -35,6 +43,35 @@ export function KitabPrintStudioClient({
   const [progress, setProgress] = useState<{ pct: number; status: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [doneFile, setDoneFile] = useState<string | null>(null);
+  const [hydrationInfo, setHydrationInfo] = useState<{
+    cachedPages: number;
+    totalPages: number;
+    status: string;
+  } | null>(null);
+
+  const missingInRangeCount = useMemo(() => {
+    const have = new Set(pages.map((p) => p.pageNumber));
+    let missing = 0;
+    for (let p = fromPage; p <= toPage; p += 1) {
+      if (!have.has(p)) missing += 1;
+    }
+    return missing;
+  }, [pages, fromPage, toPage]);
+
+  async function triggerBackgroundComplete() {
+    const res = await fetch(
+      `/api/maktabah/hydrate-status?slug=${encodeURIComponent(book.slug)}&v=${volumeNumber}&ed=${editionCode}&trigger=1`,
+    ).catch(() => null);
+    if (res?.ok) {
+      const json = (await res.json()) as {
+        cachedPages: number;
+        totalPages: number;
+        status: string;
+      };
+      setHydrationInfo(json);
+      toast.info('Pengunduhan kelengkapan kitab berjalan otomatis di latar belakang.');
+    }
+  }
 
   const editionLabel = getEditionLabel(editionCode);
 
@@ -239,6 +276,59 @@ export function KitabPrintStudioClient({
               )}
               {busy ? 'Membuat PDF…' : 'Unduh File PDF (A4)'}
             </button>
+          </div>
+        </div>
+
+        {/* Part Selector Chips (e.g. Bagian 1: 1–120, Bagian 2: 121–240, ...) */}
+        <div className="mx-auto mt-2.5 flex max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {parts.length > 1 ? (
+              parts.slice(0, 10).map((pt) => {
+                const active = fromPage === pt.from && toPage === pt.to;
+                return (
+                  <button
+                    key={pt.index}
+                    type="button"
+                    onClick={() => {
+                      setFromPage(pt.from);
+                      setToPage(pt.to);
+                    }}
+                    className={`cursor-pointer rounded-full border px-2.5 py-0.5 font-semibold transition ${
+                      active
+                        ? 'border-gold-400 bg-gold-500 text-emerald-950'
+                        : 'border-white/15 bg-white/5 text-white/85 hover:bg-white/15'
+                    }`}
+                  >
+                    Bag. {pt.index} ({pt.from}–{pt.to})
+                  </button>
+                );
+              })
+            ) : (
+              <span className="text-white/80">
+                Seluruh isi kitab: hlm. 1–{maxAvailable}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {missingInRangeCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => void triggerBackgroundComplete()}
+                className="cursor-pointer rounded-full border border-amber-300/60 bg-amber-500/20 px-2.5 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/30"
+              >
+                {missingInRangeCount} hlm belum di-cache · Lengkapi Latar Belakang
+              </button>
+            ) : (
+              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-semibold text-emerald-200">
+                Rentang lengkap di server
+              </span>
+            )}
+            {hydrationInfo ? (
+              <span className="font-mono text-gold-300">
+                {hydrationInfo.cachedPages}/{hydrationInfo.totalPages} hlm
+              </span>
+            ) : null}
           </div>
         </div>
 

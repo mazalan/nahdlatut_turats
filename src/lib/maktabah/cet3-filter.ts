@@ -10,13 +10,17 @@ export interface Cet3FilterCandidate {
   categoryNames: readonly string[];
 }
 
+/**
+ * Accepts authentic Arabic books even when upstream omits `authors: []`
+ * (e.g. `#18219` Bughyah al-Mustarsyidin, 649 pp.), while still strictly
+ * rejecting non-Arabic books and Quran translation packs.
+ */
 export function isValidArabicCet3Book(book: Cet3FilterCandidate): boolean {
   if (book.lang && book.lang.toLowerCase() !== 'ar') return false;
   const cleanTitle = book.title.trim();
   if (cleanTitle.length < 3) return false;
   if (!ARABIC_SCRIPT_RE.test(cleanTitle)) return false;
   if (TRANSLATION_TITLE_RE.test(cleanTitle)) return false;
-  if (!book.authorName.trim() || book.authorName.trim() === 'مؤلف غير محدد') return false;
   if (book.categoryNames.some((c) => TRANSLATION_CAT_RE.test(c) && !c.includes('التفاسير'))) {
     return false;
   }
@@ -36,7 +40,7 @@ const CATEGORY_RULES: readonly { pattern: RegExp; categoryId: string }[] = [
   { pattern: /(القواعد الفقهية|علوم الفقه)/, categoryId: 'mcat-12' },
   { pattern: /(الفقه الحنفي)/, categoryId: 'mcat-14' },
   { pattern: /(الفقه المالكي)/, categoryId: 'mcat-15' },
-  { pattern: /(الفقه الشافعي)/, categoryId: 'mcat-16' },
+  { pattern: /(الفقه الشافعي|المسترشدين)/, categoryId: 'mcat-16' },
   { pattern: /(الفقه الحنبلي)/, categoryId: 'mcat-17' },
   { pattern: /(الفتاوى|فتاوى)/, categoryId: 'mcat-22' },
   { pattern: /(الفرائض|المواريث|الوصايا)/, categoryId: 'mcat-21' },

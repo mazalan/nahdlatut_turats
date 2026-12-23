@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import { after } from 'next/server';
 import { notFound } from 'next/navigation';
 import { WhitePaperReaderClient } from '@/components/features/maktabah/WhitePaperReaderClient';
 import { getSessionOrNull } from '@/lib/dal/auth';
 import { getUserBookReaderState } from '@/lib/dal/maktabah-library';
+import { scheduleBackgroundBookHydration } from '@/lib/maktabah/auto-hydrate';
 import { getBookWithReaderPage } from '@/lib/maktabah/reader-service';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
@@ -54,6 +56,15 @@ export default async function KitabReaderPage({ params, searchParams }: PageProp
   const initialReaderState = session
     ? await getUserBookReaderState(session.userId, payload.book.id).catch(() => null)
     : null;
+
+  // Automatically detect & quietly download remaining pages of this book in the background
+  // AFTER the response is sent (zero impact on reader speed / TTFB!).
+  if (payload.source === 'database' && payload.book.syncStatus !== 'complete') {
+    const hydrateEdition = payload.editionCode;
+    after(async () => {
+      await scheduleBackgroundBookHydration(slug, hydrateEdition, volNum);
+    });
+  }
 
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Beranda', path: '/' },

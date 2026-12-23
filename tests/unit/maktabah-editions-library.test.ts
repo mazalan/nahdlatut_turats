@@ -90,6 +90,15 @@ describe('Maktabah multi-edition labels (cet1/cet2/cet3)', () => {
         categoryNames: ['التفاسير'],
       }),
     ).toBe(true);
+    // Accepts classic Arabic books even when upstream leaves `authors: []` empty.
+    expect(
+      isValidArabicCet3Book({
+        lang: 'ar',
+        title: 'بغية المسترشدين في تلخيص فتاوى بعض الأئمة المتأخرين',
+        authorName: '',
+        categoryNames: [],
+      }),
+    ).toBe(true);
     expect(mapCet3CategoryToLocalId(['التفاسير'], 'تفسير ابن كثير')).toBe('mcat-3');
     expect(mapCet3CategoryToLocalId([], 'الأربعين النووية في الأحاديث')).toBe('mcat-6');
   });

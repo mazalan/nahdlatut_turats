@@ -186,7 +186,8 @@ async function main(): Promise<void> {
         if (typeof b.id !== 'number' || existingCet3Ids.has(b.id)) continue;
 
         const cleanTitle = stripNullBytes(stripHtmlTags(b.title ?? '')).replace(/\s+/g, ' ').trim();
-        const authorName = stripNullBytes(b.authors?.[0]?.name ?? '');
+        const rawAuthor = stripNullBytes(b.authors?.[0]?.name ?? '');
+        const authorName = rawAuthor || 'مؤلف غير محدد';
         const cleanInfo = b.info ? stripNullBytes(b.info) || null : null;
         const catNames = Array.isArray(b.categories)
           ? b.categories.map((c) => stripNullBytes(c.name ?? '')).filter(Boolean)

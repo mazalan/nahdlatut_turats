@@ -76,23 +76,48 @@ export function MaktabahCatalogClient({ categories, initialData }: MaktabahCatal
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
-  // Sync initial ?q= from public CommandPalette navigation (without Suspense requirement)
+  // Restore ?page=&rumpun=&cat=&q= from URL on mount/refresh/back-nav so users NEVER lose their page!
+  const urlReadyRef = useRef(false);
   useEffect(() => {
-    const paramQ = new URLSearchParams(window.location.search).get('q')?.trim();
-    if (!paramQ) return;
+    const sp = new URLSearchParams(window.location.search);
+    const paramQ = sp.get('q')?.trim() ?? '';
+    const paramRumpun = sp.get('rumpun')?.trim() || 'ALL';
+    const paramCat = sp.get('cat')?.trim() || 'ALL';
+    const paramPage = Math.max(1, Number(sp.get('page') ?? 1) || 1);
+
     const id = window.requestAnimationFrame(() => {
-      setQuery(paramQ);
-      setDebouncedQuery(paramQ);
-      setPage(1);
+      if (paramQ) {
+        setQuery(paramQ);
+        setDebouncedQuery(paramQ);
+      }
+      if (paramRumpun !== 'ALL') setSelectedRumpun(paramRumpun);
+      if (paramCat !== 'ALL') setSelectedCategory(paramCat);
+      if (paramPage > 1) setPage(paramPage);
+      urlReadyRef.current = true;
     });
     return () => window.cancelAnimationFrame(id);
   }, []);
+
+  // Sync page & active filters cleanly to browser URL without reloading the page.
+  useEffect(() => {
+    if (!urlReadyRef.current) return;
+    const sp = new URLSearchParams();
+    if (page > 1) sp.set('page', String(page));
+    if (selectedRumpun !== 'ALL') sp.set('rumpun', selectedRumpun);
+    if (selectedCategory !== 'ALL') sp.set('cat', selectedCategory);
+    if (debouncedQuery) sp.set('q', debouncedQuery);
+    const qs = sp.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [page, selectedRumpun, selectedCategory, debouncedQuery]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
       const next = query.trim();
       setDebouncedQuery((prev) => {
-        if (prev !== next) setPage(1);
+        if (prev !== next && urlReadyRef.current) setPage(1);
         return next;
       });
     }, 280);
