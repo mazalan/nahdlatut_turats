@@ -1,15 +1,14 @@
 import 'server-only';
 import {
-  getBookContents,
   getBookIndex,
   getBookInfo,
   getBooks,
   splitPageFootnotes,
   stripHtmlTags,
-  type BookContents,
   type IndexItem,
-  type Page,
 } from 'ketab-online-sdk';
+
+const CET3_API_BASE = 'https://backend.ketabonline.com/api/v2';
 
 export interface KetabOnlineBookSummary {
   id: number;
@@ -123,93 +122,82 @@ export async function fetchKetabOnlineMetadata(bookId: number): Promise<{
   }
 }
 
-const contentsCache = new Map<number, { data: BookContents; expiresAt: number }>();
-const inFlightContents = new Map<number, Promise<BookContents | null>>();
-const failedContentsUntil = new Map<number, number>();
-const CONTENTS_TTL_MS = 1000 * 60 * 10;
-const FAILED_TTL_MS = 1000 * 60 * 2;
-const CONTENTS_TIMEOUT_MS = 8_000;
+const pageIdsCache = new Map<number, { ids: number[]; expiresAt: number }>();
+const pageIdsInFlight = new Map<number, Promise<number[]>>();
+const PAGE_IDS_TTL_MS = 1000 * 60 * 30;
 
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`timeout after ${ms}ms`)), ms);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-async function getCachedContents(bookId: number): Promise<BookContents | null> {
+async function getBookPageIds(bookId: number): Promise<number[]> {
   const now = Date.now();
-  const cached = contentsCache.get(bookId);
+  const cached = pageIdsCache.get(bookId);
   if (cached && cached.expiresAt > now) {
-    return cached.data;
+    return cached.ids;
   }
 
-  // Negative cache: fail fast for 2m after a 504/timeout instead of hanging SSR for 70s.
-  const failedUntil = failedContentsUntil.get(bookId) ?? 0;
-  if (failedUntil > now) {
-    return null;
-  }
+  const inflight = pageIdsInFlight.get(bookId);
+  if (inflight) return inflight;
 
-  // Coalesce concurrent requests for the same bookId into a single upstream call.
-  const existingFlight = inFlightContents.get(bookId);
-  if (existingFlight) {
-    return existingFlight;
-  }
-
-  const task = (async (): Promise<BookContents | null> => {
+  const task = (async (): Promise<number[]> => {
     try {
-      const contents = await withTimeout(getBookContents(bookId), CONTENTS_TIMEOUT_MS);
-      if (!contents) {
-        failedContentsUntil.set(bookId, Date.now() + FAILED_TTL_MS);
-        return null;
+      const res = await fetch(`${CET3_API_BASE}/books/${bookId}/pages`, {
+        headers: { 'User-Agent': 'NahdlatutTurats-Maktabah/1.0' },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as { data?: unknown };
+      const ids = Array.isArray(json.data)
+        ? json.data.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+        : [];
+      if (ids.length > 0) {
+        if (pageIdsCache.size >= 100) {
+          const oldest = pageIdsCache.keys().next().value;
+          if (typeof oldest === 'number') pageIdsCache.delete(oldest);
+        }
+        pageIdsCache.set(bookId, { ids, expiresAt: Date.now() + PAGE_IDS_TTL_MS });
       }
-      if (contentsCache.size >= 12) {
-        const oldestKey = contentsCache.keys().next().value;
-        if (typeof oldestKey === 'number') contentsCache.delete(oldestKey);
-      }
-      failedContentsUntil.delete(bookId);
-      contentsCache.set(bookId, { data: contents, expiresAt: Date.now() + CONTENTS_TTL_MS });
-      return contents;
-    } catch (err: unknown) {
-      failedContentsUntil.set(bookId, Date.now() + FAILED_TTL_MS);
-      console.warn(
-        `[cet3] book #${bookId} contents unavailable (cached skip 2m):`,
-        err instanceof Error ? err.message : String(err),
-      );
-      return null;
+      return ids;
+    } catch {
+      return [];
     } finally {
-      inFlightContents.delete(bookId);
+      pageIdsInFlight.delete(bookId);
     }
   })();
 
-  inFlightContents.set(bookId, task);
+  pageIdsInFlight.set(bookId, task);
   return task;
 }
 
+/**
+ * Fetches ONE single page directly from the live v2 JSON API (2-5 KB, ~250ms),
+ * avoiding the SDK's dead `s2.ketabonline.com` zip CDN (Cloudflare 525/timeout).
+ * Handles books whose first page ID starts above 1 (e.g. book #103169 starts at ID 2).
+ */
 export async function fetchKetabOnlinePage(
   bookId: number,
   pageNumber: number,
   volumeNumber = 1,
 ): Promise<KetabOnlinePagePayload | null> {
   try {
-    const contents = await getCachedContents(bookId);
-    const pages: Page[] = Array.isArray(contents?.pages) ? contents.pages : [];
-    if (pages.length === 0) return null;
+    const ids = await getBookPageIds(bookId);
+    const resolvedId = ids.length > 0 ? ids[pageNumber - 1] : pageNumber;
+    if (resolvedId === undefined) return null;
 
-    const match =
-      pages.find((p) => Number(p.id) === pageNumber || Number(p.page) === pageNumber) ??
-      pages[pageNumber - 1];
-    if (!match?.content) return null;
+    const res = await fetch(`${CET3_API_BASE}/books/${bookId}/pages/${resolvedId}`, {
+      headers: { 'User-Agent': 'NahdlatutTurats-Maktabah/1.0' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
 
-    const [mainPart, footnotesPart] = splitPageFootnotes(match.content);
-    const rawBody = stripHtmlTags(mainPart || match.content).trim();
+    const data = (await res.json()) as {
+      id?: number;
+      page?: number;
+      content?: string;
+      part?: { number?: number } | number;
+    };
+    const rawHtml = typeof data.content === 'string' ? data.content : '';
+    if (!rawHtml.trim()) return null;
+
+    const [mainPart, footnotesPart] = splitPageFootnotes(rawHtml);
+    const rawBody = stripHtmlTags(mainPart || rawHtml).trim();
     const rawFootnotes = footnotesPart ? stripHtmlTags(footnotesPart).trim() : null;
 
     if (!rawBody) return null;
@@ -222,7 +210,10 @@ export async function fetchKetabOnlinePage(
       footnotes: rawFootnotes || null,
     };
   } catch (err: unknown) {
-    console.warn('[cet3] page fetch failed:', err instanceof Error ? err.message : String(err));
+    console.warn(
+      `[cet3] page fetch failed (#${bookId} p.${pageNumber}):`,
+      err instanceof Error ? err.message : String(err),
+    );
     return null;
   }
 }
