@@ -46,5 +46,5 @@ export type Database = typeof db;
 export function isDbPoolBusy(): boolean {
   const max = pool.options.max ?? 10;
   const active = pool.totalCount - pool.idleCount;
-  return pool.waitingCount > 0 || active >= Math.max(2, max - 3);
+  return pool.waitingCount > 0 || active >= Math.max(2, max - 4);
 }

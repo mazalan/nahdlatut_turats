@@ -948,8 +948,10 @@ export function WhitePaperReaderClient({
   const currentContentPageNum = cursor >= 2 ? cursor - 1 : minPage;
   const queryClient = useQueryClient();
 
+  const failedAtRef = useRef<Map<number, number>>(new Map());
   const retryPage = useCallback((pageNum: number) => {
     failedRef.current.delete(pageNum);
+    failedAtRef.current.delete(pageNum);
     inFlightRef.current.delete(pageNum);
     fetchedRef.current.delete(pageNum);
     setFailedPageNums((prev) => prev.filter((n) => n !== pageNum));
@@ -959,7 +961,7 @@ export function WhitePaperReaderClient({
     setRetryTick((t) => t + 1);
   }, [activeEdition, book.slug, payload.page?.volumeNumber, queryClient]);
 
-  // Clear failure marker when user flips directly onto a previously failed spread so both facing pages auto-retry cleanly.
+  // Clear failure marker ONLY after a 45s cooldown so rapid flips never trigger a retry storm.
   useEffect(() => {
     if (cursor < 2) return;
     const spreadBase =
@@ -969,9 +971,15 @@ export function WhitePaperReaderClient({
           : Math.max(1, currentContentPageNum - 1)
         : currentContentPageNum;
     const visibleTargets = viewMode === '2up' ? [spreadBase, spreadBase + 1] : [spreadBase];
-    const cleared = visibleTargets.filter((p) => failedRef.current.has(p));
+    const now = Date.now();
+    const cleared = visibleTargets.filter(
+      (p) => failedRef.current.has(p) && now - (failedAtRef.current.get(p) ?? 0) > 45_000,
+    );
     if (cleared.length > 0) {
-      for (const p of cleared) failedRef.current.delete(p);
+      for (const p of cleared) {
+        failedRef.current.delete(p);
+        failedAtRef.current.delete(p);
+      }
       setFailedPageNums((prev) => prev.filter((n) => !cleared.includes(n)));
     }
   }, [cursor, currentContentPageNum, viewMode]);
@@ -1044,8 +1052,12 @@ export function WhitePaperReaderClient({
             },
           });
           if (data) return data;
-        } catch {
+        } catch (err: unknown) {
           queryClient.removeQueries({ queryKey: qKey });
+          // Never hammer a 404 in a retry loop.
+          if (err instanceof Error && err.message === 'HTTP_404') {
+            return null;
+          }
         }
       }
       return null;
@@ -1076,6 +1088,7 @@ export function WhitePaperReaderClient({
         );
       } else {
         failedRef.current.add(pageNum);
+        failedAtRef.current.set(pageNum, Date.now());
         setFailedPageNums((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum]));
       }
     };

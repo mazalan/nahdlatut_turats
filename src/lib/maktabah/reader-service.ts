@@ -376,6 +376,15 @@ export async function getMaktabahCatalog(limit = 200): Promise<{
   };
 }
 
+const globalForPageFetch = globalThis as unknown as {
+  ntPageInFlight?: Map<string, Promise<ReaderPageData | null>>;
+  ntPageNegCache?: Map<string, number>;
+};
+
+const pageInFlightMap = (globalForPageFetch.ntPageInFlight ??= new Map());
+const pageNegCacheMap = (globalForPageFetch.ntPageNegCache ??= new Map());
+const PAGE_NEG_CACHE_TTL_MS = 45_000;
+
 async function readThroughSinglePage(
   book: CatalogBookCard,
   volumeNumber: number,
@@ -383,6 +392,46 @@ async function readThroughSinglePage(
   requestedEdition?: EditionCode,
 ): Promise<ReaderPageData | null> {
   const editionCode = resolveEditionForBook(book, requestedEdition);
+  const key = `${book.id}:${editionCode}:v${volumeNumber}:p${pageNumber}`;
+
+  // Negative cache: fail fast for 45s instead of hammering a slow/404 upstream page repeatedly.
+  const negExp = pageNegCacheMap.get(key);
+  if (negExp && negExp > Date.now()) {
+    return null;
+  }
+
+  // Coalesce concurrent requests for the exact same page into ONE upstream call.
+  const existingTask = pageInFlightMap.get(key);
+  if (existingTask) return existingTask;
+
+  const task = runReadThroughSinglePage(book, volumeNumber, pageNumber, editionCode, requestedEdition)
+    .then((result) => {
+      if (!result) {
+        if (pageNegCacheMap.size >= 500) {
+          const oldest = pageNegCacheMap.keys().next().value;
+          if (typeof oldest === 'string') pageNegCacheMap.delete(oldest);
+        }
+        pageNegCacheMap.set(key, Date.now() + PAGE_NEG_CACHE_TTL_MS);
+      } else {
+        pageNegCacheMap.delete(key);
+      }
+      return result;
+    })
+    .finally(() => {
+      pageInFlightMap.delete(key);
+    });
+
+  pageInFlightMap.set(key, task);
+  return task;
+}
+
+async function runReadThroughSinglePage(
+  book: CatalogBookCard,
+  volumeNumber: number,
+  pageNumber: number,
+  editionCode: EditionCode,
+  requestedEdition?: EditionCode,
+): Promise<ReaderPageData | null> {
   let rawText: string | null = null;
   let footnotes: string | null = null;
   let upstreamPageId = String(pageNumber);

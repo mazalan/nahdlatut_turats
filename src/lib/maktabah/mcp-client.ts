@@ -64,6 +64,7 @@ export interface UpstreamBookDiscovery {
 
 const SHAMELA_MCP_URL = process.env.SHAMELA_MCP_URL ?? 'https://mcp.shamela.ws';
 const TURATH_MCP_URL = process.env.TURATH_MCP_URL ?? 'https://mcp.turath.io/mcp';
+const TURATH_API_BASE = process.env.TURATH_API_BASE ?? 'https://api.turath.io';
 
 async function callMcpTool<T>(
   endpoint: string,
@@ -151,6 +152,57 @@ export async function fetchTurathPage(
   bookId: number,
   pageId: number,
 ): Promise<TurathPagePayload | null> {
+  // Fast direct REST path (~230-450ms, zero JSON-RPC/SSE overhead, far more reliable than MCP wrapper).
+  try {
+    const directRes = await fetch(
+      `${TURATH_API_BASE}/page?book_id=${encodeURIComponent(String(bookId))}&pg=${encodeURIComponent(String(pageId))}&ver=3`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'NahdlatutTurats-Maktabah/1.0',
+        },
+        signal: AbortSignal.timeout(6_000),
+      },
+    );
+    if (directRes.ok) {
+      const json = (await directRes.json()) as { meta?: string | Record<string, unknown>; text?: string };
+      if (typeof json.text === 'string' && json.text.trim().length > 0) {
+        let meta: {
+          headings?: string[];
+          page?: number;
+          page_id?: number;
+          vol?: string | number;
+          book_name?: string;
+          author_name?: string;
+        } = {};
+        if (typeof json.meta === 'string') {
+          try {
+            meta = JSON.parse(json.meta) as typeof meta;
+          } catch {
+            meta = {};
+          }
+        } else if (json.meta && typeof json.meta === 'object') {
+          meta = json.meta as typeof meta;
+        }
+        const volNum = Number(meta.vol ?? 1);
+        return {
+          bookId,
+          pageId: typeof meta.page_id === 'number' ? meta.page_id : pageId,
+          printedPage: typeof meta.page === 'number' ? meta.page : null,
+          volumeNumber: Number.isFinite(volNum) && volNum >= 1 ? Math.floor(volNum) : 1,
+          text: json.text,
+          headings: Array.isArray(meta.headings) ? meta.headings : [],
+          bookName: meta.book_name ?? null,
+          authorName: meta.author_name ?? null,
+        };
+      }
+      // Valid 200 with empty text means page doesn't exist — return null fast without slow MCP fallback.
+      return null;
+    }
+  } catch {
+    // Fall through cleanly to MCP fallback below.
+  }
+
   const res = await callMcpTool<{
     book_id?: number;
     page_id?: number;
@@ -162,10 +214,15 @@ export async function fetchTurathPage(
       book_name?: string;
       author_name?: string;
     };
-  }>(TURATH_MCP_URL, 'get_page', {
-    book_id: bookId,
-    page_id: pageId,
-  });
+  }>(
+    TURATH_MCP_URL,
+    'get_page',
+    {
+      book_id: bookId,
+      page_id: pageId,
+    },
+    7_000,
+  );
 
   if (!res?.text || !res.text.trim()) return null;
 
@@ -325,6 +382,55 @@ export async function searchShamelaBooks(
 export async function fetchTurathBookMetadata(
   bookId: number,
 ): Promise<TurathBookMetadata | null> {
+  // Fast direct REST path (~230ms) before falling back to MCP wrapper.
+  try {
+    const directRes = await fetch(
+      `${TURATH_API_BASE}/book?id=${encodeURIComponent(String(bookId))}&include=indexes&ver=3`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'NahdlatutTurats-Maktabah/1.0',
+        },
+        signal: AbortSignal.timeout(6_000),
+      },
+    );
+    if (directRes.ok) {
+      const json = (await directRes.json()) as {
+        meta?: { name?: string; author_id?: number; info?: string; info_long?: string; cat_id?: number };
+        indexes?: {
+          volumes?: string[];
+          headings?: { title?: string; level?: number; page?: number }[];
+        };
+      };
+      if (json?.meta) {
+        const rawHeadings = Array.isArray(json.indexes?.headings) ? json.indexes.headings : [];
+        const headings: TurathHeadingItem[] = rawHeadings
+          .filter((h) => typeof h.title === 'string' && h.title.trim().length > 0)
+          .map((h) => ({
+            title: (h.title ?? '').trim(),
+            level: typeof h.level === 'number' ? h.level : 1,
+            page: Math.max(1, Number(h.page ?? 1) || 1),
+          }));
+        const maxHeadingPage = headings.reduce((max, h) => Math.max(max, h.page), 1);
+        const volCount = Array.isArray(json.indexes?.volumes)
+          ? Math.max(1, json.indexes.volumes.length)
+          : 1;
+        return {
+          bookId,
+          authorId: typeof json.meta.author_id === 'number' ? json.meta.author_id : null,
+          name: json.meta.name ?? null,
+          info: json.meta.info_long ?? json.meta.info ?? null,
+          catId: typeof json.meta.cat_id === 'number' ? json.meta.cat_id : null,
+          totalVolumes: volCount,
+          headings,
+          maxHeadingPage,
+        };
+      }
+    }
+  } catch {
+    // Fall through cleanly to MCP fallback below.
+  }
+
   const res = await callMcpTool<{
     book_id?: number;
     data?: {
@@ -339,10 +445,15 @@ export async function fetchTurathBookMetadata(
         headings?: { title?: string; level?: number; page?: number }[];
       };
     };
-  }>(TURATH_MCP_URL, 'get_book', {
-    book_id: bookId,
-    include_indexes: true,
-  });
+  }>(
+    TURATH_MCP_URL,
+    'get_book',
+    {
+      book_id: bookId,
+      include_indexes: true,
+    },
+    7_000,
+  );
 
   const data = res?.data;
   if (!data) return null;
