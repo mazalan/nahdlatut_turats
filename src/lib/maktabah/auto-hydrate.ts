@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, count, eq } from 'drizzle-orm';
-import { db } from '@/db';
+import { db, isDbPoolBusy } from '@/db';
 import { maktabahBooks, maktabahPages } from '@/db/schema';
 import { resolveEditionForBook, type EditionCode } from '@/lib/maktabah/editions';
 import { fetchAndCacheBookPage } from '@/lib/maktabah/reader-service';
@@ -24,10 +24,14 @@ const globalForHydrate = globalThis as unknown as {
 const activeJobs = (globalForHydrate.ntHydrateInFlight ??= new Set<string>());
 const lastAttemptAt = (globalForHydrate.ntHydrateLastAttempt ??= new Map<string, number>());
 
-const BATCH_SIZE = 4;
-const BATCH_DELAY_MS = 140;
-const MAX_PAGES_PER_RUN = 2000; // Download entire book quietly in background (re-triggers if >2000 pages).
-const RETRY_COOLDOWN_MS = 1000 * 60 * 2; // 2m cooldown before re-attempting incomplete book
+// Strict resource budget: at most 1 book hydrates in the background at a time,
+// sequentially (1 page per tick) with polite spacing, and immediately yields whenever
+// `isDbPoolBusy()` is true so login, `/`, `/kitab`, and active reading NEVER starve!
+const MAX_CONCURRENT_BOOKS = 1;
+const BATCH_DELAY_MS = 280;
+const BUSY_BACKOFF_MS = 1_500;
+const MAX_PAGES_PER_RUN = 2000;
+const RETRY_COOLDOWN_MS = 1000 * 60 * 2;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -35,6 +39,24 @@ function sleep(ms: number): Promise<void> {
 
 function makeJobKey(slug: string, editionCode: EditionCode, volumeNumber: number): string {
   return `${slug}:${editionCode}:v${volumeNumber}`;
+}
+
+export function isBookHydrating(
+  slug: string,
+  editionCode?: EditionCode,
+  volumeNumber = 1,
+): boolean {
+  const safeVol = Math.max(1, Math.floor(volumeNumber));
+  if (editionCode) return activeJobs.has(makeJobKey(slug, editionCode, safeVol));
+  for (const key of activeJobs) {
+    if (key.startsWith(`${slug}:`) && key.endsWith(`:v${safeVol}`)) return true;
+  }
+  return false;
+}
+
+function isDbConnectionError(err: unknown): boolean {
+  const msg = err instanceof Error ? `${err.message} ${String(err.cause ?? '')}` : String(err);
+  return /ECONNREFUSED|ETIMEDOUT|timeout exceeded|Connection terminated|ENOTFOUND/i.test(msg);
 }
 
 export async function getBookHydrationProgress(
@@ -90,16 +112,23 @@ export async function getBookHydrationProgress(
 }
 
 /**
- * Non-blocking background full-book hydrator. Designed to run inside Next.js `after()`
- * whenever a user opens a book so TTFB and reading stay silky fast while missing pages
- * quietly download into PostgreSQL in polite batches of 3.
- * Never overwrites curated local tashih pages (`isCuratedLocal = true`).
+ * Low-priority, backpressure-aware background full-book hydrator.
+ * - Uses at most 1 DB connection at a time (leaving the rest of the pool free for users).
+ * - Immediately pauses when `isDbPoolBusy()` is true.
+ * - Immediately aborts if PostgreSQL drops/refuses connections.
+ * - Never overwrites curated local tashih pages (`isCuratedLocal = true`).
  */
 export async function scheduleBackgroundBookHydration(
   slug: string,
   editionParam?: string,
   volumeNumber = 1,
 ): Promise<void> {
+  if (activeJobs.size >= MAX_CONCURRENT_BOOKS || isDbPoolBusy()) {
+    return;
+  }
+
+  let acquiredKey: string | null = null;
+
   try {
     const progress = await getBookHydrationProgress(slug, editionParam, volumeNumber);
     if (!progress || progress.status === 'complete' || progress.status === 'hydrating') {
@@ -111,8 +140,10 @@ export async function scheduleBackgroundBookHydration(
     if ((lastAttemptAt.get(jobKey) ?? 0) + RETRY_COOLDOWN_MS > now) {
       return;
     }
+    if (activeJobs.size >= MAX_CONCURRENT_BOOKS) return;
 
     activeJobs.add(jobKey);
+    acquiredKey = jobKey;
     lastAttemptAt.set(jobKey, now);
 
     const existingRows = await db
@@ -150,26 +181,49 @@ export async function scheduleBackgroundBookHydration(
 
     let newlySaved = 0;
     let consecutiveEmpty = 0;
+    let busyWaits = 0;
+    let dbFailed = false;
 
-    for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-      const batch = missing.slice(i, i + BATCH_SIZE);
-      const fetched = await Promise.all(
-        batch.map((p) =>
-          fetchAndCacheBookPage(slug, p, progress.volumeNumber, progress.editionCode).catch(
-            () => null,
-          ),
-        ),
-      );
-      const okCount = fetched.filter(Boolean).length;
-      newlySaved += okCount;
-      if (okCount === 0) {
-        consecutiveEmpty += 1;
-        if (consecutiveEmpty >= 6) break; // Stop gently if upstream is throttling/down.
-      } else {
-        consecutiveEmpty = 0;
+    for (const pageNum of missing) {
+      // Backpressure: yield immediately whenever real users need DB connections.
+      while (isDbPoolBusy()) {
+        busyWaits += 1;
+        if (busyWaits >= 10) {
+          // Pool stayed saturated — stop gracefully and retry on next visit.
+          return;
+        }
+        await sleep(BUSY_BACKOFF_MS);
       }
+      busyWaits = 0;
+
+      try {
+        const saved = await fetchAndCacheBookPage(
+          slug,
+          pageNum,
+          progress.volumeNumber,
+          progress.editionCode,
+        );
+        if (saved) {
+          newlySaved += 1;
+          consecutiveEmpty = 0;
+        } else {
+          consecutiveEmpty += 1;
+          if (consecutiveEmpty >= 8) break;
+        }
+      } catch (err: unknown) {
+        if (isDbConnectionError(err)) {
+          dbFailed = true;
+          console.warn('[auto-hydrate] DB unavailable, stopping cleanly.');
+          break;
+        }
+        consecutiveEmpty += 1;
+        if (consecutiveEmpty >= 8) break;
+      }
+
       await sleep(BATCH_DELAY_MS);
     }
+
+    if (dbFailed || isDbPoolBusy()) return;
 
     const totalNow = existingSet.size + newlySaved;
     const isNowComplete = totalNow >= progress.totalPages;
@@ -184,11 +238,6 @@ export async function scheduleBackgroundBookHydration(
   } catch (err: unknown) {
     console.warn('[auto-hydrate] failed:', err instanceof Error ? err.message : String(err));
   } finally {
-    const safeVol = Math.max(1, Math.floor(volumeNumber));
-    for (const key of activeJobs) {
-      if (key.startsWith(`${slug}:`) && key.endsWith(`:v${safeVol}`)) {
-        activeJobs.delete(key);
-      }
-    }
+    if (acquiredKey) activeJobs.delete(acquiredKey);
   }
 }

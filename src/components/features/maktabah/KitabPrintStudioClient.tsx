@@ -22,7 +22,7 @@ interface KitabPrintStudioClientProps {
 }
 
 const PART_SIZE = 120;
-const FETCH_BATCH_SIZE = 3;
+const FETCH_BATCH_SIZE = 2;
 
 export function KitabPrintStudioClient({
   shell,

@@ -38,3 +38,13 @@ if (process.env.NODE_ENV !== 'production') {
 
 export const db = drizzle(pool, { schema });
 export type Database = typeof db;
+
+/**
+ * Returns true when real user queries are using most of the connection pool,
+ * so background jobs (auto-hydrate/prefetch) immediately yield and NEVER starve auth/pages.
+ */
+export function isDbPoolBusy(): boolean {
+  const max = pool.options.max ?? 10;
+  const active = pool.totalCount - pool.idleCount;
+  return pool.waitingCount > 0 || active >= Math.max(2, max - 3);
+}
