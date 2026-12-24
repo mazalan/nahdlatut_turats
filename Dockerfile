@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1.7
-FROM oven/bun:1.3-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /app
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --ignore-scripts
+ENV npm_config_maxsockets=4
+RUN apk add --no-cache libc6-compat
+COPY package.json ./
+RUN npm install --no-audit --no-fund --ignore-scripts --force
 
 FROM node:22-alpine AS builder
 WORKDIR /app
