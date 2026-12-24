@@ -5,7 +5,7 @@ import { MaktabahPortalShell } from '@/components/features/maktabah/MaktabahPort
 import { queryMaktabahBooks } from '@/lib/maktabah/reader-service';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Maktabah Kitab Online — Koleksi Turats Klasik',

@@ -5,7 +5,7 @@ import { getPublicStoreProducts } from '@/lib/dal/public-modules';
 import { formatRupiah } from '@/lib/format';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Turats Store — Edisi Kritis, Kitab & Faksimili',

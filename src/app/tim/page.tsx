@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { getPublicTeamMembers } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Profil Tim Nahdlatut Turats',

@@ -7,7 +7,7 @@ import { getPublicWacanaArticles } from '@/lib/dal/cms';
 import { getSiteSettings } from '@/lib/dal/settings';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Wacana, Berita & Resensi Kitab Nusantara',

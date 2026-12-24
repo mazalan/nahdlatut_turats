@@ -30,7 +30,7 @@ import { slugifyAuthorName } from '@/lib/editorial/toc';
 import { buildCanonicalUrl, formatRupiah } from '@/lib/format';
 import { serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 const DISCIPLINE_MARQUEE = [
   'Al-Qur’an & Tafsir',

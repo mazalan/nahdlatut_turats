@@ -14,7 +14,7 @@ import { sanitizeRichText } from '@/lib/sanitize';
 import { buildArticleJsonLd, buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamicParams = true;
-export const revalidate = 120;
+export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;

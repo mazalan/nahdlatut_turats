@@ -4,7 +4,7 @@ import { UlamaIndexClient } from '@/components/features/UlamaIndexClient';
 import { getPublicUlamaIndex } from '@/lib/dal/ulama';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Indeks Lengkap Ulama & Karya Nusantara',

@@ -9,7 +9,7 @@ import { sanitizeRichText } from '@/lib/sanitize';
 import { buildBreadcrumbJsonLd, buildPersonJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamicParams = true;
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;

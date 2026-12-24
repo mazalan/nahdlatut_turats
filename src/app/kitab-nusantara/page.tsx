@@ -5,7 +5,7 @@ import { KitabNusantaraClient } from '@/components/features/maktabah/KitabNusant
 import { queryMaktabahBooks } from '@/lib/maktabah/reader-service';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Kitab Nusantara — Khazanah Ulama & Digitalisasi Lokal',

@@ -4,7 +4,7 @@ import { UlamaDirectoryClient } from '@/components/features/UlamaDirectoryClient
 import { getPublicUlamaList } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Direktori & Biografi Ulama Nusantara',

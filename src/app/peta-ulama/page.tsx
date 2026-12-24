@@ -3,7 +3,7 @@ import { PetaUlamaClient } from '@/components/features/PetaUlamaClient';
 import { getUlamaMapData } from '@/lib/dal/peta';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 120;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Peta Ulama Nusantara Interaktif',

@@ -4,7 +4,7 @@ import { AgendaClient } from '@/components/features/AgendaClient';
 import { getPublicEvents } from '@/lib/dal/public-modules';
 import { buildBreadcrumbJsonLd, buildEventJsonLd, serializeJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Kalender Agenda, Kajian & Workshop Filologi',

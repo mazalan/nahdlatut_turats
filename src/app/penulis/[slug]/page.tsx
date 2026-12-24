@@ -19,7 +19,7 @@ import { getPublicAuthorProfile } from '@/lib/dal/authors';
 import { buildBreadcrumbJsonLd, serializeJsonLd } from '@/lib/seo';
 
 export const dynamicParams = true;
-export const revalidate = 120;
+export const dynamic = 'force-dynamic';
 
 interface AuthorPageProps {
   params: Promise<{ slug: string }>;
